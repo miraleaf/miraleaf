@@ -1,4 +1,5 @@
-appId: com.lunemira.miraleaf
+# The id from before the project was renamed Miraleaf: Windows upgrades an installed copy in place, macOS sees the same app.
+appId: com.lunemira.superleaf
 productName: Miraleaf
 copyright: Copyright © 2026 Yanjian Zhang and Miraleaf contributors. AGPL-3.0-only
 directories:

@@ -66,3 +66,7 @@ npm run dist:win                                      # dist/Miraleaf-<version>-
 The app icon is in `desktop/resources`: `icon.svg` (the site's logo), `icon.png` (1024 px, used for Windows and Linux; `rsvg-convert -w 1024 -h 1024 icon.svg -o icon.png`) and `icon.icns` (macOS, the same artwork on an 824 px tile).
 
 Releases: push a tag `desktop-v<version>`; `.github/workflows/desktop.yml` builds both platforms and attaches the installers to the release. Signing/notarization run when the `MAC_CERT_*`, `APPLE_*` and `WIN_CERT_*` secrets are set; without them the installers are unsigned (macOS Gatekeeper and Windows SmartScreen will warn). Point `MIRALEAF_DESKTOP_DOWNLOAD_URL` on the server at wherever you publish them.
+
+## Upgrading from Superleaf
+
+The app was called Superleaf before 2026-11-23. A new version installs over it (same app id), keeps using its data folder (settings, TinyTeX, the PDF library) and its TinyTeX. On macOS the system's secret store is keyed by the app's name, so the app signs in to the server once more and asks again for a WebDAV password it had stored.

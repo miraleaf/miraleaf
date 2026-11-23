@@ -460,7 +460,12 @@ const defaultLibraryDir = () => path.join(dataDir(), 'library')
 const libraryDir = () => settings.libraryDir || defaultLibraryDir()
 // The WebDAV password is kept encrypted with the OS keychain (Keychain / DPAPI) when it is available.
 const encrypt = value => safeStorage.isEncryptionAvailable() ? `enc:${safeStorage.encryptString(String(value ?? '')).toString('base64')}` : String(value ?? '')
-const decrypt = value => String(value ?? '').startsWith('enc:') ? safeStorage.decryptString(Buffer.from(String(value).slice(4), 'base64')) : String(value ?? '')
+// A secret this system can no longer read (stored by the app under its name before the rename to Miraleaf: macOS
+// keys the store by the app's name) counts as not set: the person enters it again instead of the app failing.
+const decrypt = value => {
+  if (!String(value ?? '').startsWith('enc:')) return String(value ?? '')
+  try { return safeStorage.decryptString(Buffer.from(String(value).slice(4), 'base64')) } catch { return '' }
+}
 const libraryInfo = () => ({
   dir: libraryDir(), custom: Boolean(settings.libraryDir), defaultDir: defaultLibraryDir(),
   webdav: settings.webdav ? { url: settings.webdav.url, username: settings.webdav.username, hasPassword: Boolean(settings.webdav.password) } : null,

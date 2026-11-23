@@ -65,3 +65,14 @@ test('sign-in: the old session cookie and an old sl_ token still work; the old S
     await app.stop()
   }
 })
+
+test('browser: settings kept under superleaf.* are carried over once, without overwriting new ones', async () => {
+  const store = new Map([['superleaf.lang', 'en'], ['superleaf.sideWidth', '320'], ['miraleaf.sideWidth', '280'], ['other', 'x']])
+  globalThis.localStorage = { get length() { return store.size }, key: index => [...store.keys()][index] ?? null, getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) }
+  try {
+    await import(`../web/src/legacy-storage.js?${Date.now()}`)
+    assert.deepEqual([store.get('miraleaf.lang'), store.get('miraleaf.sideWidth'), store.has('miraleaf.other')], ['en', '280', false])
+  } finally {
+    delete globalThis.localStorage
+  }
+})
