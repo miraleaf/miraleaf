@@ -60,6 +60,13 @@ export function connectEvents(projectId, onEvent) {
   return () => { closed = true; socket?.close() }
 }
 
+/** A count of AI tokens in thousands: 2,500k, 24k, 4.7k (one decimal below ten thousand), 0. */
+export function kTokens(value) {
+  const count = Number(value) || 0
+  if (!count) return '0'
+  return `${Intl.NumberFormat(undefined, { maximumFractionDigits: count < 10_000 ? 1 : 0 }).format(count / 1000)}k`
+}
+
 export function relativeTime(iso, lang) {
   if (!iso) return ''
   const seconds = (Date.now() - Date.parse(iso)) / 1000

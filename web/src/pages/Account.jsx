@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BookOpen, KeyRound, Plug, Trash2 } from 'lucide-react'
-import { del, get, patch, post, relativeTime } from '../api.js'
+import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { Header } from './Dashboard.jsx'
 import { slot } from '../plugins.js'
@@ -10,7 +10,6 @@ import { Meter } from '../components/Meter.jsx'
 const AccountPlan = slot('AccountPlan')
 const AdminUserPlan = slot('AdminUserPlan')
 
-const number = value => Intl.NumberFormat().format(Math.round(value))
 
 export function Account({ me, config, onChange }) {
   const { t, lang } = useI18n()
@@ -58,7 +57,7 @@ export function Account({ me, config, onChange }) {
           {AccountPlan && account.mode !== 'selfhost' ? <AccountPlan account={account} reload={load} /> : (
             <>
               <div className="row between"><h3>{t('usageMonth')}</h3><span className="muted small">{t('selfhost')}</span></div>
-              <Meter label={t('aiTokens')} used={account.usage.aiTokens} limit={account.limits?.aiTokens} format={number} />
+              <Meter label={t('aiTokens')} used={account.usage.aiTokens} limit={account.limits?.aiTokens} format={kTokens} />
               <p className="muted small">{t('weightedTokens')}</p>
             </>
           )}

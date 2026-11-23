@@ -49,7 +49,7 @@ const zh = {
   libPaperMap: '论文关系图', libMap_cites: '直接引用', libMap_shared: '共同参考文献', libMap_concepts: '共同概念', libMap_links: '手动关联', libMapMinShared: '共同参考文献 ≥', libMapSharedShort: '篇共同引用',
   libMapMissing: '{n} 篇还没有参考文献列表：在阅读器中打开它的 PDF，或用全文抽取，就会自动读取（不调用模型）。', libMapReadLocal: '从本机 PDF 读取（{n} 篇）', libReadingRefs: '读取中 {n}/{total}…',
   libMapRefs: '{n} 条参考文献', libMapHint: '点论文或连线查看依据', libMapCitesSentence: '{a} 引用了 {b}', libMapSharedTitle: '共同引用的 {n} 篇文献', libMapAdd: '加入文献集', libMapTopWorks: '被这些论文最多共同引用的文献', libMapNoWorks: '还没有共同引用：先读取各论文的参考文献。',
-  libExtractCost: '全文抽取每篇约 2–5 万 AI tokens', libAiLeft: '本月剩余 {n}k', libExtractSpent: '本次消耗 {n} AI tokens',
+  libExtractCost: '全文抽取每篇约 20–50k AI tokens', libAiLeft: '本月剩余 {n}k', libExtractSpent: '本次消耗 {n} AI tokens',
   libKind_concept: '概念', libOne_concept: '概念', libConcept_method: '方法', libConcept_dataset: '数据集', libConcept_task: '任务', libConcept_metric: '指标', libConcept_topic: '主题',
   libLink_proposes: '提出', libLink_uses: '使用', libLink_evaluated_on: '评测于', libLink_about: '关于', libExportGraph: '导出知识图谱（JSON-LD）',
   libRead: '阅读', libReveal: '在文件夹中显示', libPdfHere: 'PDF 在本机', libNoPdfHere: '本机还没有 PDF', libDownloadPdf: '从来源下载', libDownloading: '下载中…', libImportPdf: '导入 PDF…',

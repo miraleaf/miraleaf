@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, BookOpenText, Check, CloudDownload, Copy, Download, ExternalLink, FileText, FileUp, Globe, HardDrive, Library as LibraryIcon, Link2, List, MessageSquareQuote, Network, NotebookPen, Plus, Puzzle, RefreshCw, Search, Shapes, Sparkles, Table2, TableProperties, Waypoints, Trash2, Users, X } from 'lucide-react'
-import { del, get, patch, post, relativeTime } from '../api.js'
+import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { Header } from './Dashboard.jsx'
 import { CONCEPT_TYPES, ITEM_KINDS, LINK_KINDS, PAPER_TYPES, fromPage, fromText, normalizeArxiv, paperIdsInText, snapshotPaper, titleOverlap } from '../../../shared/capture.js'
@@ -665,7 +665,7 @@ export function Suggestions({ item, extraction = null, onApplied, onUsed = null,
     <div className="library-section">
       <button className="small" onClick={start}><Sparkles size={13} />{t('libSuggest')}</button>
       {limit?.note}
-      {extraction && <span className="small muted">{t('libExtractCost')}{Number.isFinite(extraction.aiRemaining) ? ` · ${t('libAiLeft').replace('{n}', Math.round(extraction.aiRemaining / 1000))}` : ''}</span>}
+      {extraction && <span className="small muted">{t('libExtractCost')}{Number.isFinite(extraction.aiRemaining) ? ` · ${t('libAiLeft').replace('{n}', kTokens(extraction.aiRemaining).replace(/k$/, ''))}` : ''}</span>}
     </div>
   )
   if (state === 'loading') return <div className="library-section muted small">{t('libReadingPaper')}</div>
@@ -689,7 +689,7 @@ export function Suggestions({ item, extraction = null, onApplied, onUsed = null,
     <div className="library-section library-suggest">
       <div className="small strong"><Sparkles size={13} /> {t('libSuggested')}</div>
       <div className={`small ${state.source === 'fulltext' ? 'muted' : 'notice-box'}`}>{state.source === 'fulltext' ? t('libReadFull').replace('{n}', Math.round(state.characters / 1000)) : t('libReadAbstract')}</div>
-      {Number.isFinite(state.cost) && <div className="small muted">{t('libExtractSpent').replace('{n}', state.cost.toLocaleString())}</div>}
+      {Number.isFinite(state.cost) && <div className="small muted">{t('libExtractSpent').replace('{n}', kTokens(state.cost))}</div>}
       {state.facets.map(facet => (
         <div key={facet.key} className={`library-facet ${facet.stated ? '' : 'unstated'}`}>
           <label className="library-check strong">
