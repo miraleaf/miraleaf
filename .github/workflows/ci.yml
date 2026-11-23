@@ -1,0 +1,22 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: TeX Live (for the desktop app's local compiler tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-science texlive-pictures texlive-publishers texlive-bibtex-extra biber
+      - run: npm ci
+      - name: Third-party notices match the dependencies
+        run: node bin/third-party-notices.mjs --check
+      - run: npm test
+      - name: Desktop app sources parse
+        run: node --check desktop/main.mjs && node --check desktop/compiler.mjs && node --check desktop/tex.mjs && node desktop/scripts/stage.mjs
+      - run: npm run build
+      - name: Browser end-to-end
+        run: npx playwright install --with-deps chromium && npx playwright test

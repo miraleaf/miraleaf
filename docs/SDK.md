@@ -1,0 +1,357 @@
+# SDK: Miraleaf for outside agents
+
+Claude Code, Codex or a script of your own can work on a Miraleaf project the way the built-in agent does: read the paper, search it, comment, propose edits, look at what is pending — and work with the library: find what was saved (also inside the PDFs on your computer), cite it in the paper, tag, sort, link, and read the network the papers make.
+
+There is one tool layer (`lib/agent/external.mjs`). An agent outside calls it with a personal access token; the built-in agent, which the server runs with DeepSeek, calls the same tools in-process. No tool calls a model: a server without one (`MIRALEAF_AI_BACKEND=off`) offers all of it, and what the built-in features ask DeepSeek to do, an outside agent does with its own model — including what people ask "the agent" inside the app, which then waits for their own agent ([below](#without-a-model-on-the-server)). The forms it comes in:
+
+| Form | For | Where |
+|---|---|---|
+| MCP over HTTP | Claude Code, Codex and other MCP clients; nothing to install | `POST /api/sdk/projects/<project>/mcp` |
+| One-file client | scripts (a JavaScript library), shells (a command line), MCP clients that start a command (stdio) | [`sdk/miraleaf.mjs`](../sdk/miraleaf.mjs), also served at `/sdk/miraleaf.mjs` |
+| Plain HTTP | anything else | `POST /api/sdk/projects/<project>/tools/<tool>` |
+
+Two rules hold in all of them.
+
+**An edit is a proposal.** Nothing in the paper changes when an agent calls `propose_edit` or `create_file`: the change appears in Miraleaf as a suggestion on the page, and a person accepts or rejects it hunk by hunk, as with the built-in agent.
+
+**A change is answered as a git diff.** The answer to an edit is the proposal's id and the change in `git diff` format against the file as it is now. Pending proposals, the changes since a saved version and what an accept wrote come back the same way. `git apply` takes these diffs as they are (the tests apply every one of them with git).
+
+## Tokens
+
+Account → Access tokens → scope **agent** (or **full**), optionally bound to one project. With a project chosen, the page shows the MCP address and the Claude Code command to paste.
+
+| Scope | Can |
+|---|---|
+| `agent` | call `/api/sdk/…` and nothing else. In a project: read, search, comment, propose, browse proposals and versions, cite, play a review round, take and answer what its owner asked the agent in the app, the ontology tools, reference lookup, ask the desktop app to compile. In the owner's library (every collection they can read): search, add, tag, annotate, copy, link, store reference lists and answers. It never accepts an edit and never deletes |
+| `full` | the above, plus `accept_proposal`, `reject_proposal` and `library_remove` (and the rest of the REST API, as before) |
+
+A token never has more than its owner's role: a viewer's token reads and comments, an editor's also proposes. A token bound to a project is refused on any other. The collaboration and event sockets, which write to documents directly, open for a signed-in session or a `full` token only, so an `agent` token has no way around proposals. Tokens are stored hashed, listed with their last use, and revoked on the same page. What an agent writes is marked as the agent's ("Agent (for Alice)") in comments and proposals.
+
+## Connecting an agent
+
+In the app: the plug at the top of a project's Agent panel opens *Connect an agent* (`web/src/components/ConnectAgent.jsx`). It makes an `agent` token bound to that project, gives what to paste for Claude Code, Codex or any MCP client (and, with *PDFs on this computer* ticked, the form that runs the one-file client), and shows the token as connected once the agent has called with it. The page people are sent to is `/help/agents` (`web/src/pages/Help.jsx`, text in `web/src/help/agents.js`, both languages, readable signed out): how to connect, what to say, where the results are, what to do when something fails. Its *Community* links come from `MIRALEAF_WEBSITE_URL` and `MIRALEAF_DISCORD_URL` (an empty value hides one).
+
+By hand, the same thing:
+
+Claude Code (checked with 2.1.316: `claude mcp list` reports the server connected):
+
+```bash
+claude mcp add --transport http miraleaf https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
+```
+
+Codex, in `~/.codex/config.toml` (run with Codex CLI 0.167):
+
+```toml
+[mcp_servers.miraleaf]
+url = "https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp"
+bearer_token_env_var = "MIRALEAF_TOKEN"
+default_tools_approval_mode = "approve"    # for runs without a person at the prompt
+```
+
+With the token in the file instead of an environment variable (what the dialog gives; run with 0.167): `http_headers = { Authorization = "Bearer ml_…" }` in place of `bearer_token_env_var`. `codex mcp add miraleaf --url … --bearer-token-env-var MIRALEAF_TOKEN` writes the first form, and `codex mcp add miraleaf --env MIRALEAF_URL=… --env MIRALEAF_TOKEN=… -- node /path/to/miraleaf.mjs mcp` the stdio one.
+
+The last line matters for `codex exec` and other non-interactive runs: without it every tool is refused with "MCP tool call requires approval, but approval policy is never". The same can be given for one run, leaving the file alone: `codex exec -c 'mcp_servers.miraleaf.url="…"' -c 'mcp_servers.miraleaf.bearer_token_env_var="MIRALEAF_TOKEN"' -c 'mcp_servers.miraleaf.default_tools_approval_mode="approve"' "…"`. Run it in Codex's usual `workspace-write` mode: told that its sandbox is read-only, the model concluded that it may not take requests or propose edits either, although those are calls to Miraleaf and not writes to disk.
+
+Any MCP client that speaks Streamable HTTP works the same way: the address above and an `Authorization: Bearer` header. With a token bound to a project the address can be the short one, `/api/sdk/mcp`; with a token that is not bound, that address serves the library's tools alone. The endpoint is stateless (one JSON answer per POST, no session, no event stream).
+
+The one-file client is also a stdio MCP server. It forwards to the same endpoint and adds the tools that need the PDFs on your computer (searching inside them, reading one, importing files: [below](#pdfs-on-this-computer)), so this is the form to use when the library's PDFs matter:
+
+```bash
+curl -fsSLO https://miraleaf.lunemira.com/sdk/miraleaf.mjs
+claude mcp add miraleaf -e MIRALEAF_URL=https://miraleaf.lunemira.com -e MIRALEAF_TOKEN=ml_… -- node /path/to/miraleaf.mjs mcp
+```
+
+```toml
+[mcp_servers.miraleaf]
+command = "node"
+args = ["/path/to/miraleaf.mjs", "mcp"]
+
+[mcp_servers.miraleaf.env]
+MIRALEAF_URL = "https://miraleaf.lunemira.com"
+MIRALEAF_TOKEN = "ml_…"
+```
+
+Set `MIRALEAF_PROJECT` as well when the token is not bound to a project.
+
+## How an agent learns to work here
+
+Tool descriptions say what each tool does; four more things say how to go about a piece of work, all from one source, the playbooks in `agent/playbooks/` (`lib/agent/playbooks.mjs`): one page each for reworking a passage (`polish`), answering comment threads (`comments`), finding a source and citing it (`cite`), a simulated review (`review`), a revision after real reviews (`revise`), the checks before submitting (`submit`), keeping the library in order (`library`), reading a saved paper (`read`) and working through what was asked in the app (`requests`).
+
+| Where | What it carries | Who sees it |
+|---|---|---|
+| MCP `instructions` | the rules that always hold, then the list of playbooks with when each applies; kept under 3,200 characters | Claude Code loads them at the start and keeps 4,096 characters. Codex gives them to its model once it uses one of the server's tools (probe, CLI 0.167: a marker placed only in the instructions was repeated after the first tool call, and not before) |
+| the `guide` tool | without a topic the rules and the list; with a topic that playbook | every client: it is a tool |
+| MCP prompts | each playbook as a prompt with an optional `request` argument | Claude Code lists them as commands (`/miraleaf:review`, by its documentation; not tried in its interface). `codex exec` never asks a server for its prompts (same probe) |
+| tool answers | what to do next, where it is needed: `project_overview` names the guide, `list_requests` says to take a request and answer through `finish_request`, `review_start` carries each role's instructions | every client, at the moment it matters |
+
+The last row is the one to rely on: in the first Codex run on the request queue the instructions already said to take a request before working, and the model did not until `list_requests` said so in its answer. A test holds the playbooks to the tool layer: every tool and argument they name in backticks must exist (`test/sdk-guide.test.mjs`).
+
+With Codex (`gpt-6-luna`, one run each, `e2e/scratch/codex-run.mjs`): asked to cite "the paper I saved about that" at a place in the method section, it called `guide` with `cite` first, then `project_overview`, `library_search`, `read_file` and `cite`, and ended with the entry proposed in `refs.bib` and the `\cite` at the place; told only that something asked in Miraleaf was waiting, it called `guide` with `requests`, then `list_requests`, `take_request`, read the two sections and closed the request with `finish_request`, the answer showing in the panel.
+
+## Tools
+
+| Tool | What it does | Needs |
+|---|---|---|
+| `project_overview` | files, outline, last compile, open proposals and comments, ontology statistics | viewer |
+| `guide` | how to carry out a piece of work, step by step: the rules and the list of playbooks, or one playbook by topic; answers without a project too | viewer |
+| `read_file`, `search_project` | numbered file reads, project-wide search | viewer |
+| `get_user_context` | what the user has open and selected in Miraleaf right now | viewer |
+| `propose_edit` | a proposal on one file, from exact replacements (`edits`) or a whole new `content`; answers with the git diff | editor |
+| `create_file` | a new text file: created empty, its content proposed; answers with the git diff | editor |
+| `list_proposals` | pending proposals, yours and collaborators': who, why, the hunks a reviewer decides on, the git diff | viewer |
+| `get_diff` | no arguments: everything pending, as one diff; `proposal_id`: one proposal; `version_id`: what changed in the project since that saved version | viewer |
+| `list_versions` | saved versions (named, and the automatic snapshots) | viewer |
+| `accept_proposal`, `reject_proposal` | apply or drop a proposal, whole or one hunk; `accept` answers with what was written, `reject` with what is still proposed | editor, `full` token |
+| `list_comments`, `add_comment`, `reply_comment` | comment threads anchored on a quote; `asksAgent` marks a thread whose last message calls for the agent (`@agent`) | viewer |
+| `cite` | cite library items: finds the key the bibliography has, or proposes the BibTeX entry; with `path` and `after`, proposes the `\cite` there | editor |
+| `review_start`, `review_comment`, `submit_review` | a simulated peer review the caller carries out: each role's instructions, anchored reviewer comments, structured reviews, the area chair's plan — or, for a journal venue (`journal`, `journal-biomed`, … docs/REVIEWER.md), the referees' decisions and the handling editor's decision letter | editor |
+| `revision_points`, `revision_respond`, `revision_import`, `revision_letter` | a revision after real reviews: the reviewers' points of a decision letter with their threads, the authors' response to each, the response letter (docs/REVISION.md) | viewer to read, editor to write |
+| `submission_check` | word counts by part and the findings of the project's submission profile: limits, required statements, figure files, undefined references (docs/SUBMISSION.md) | viewer |
+| `get_review` | a review round, whoever ran it | viewer |
+| `list_requests`, `take_request`, `reply_request`, `finish_request` | what the token's owner asked "the agent" in the app while the server has no model: see what waits (optionally holding the call until something does), take one with what the user was looking at, write into their agent panel, close it with the answer | editor |
+| `compile_project` | ask the user's desktop app to compile; answers at once when none is open | editor |
+| `lookup_reference` | arXiv / Crossref metadata and BibTeX | viewer |
+| `ontology_overview`, `ontology_context`, `ontology_search` | the experiment–code–paper graph | viewer |
+| `ontology_add_claim`, `ontology_add_node`, `ontology_link` | add to the graph | editor |
+| `review_insights`, `openreview_paper`, `reviewer_methodology` | what the built-in agent consults when polishing for submission | viewer |
+
+Library tools (the caller's own library; they also answer without a project, at `/api/sdk/tools/…`):
+
+| Tool | What it does |
+|---|---|
+| `library_collections` | the collections, with item counts and whether this project cites from each |
+| `library_search` | saved items by title, authors, tags, notes, abstract, highlights and extracted answers; every term must occur; says where it matched |
+| `library_item` | one item in full: abstract, notes, highlights with pages, links, answers, BibTeX |
+| `library_add` | save a source: an arXiv id or DOI (metadata from arXiv / Crossref), a link, the fields themselves, or a PDF's file name and first page |
+| `library_update` | fields, tags (replace, add, remove), note (replace, append), citation key |
+| `library_create_collection`, `library_copy` | sort items into collections |
+| `library_link` | relate two items (`cites`, `extends`, `discusses`, `contradicts`, `related`) or an item and a concept (`proposes`, `uses`, `builds_on`, `trained_on`, `evaluated_on`, `about`) |
+| `library_set_references` | store a paper's reference list, from the text of its reference pages or already parsed |
+| `library_network` | who cites whom, which papers cite the same works or share a concept, the works the collection cites most without holding them |
+| `library_published` | where a preprint was published — venue, year, pages, DOI, read from the venue's own record; `apply` makes the item that version |
+| `library_annotate` | keep a note on an item (an explanation, an answer), shown in the reader |
+| `library_aspects`, `library_apply_extraction` | what a collection asks of every source, and filing the answers with checked quotes |
+| `library_remove` | delete an item (`full` token) |
+
+A caller only sees the tools it may use: `accept_proposal` is not listed to an `agent` token, `propose_edit` not to a viewer. The built-in agent gets the same list as an `agent` token, less the tools that need the caller's own computer (`library_set_references`, `library_aspects`, `library_apply_extraction`), that play a review the server runs itself, or that work through the request queue.
+
+## The answer to an edit
+
+`propose_edit` over MCP answers with the details and then the diff, as text:
+
+```
+{
+ "proposalId": "f2006734-9cc0-41e5-a96d-3700d98a0828",
+ "path": "sections/method.tex",
+ "status": "open",
+ "by": "Agent (for Alice)",
+ "created": "2026-11-22T08:47:00.989Z",
+ "rationale": "Active voice.",
+ "hunks": [ { "index": 0, "lines": "12-13" } ],
+ "added": 2,
+ "removed": 2,
+ "preservationChecks": "ok",
+ "note": "Proposed, not applied: the file changes when a collaborator accepts it in Miraleaf."
+}
+
+diff --git a/sections/method.tex b/sections/method.tex
+index 89ff280..ad96835 100644
+--- a/sections/method.tex
++++ b/sections/method.tex
+@@ -9,5 +9,5 @@
+   \label{eq:loss}
+ \end{equation}
+ We use a masking ratio of $\rho = 0.75$ as in~\cite{he2022mae}. After
+-pretraining, the decoder is discarded and a prototype classifier is fitted on
+-the support set.
++pretraining, we discard the decoder and fit a prototype classifier on the support
++set.
+```
+
+Over plain HTTP and in the library the same answer is one JSON object with the diff in its `diff` field.
+
+- The diff is against the live file at the time of the call, with three lines of context; the `index` line carries git's own blob ids. A new file is `new file mode 100644` from `/dev/null`, a deleted one the reverse, a binary file is named (`Binary files … differ`) and not shown. Paths are written as git does with `core.quotePath=false`.
+- `hunks` are the pieces a reviewer accepts or rejects in Miraleaf, by `index` (what `accept_proposal` and `reject_proposal` take). A diff hunk can hold several of them when they are close together.
+- `preservationChecks` is `"ok"`, or names the formulas, numbers, `\label`, `\ref` and `\cite` keys the change adds or drops, the same check the review card shows.
+- Accepting merges onto the file as it is then: a hunk that overlaps a newer edit by a collaborator is left open and reported in `outcomes`, never forced.
+
+## Citing
+
+`cite` takes library items and, for each, finds the key to write:
+
+1. an entry the project's `.bib` files already have for that paper (same DOI, arXiv id or title) — that key, whatever it is called there;
+2. `library.bib`, when the item's collection is one the project cites from (the file is rewritten first if the item is new there);
+3. otherwise a BibTeX entry proposed in the project's own bibliography file — the one `\bibliography{…}` names, or `references.bib`, created empty, when the project has none. Entries proposed in a row join one proposal, so there is one thing to accept.
+
+A proposed entry is written the way the project's submission target expects (its venue names, its fields, its form for a paper only on arXiv: [LIBRARY.md](LIBRARY.md), *Submission targets*); the answer names the target. A paper the library still holds as a preprint is cited as one and the answer says so: `library_published` finds where it appeared, and with `apply` the item becomes that version, key unchanged.
+
+With `path` and `after` (words copied from the file) the citation is proposed right after them, `~\cite{key}`; `pages` (`"33-35"`, for one item) makes it `\cite[pp.~33--35]{key}`, which is how a book is cited to the page; a citation already standing there takes the key in (`\cite{a,b}` becomes `\cite{a,b,key}`). The answer names each key and where it stands, and holds the git diff of everything proposed. `library.bib` is the one file written directly, as *Refresh library.bib* in the app does: mounting the collection was the consent.
+
+## PDFs on this computer
+
+The server keeps metadata; PDFs stay where the desktop app put them (`pdfs/<sha256>.pdf`, `index/<entry>.json`, see [LIBRARY.md](LIBRARY.md)). The one-file client reads that folder: `MIRALEAF_LIBRARY_DIR`, else the folder chosen in the desktop app, else its default. It adds `text/<sha256>.json`, the text of each PDF, read once — with `pdfjs-dist` when it is installed next to `miraleaf.mjs` (what the reader in Miraleaf uses), else with `pdftotext` (poppler).
+
+| | |
+|---|---|
+| search inside | every term must occur in the paper; pages holding all of them, and holding them side by side, come first, each with the passage; a match that is only in a paper's reference list is marked and counts for little |
+| read | an item's text page by page, and the file's path for agents that read PDFs themselves |
+| index | reads the PDFs not read yet and, for papers whose reference list the server lacks, sends the reference pages to be parsed |
+| import | a PDF or a folder: kept in the store, saved as an item, its reference list stored; a PDF already there is skipped |
+
+What leaves the computer is only what a call needs: the first page of a PDF being imported (to find its arXiv stamp or DOI — a DOI is kept only when the title it resolves to is on that page), and the pages of a reference list from its heading on (parsed on the server into titles, arXiv ids, DOIs and years; the text is not kept). The desktop app sees what the client stored, and the reverse: it is one folder.
+
+Over MCP these are `library_fulltext_search`, `library_pdf_text`, `library_index` and `library_import`, added by the stdio server (`miraleaf.mjs mcp`); a call works for about 40 seconds and says what is left, since MCP clients time calls out. An item identified only by its title (no DOI, arXiv id or link) has its PDF filed under that title: when `library_update` changes it, the client moves the PDF along.
+
+## Without a model on the server
+
+What the built-in features ask DeepSeek, an outside agent does itself and files through the tools, so the results land where the app shows them:
+
+| In the app (needs the server's model) | Through the SDK |
+|---|---|
+| The agent panel; "ask the agent" on a selection; "Explain & fix" a compile error | the message waits in the asker's queue with what they had open and selected: `list_requests`, `take_request`, the tools above, `finish_request` with the answer |
+| A comment handed to the agent (button, `@agent`) | queued the same way, with the thread; a thread that mentions `@agent` is also marked `asksAgent` in `list_comments` for every agent on the project. Answer with `reply_comment` and `propose_edit` (`comment_id`) |
+| Simulated review (Reviewer panel) | the round is opened and queued; `take_request` (or `review_start`) returns the instructions of the three reviewers and the area chair, the venue's form and the task; the agent plays each (a sub-agent per reviewer keeps them independent), files `review_comment` and `submit_review`; the panel shows the round like its own |
+| Ask / explain in the reader | read the pages (`library_pdf_text`, or the PDF itself) and keep the answer with `library_annotate` |
+| "Find concepts and links with AI" (comparison table, graph) | `library_aspects` gives the collection's questions and the rules; `library_apply_extraction` files the answers — each quote is checked against the pages sent with it and stored as found, close or not found |
+
+### Requests made in the app
+
+When the server's model is not ready, the app's own entry points do not fail: the request is queued for the person who made it (`agent_requests`, one queue per project and user) and their own agent — any client holding an access token of theirs — works through it. With a model on the server nothing is queued and the built-in agent answers as before.
+
+| In the app | Queued as | The agent gets (`take_request`) |
+|---|---|---|
+| a message in the agent panel, a quick action, "Ask AI" on a selection of the Visual page, "Explain & fix" | `message` | the text as typed, `context` (file, line and the selected text when they asked), the last compile's errors |
+| "Let AI handle it" on a comment, a reply with `@agent` | `comment` | the thread: file, line, the commented text, every message, what is asked |
+| "Start a review round" | `review` | the round, already open in the Reviewer panel, with each role's instructions |
+
+A request is `waiting`, then `taken` (by the agent, named after its access token), then `done` or `failed`:
+
+1. `list_requests` — what waits, oldest first, and what the caller took and has not closed. With `wait` (seconds, at most 25) the call is held until something arrives, so calling it in a loop is listening. The answer also says what to do next (`next`): take a request before working on it, since only `reply_request` and `finish_request` reach the user. Without that line a model read the list, did the work and answered in its own output, and the app went on showing the requests as waiting.
+2. `take_request` — the oldest waiting one, or one by id. The user sees who is working on it. The answer says how to proceed.
+3. The work, with the ordinary tools: `propose_edit` (the proposal shows on the user's page), `reply_comment`, `review_comment`, `submit_review` … `reply_request` writes into the user's agent panel meanwhile: a message, or with `progress` a one-line note on what the agent is doing.
+4. `finish_request` — `text` is the answer in the panel; `failed: true` closes it as not done, with the reason. A review round is closed by filing the area chair's meta-review, which closes its request too.
+
+The panel shows a queued message as waiting for an outside agent, then the agent's name, its notes and replies as they come (the conversation is the record the built-in agent writes, and open tabs follow through the same events); the header says when an agent last asked for work. The person who asked can take a request back while it is open: it leaves the queue and the conversation (a review round nothing was filed in goes with it). An agent sees only its owner's requests; a thread someone else handed over is still answered through `asksAgent`, and a reply there settles their request. A request that is with one agent is refused to another, and handed back to the same one if it asks again.
+
+```js
+for (;;) {
+  const request = await paper.nextRequest()             // waits for one and takes it
+  try {
+    // … read, propose, comment: request.request, request.context, request.thread, request.review
+    if (request.kind !== 'review') await paper.finishRequest(request.requestId, { text: 'I proposed one change to the sentence you selected.' })
+  } catch (error) {
+    await paper.finishRequest(request.requestId, { failed: true, text: error.message })
+  }
+}
+```
+
+```bash
+node miraleaf.mjs requests --wait 600      # hold on until something is asked (or ten minutes pass)
+node miraleaf.mjs take                     # what was asked, the selection, how to proceed
+node miraleaf.mjs answer <request-id> --text "reading sections/method.tex" --progress
+node miraleaf.mjs done <request-id> --text "I proposed one change."
+```
+
+An agent that is not running does not see requests: nothing wakes Claude Code or Codex from the server's side, so a request waits until its owner's agent next asks (told to, or left listening with `requests --wait` / `nextRequest()`). Still on the server's model only: ask / explain in the reader and "Find concepts and links with AI" in the library, which an outside agent does on its own initiative with the tools above, not on a request from those buttons.
+
+## JavaScript
+
+`sdk/miraleaf.mjs` has no dependencies and runs on Node 18.3 or newer. Copy the file (or `npm install /path/to/Miraleaf/sdk`); types are in `miraleaf.d.ts`.
+
+```js
+import { Miraleaf } from './miraleaf.mjs'
+
+const miraleaf = new Miraleaf({ url: 'https://miraleaf.lunemira.com', token: process.env.MIRALEAF_TOKEN })
+const paper = miraleaf.project('<project-id>')        // or .project() with a token bound to one
+
+const { content } = await paper.read('sections/method.tex', { startLine: 1, endLine: 60 })   // numbered lines
+const source = await paper.text('sections/method.tex')                                       // the file as it is
+const { matches } = await paper.search('prototype classifier')
+
+const edit = await paper.edit('sections/method.tex', {
+  edits: [{ oldText: 'the decoder is discarded', newText: 'we discard the decoder' }],   // each oldText must occur exactly once
+  rationale: 'Active voice.',
+})
+console.log(edit.proposalId, edit.diff)                  // a git diff; the file itself is unchanged
+
+await paper.comment('sections/method.tex', { quote: 'masking ratio', text: 'Why 0.75?' })
+await paper.reply(commentId, 'It follows the cited paper.', { resolve: true })
+
+for (const proposal of await paper.proposals()) console.log(proposal.by, proposal.rationale, proposal.diff)
+const pending = await paper.diff()                       // everything pending, one diff
+const since = await paper.diff({ versionId })            // what changed since a version from paper.versions()
+
+await paper.accept(edit.proposalId)                      // token of scope full; answers with what was written
+
+const library = miraleaf.library
+const found = await library.search('cosine margin')      // .items: by metadata and notes; .fulltext.papers: pages inside the PDFs here
+const item = found.fulltext.papers[0].item
+const cited = await paper.cite([item.id], { path: 'sections/method.tex', after: 'the support set' })
+console.log(cited.command, cited.diff)                   // \cite{…}; the proposed BibTeX entry and the proposed \cite
+
+await library.add({ arxiv: '1706.03762', tags: ['transformers'] })
+await library.update(item.id, { addTags: ['few-shot'], appendNote: 'Uses a cosine margin.' })
+await library.link(item.id, { concept: 'Prototype rectification', type: 'method' }, 'proposes')
+await library.local.index()                              // read new PDFs; store missing reference lists
+const { citations, mostCitedOutside } = await library.network()
+```
+
+Also on the library: `collections()`, `item(id)`, `createCollection(name)`, `copy(id, collectionId)`, `annotate(id, { page, text, note })`, `aspects()`, `applyExtraction()`, `local.import(file)`, `local.text(item)`, `local.pdf(item)`; on a project: `startReview()`, `reviewComment()`, `submitReview()`, `review()`, and for what was asked in the app `requests({ wait })`, `nextRequest({ timeoutMs })`, `takeRequest(id)`, `replyRequest(id, text, { progress })`, `finishRequest(id, { text, failed })`.
+
+Also: `overview()`, `userContext()`, `createFile(path, content, { rationale })`, `reject(id, { hunk })`, `compile()`, `lookupReference({ query | arxiv | doi })`, `tools()`, and `call(name, args)` for any tool by name. A refusal is a `MiraleafError` with the server's message and HTTP `status`. Defaults come from `MIRALEAF_URL`, `MIRALEAF_TOKEN` and `MIRALEAF_PROJECT`.
+
+## Command line
+
+The same file is the command line, for agents that work through a shell (`node miraleaf.mjs --help`; in a checkout also `miraleaf <command>` through `bin/miraleaf.mjs`):
+
+```bash
+export MIRALEAF_URL=https://miraleaf.lunemira.com MIRALEAF_TOKEN=ml_… MIRALEAF_PROJECT=<project-id>
+node miraleaf.mjs overview
+node miraleaf.mjs read sections/method.tex --lines 1:60
+node miraleaf.mjs read sections/method.tex --raw > method.tex                             # the file as it is
+node miraleaf.mjs search "prototype classifier"
+node miraleaf.mjs edit sections/method.tex --old "the decoder is discarded" --new "we discard the decoder" -m "Active voice."
+node miraleaf.mjs edit sections/method.tex --from method.tex -m "Rewritten locally."     # the whole file; "-" reads standard input
+node miraleaf.mjs comment sections/method.tex --quote "masking ratio" --text "Why 0.75?"
+node miraleaf.mjs proposals
+node miraleaf.mjs diff                       # everything pending
+node miraleaf.mjs diff --version <id>        # since a saved version (ids: versions)
+node miraleaf.mjs accept <proposal-id>       # token of scope full
+
+node miraleaf.mjs library search cosine margin              # saved items, and the pages inside the PDFs here
+node miraleaf.mjs cite <item-id> --in sections/method.tex --after "the support set"
+node miraleaf.mjs library add 1706.03762 --tag transformers
+node miraleaf.mjs library import ~/Downloads/papers         # PDFs into the library
+node miraleaf.mjs library index                             # read new PDFs, store reference lists
+node miraleaf.mjs library network                           # who cites whom, what is missing
+node miraleaf.mjs library published <item-id> --apply       # a preprint becomes its published paper
+node miraleaf.mjs cite <item-id> --in sections/intro.tex --after "as shown" --pages 33-35
+node miraleaf.mjs library tag <item-id> --add few-shot
+```
+
+`edit`, `new`, `cite`, `proposals`, `diff`, `accept` and `reject` print the git diff on standard output and the details on standard error, so `node miraleaf.mjs diff | git apply` brings pending changes into a local copy. `--json` prints the whole answer as JSON instead. A failure is one line on standard error and exit status 1.
+
+## HTTP
+
+Every call carries `Authorization: Bearer ml_…`.
+
+| | |
+|---|---|
+| `GET /api/sdk` | who the token acts for, its scope, the project it is bound to |
+| `GET /api/sdk/projects` | projects the token can work on |
+| `GET /api/sdk/projects/:id/tools` | the tools this caller may use, as MCP tool definitions (JSON Schema inputs) |
+| `POST /api/sdk/projects/:id/tools/:tool` | call a tool: the body is its arguments, the answer its result as JSON; errors are `{ "error": … }` with 400 (bad arguments), 403 (role or scope), 404 (no such tool, file, proposal) |
+| `GET /api/sdk/tools`, `POST /api/sdk/tools/:tool` | the library's tools, without a project |
+| `POST /api/sdk/projects/:id/mcp`, `POST /api/sdk/mcp` | MCP, Streamable HTTP |
+
+```bash
+curl -s https://miraleaf.lunemira.com/api/sdk/projects/$MIRALEAF_PROJECT/tools/propose_edit \
+  -H "Authorization: Bearer $MIRALEAF_TOKEN" -H 'content-type: application/json' \
+  -d '{"path":"main.tex","rationale":"Typo.","edits":[{"old_text":"teh","new_text":"the"}]}'
+```
+
+## Where the code is
+
+`lib/agent/external.mjs` (the tool layer: who gets which tool, the MCP endpoint with its prompts, and `builtinSchemas` / `callBuiltin`, through which the built-in agent's backends call it), `playbooks.mjs` with `agent/playbooks/` (the instructions, the `guide` tool's text and the prompts), `external-library.mjs` (library tools and `cite`), `external-review.mjs` (a review round played from outside, and one queued from the Reviewer panel), `requests.mjs` (the queue of what was asked in the app) and `external-requests.mjs` (its tools), `lib/gitdiff.mjs` (the diff format), the routes under "agent", "comments", "simulated review" and "external agents" in `lib/app.mjs`, `sdk/` (client and local PDF index), `test/sdk.test.mjs`, `test/sdk-library.test.mjs`, `test/sdk-requests.test.mjs`.
+
+The model runs on the caller's side, so these calls use none of the server's AI usage — including a review round and aspect answers, which the app's own buttons count against it.

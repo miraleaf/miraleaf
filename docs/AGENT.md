@@ -1,0 +1,75 @@
+# The research agent
+
+Miraleaf has one agent conversation per project and user. It is meant to be the single place you go for help while writing — polishing a paragraph, fixing a compile error, answering a reviewer comment, checking whether a claim is supported — so you never copy text out of the editor or lose track of what changed.
+
+## What the agent sees
+
+Every message you send carries a `<miraleaf-context>` block built from your current view:
+
+- the open file and cursor line,
+- the selected text with its line range (“this paragraph” means the selection),
+- the latest compile status and its first errors.
+
+The selection chip in the composer shows what will be attached; clear it to ask about the project in general. Comments (“Ask agent to address”), compile errors (“Explain & fix”), visual-view blocks (✦) and ontology claims (✦) all open the same conversation with a prepared request.
+
+## Tools
+
+The agent works only through Miraleaf's tools. They are one layer (`lib/agent/external.mjs`), the same an agent outside the server calls through the SDK ([SDK.md](SDK.md)); the built-in agent gets what an `agent` token gets, so it proposes and never accepts. Besides the project tools below it has the library's (`library_search`, `library_item`, `library_add`, `library_update`, `library_link`, `library_network`, …), `cite`, which puts a saved paper in the bibliography and proposes the `\cite` at a place, and `get_diff` / `list_versions`. Edits answer with a git diff. A simulated reviewer keeps its own small set (`lib/agent/tools.mjs`).
+
+| Tool | What it does |
+|---|---|
+| `project_overview` | files, outline, last compile, open proposals/comments, ontology stats |
+| `read_file`, `search_project` | numbered file reads and project-wide search |
+| `propose_edit`, `create_file` | create a **proposal**; nothing changes until the user accepts hunks |
+| `compile_project` | ask the user's desktop app to compile, return errors with file:line; answers at once when the user has no desktop app on the project (the app's event socket says `?client=desktop`) |
+| `get_user_context` | the current file/selection |
+| `list_comments`, `add_comment`, `reply_comment` | review threads; authors are named, the agent's own messages as "Agent (for X)" |
+| `lookup_reference` | arXiv / Crossref lookup by title, arXiv id or DOI, with a BibTeX entry as those services give it; the agent writes bibliography entries only from here |
+
+A thread can be handed to the agent from the thread itself: the button on a comment (`POST /api/projects/:id/comments/:commentId/agent`) or a reply that mentions `@agent` / `@ai`. The server writes the prompt (the commented text, the thread, the instruction) and the conversation shows a one-line summary instead. Proposals made in that turn answer the thread (`proposals.comment_id`, also settable with `propose_edit`'s `comment_id`): once all of them are settled and a hunk of one was accepted, the thread is resolved.
+
+| `ontology_overview`, `ontology_add_claim`, `ontology_add_node`, `ontology_link` | the evidence graph |
+| `list_proposals` | open proposals with who made each and every hunk's lines, removed and added text, so the agent builds on a collaborator's pending suggestion instead of proposing a conflicting one |
+
+Proposals are checked for preservation of formulas, numbers, `\label`, `\ref` and `\cite` keys; the review card warns when any of them changed.
+
+## Agents that run elsewhere
+
+The same tools are open to an agent outside Miraleaf (Claude Code, Codex, a script) with a personal access token of scope `agent`: over MCP at `/api/sdk/projects/<id>/mcp`, over plain HTTP, and through the one-file client in `sdk/`. An edit is still a proposal that a person accepts; the call answers with the change as a git diff, and `list_proposals` / `get_diff` show pending changes and the changes since a version the same way.
+
+How it is told to work — the rules, and a playbook per kind of work that the `guide` tool returns — is in `agent/playbooks/`; people connect one from the plug in the Agent panel, and `/help/agents` explains it to them.
+
+Such an agent brings its own model, so a server without one still offers everything: it plays a simulated review from the instructions `review_start` returns, answers comment threads marked `asksAgent`, reads the library's PDFs on its user's computer and files notes and aspect answers. What people ask the agent inside the app then goes to it as well: with no model ready, a message in the agent panel, a request about a selection, a comment handed over and a review round are queued for the asker's own agent (`lib/agent/requests.mjs`; `list_requests`, `take_request`, `reply_request`, `finish_request`), and its replies and proposals show in the panel and on the page as the built-in agent's do. See [SDK.md](SDK.md).
+
+## Backends
+
+### DeepSeek Harness (default)
+
+When `@deepseek-ai/dsh-sdk-client` is installed and Node ≥ 24.9, Miraleaf starts one DeepSeek Harness runtime (`sdk-minimal` profile) per active conversation via the TypeScript SDK. The overlay [`agent/miraleaf.cordis.yml`](../agent/miraleaf.cordis.yml):
+
+- disables the persistent bash, terminal and filesystem tools — the agent cannot run commands or read the server's disk;
+- mounts `dsh-mcp-client` pointed at `http://127.0.0.1:<port>/mcp` with a bearer grant that is bound to one project and one user.
+
+The tools above therefore appear to the model as `mcp__miraleaf__*`. Sessions are stored in `data/dsh/<user>/` and resumed after restarts; idle runtimes are reaped after `MIRALEAF_AI_IDLE_MINUTES`. Turn events (`assistant/message`, `tool/result`) are streamed to the browser.
+
+Because Harness is a plugin runtime, you can extend the agent without touching Miraleaf: add skills, a different model adapter, or extra MCP servers (for example your lab's experiment tracker) in another overlay and point `MIRALEAF_DSH_BIN`/patches at it.
+
+### Direct DeepSeek API
+
+With `MIRALEAF_AI_BACKEND=direct` (or automatically on older Node) Miraleaf runs a small in-process loop against DeepSeek's Anthropic-compatible Messages endpoint (`DEEPSEEK_BASE_URL`, default `https://api.deepseek.com/anthropic`) using the same tools.
+
+### Configuration
+
+| Variable | Default | |
+|---|---|---|
+| `DEEPSEEK_API_KEY` | — | required for any AI |
+| `MIRALEAF_AI_BACKEND` | `auto` | `auto`, `dsh`, `direct`, `off` |
+| `MIRALEAF_AI_MODEL` | `deepseek-flash` | e.g. `deepseek-v4-pro` |
+| `MIRALEAF_AI_MAX_TOKENS` | `16384` | output cap per request |
+| `MIRALEAF_AI_MAX_SESSIONS` | `8` | concurrent Harness runtimes |
+| `MIRALEAF_AI_IDLE_MINUTES` | `5` | runtime reaping |
+| `MIRALEAF_AI_MAX_STEPS` | `24` | tool steps per turn (direct backend) |
+
+## Testing without a model
+
+`test/mock-llm.mjs` is a scripted Messages-API server. `npm test` drives both backends through it — including a real DeepSeek Harness subprocess talking to Miraleaf over MCP — and asserts that proposals, claims and comments are created while files stay untouched until accepted.
