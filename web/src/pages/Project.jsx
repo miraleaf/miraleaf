@@ -401,7 +401,7 @@ export function Project({ projectId, me, config }) {
       <header className="topbar project-bar">
         <button className="ghost tiny" onClick={() => navigate('/')} title={t('backToProjects')}><ArrowLeft size={16} /></button>
         <span className="brand-mark small" />
-        <input className="project-title serif" size={Math.max(12, Math.min(48, project.name.length + 2))} defaultValue={project.name} disabled={project.role !== 'owner'}
+        <input className="project-title serif" size={Math.max(12, Math.min(48, [...project.name].reduce((width, char) => width + (/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(char) ? 2 : 1), 2)))} defaultValue={project.name} disabled={project.role !== 'owner'}
           onBlur={event => event.target.value.trim() && event.target.value !== project.name && patch(`/api/projects/${projectId}`, { name: event.target.value.trim() })} />
         {project.role === 'viewer' && <span className="role-pill">{t('readOnly')}</span>}
         <div className="presence">

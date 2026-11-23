@@ -133,7 +133,7 @@ export function Dashboard({ me, config, onSignOut }) {
           </table>
         )}
         <footer className="foot muted small">
-          Miraleaf {config.version} · {config.mode === 'selfhost' ? 'self-hosted' : config.siteName} · AGPL-3.0 · <a href={config.source} target="_blank" rel="noreferrer">{t('sourceCode')}</a> · <a href="/third-party-notices.txt" target="_blank" rel="noreferrer">{t('thirdPartyNotices')}</a>
+          Miraleaf {config.version} · {config.mode === 'selfhost' ? 'self-hosted · ' : config.siteName !== 'Miraleaf' ? `${config.siteName} · ` : ''}AGPL-3.0 · <a href={config.source} target="_blank" rel="noreferrer">{t('sourceCode')}</a> · <a href="/third-party-notices.txt" target="_blank" rel="noreferrer">{t('thirdPartyNotices')}</a>
         </footer>
       </main>
     </div>

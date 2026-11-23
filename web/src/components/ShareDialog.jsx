@@ -9,7 +9,7 @@ import { slot } from '../plugins.js'
 const ProjectAiFunding = slot('ProjectAiFunding')
 
 export function ShareDialog({ project, me, onClose }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [link, setLink] = useState(null)
   const [role, setRole] = useState('editor')
   const [copied, setCopied] = useState(false)
@@ -27,8 +27,8 @@ export function ShareDialog({ project, me, onClose }) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={event => event.stopPropagation()}>
-        <div className="row between"><h3 className="serif">{t('share')} · {project.name}</h3><button className="ghost tiny" onClick={onClose}><X size={14} /></button></div>
+      <div className="modal share-dialog" onClick={event => event.stopPropagation()}>
+        <div className="row between"><h3 className="serif" title={project.name}>{t('share')} · {project.name}</h3><button className="ghost tiny" onClick={onClose}><X size={14} /></button></div>
         {isOwner && (
           <div className="row gap-s">
             <select value={role} onChange={event => setRole(event.target.value)}>
@@ -52,7 +52,7 @@ export function ShareDialog({ project, me, onClose }) {
                 {invites.map(open => (
                   <tr key={open.id}>
                     <td><span className={`role-pill ${open.role}`}>{t(open.role)}</span></td>
-                    <td className="muted">{t('inviteUntil')} {new Date(open.expires).toLocaleDateString()}</td>
+                    <td className="muted">{t('inviteUntil')} {new Date(open.expires).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
                     <td className="muted">{open.createdBy}</td>
                     <td><button className="ghost tiny danger" title={t('inviteRevoke')} onClick={() => del(`/api/projects/${project.id}/invites/${open.id}`).then(loadInvites, problem => setError(problem.message))}><X size={12} /></button></td>
                   </tr>
@@ -62,22 +62,21 @@ export function ShareDialog({ project, me, onClose }) {
           </>
         )}
         {error && <div className="error-box">{error}</div>}
-        <label className="row gap-s small share-pdf-option">
+        <label className="row gap-s small share-pdf-option" title={t('sharePdfHint')}>
           <input type="checkbox" checked={sharePdf} disabled={!isOwner} onChange={event => {
             const next = event.target.checked
             setSharePdf(next)
             patch(`/api/projects/${project.id}`, { sharePdf: next }).catch(problem => { setSharePdf(!next); setError(problem.message) })
           }} />
-          <span><span className="strong">{t('sharePdf')}</span><br /><span className="muted">{t('sharePdfHint')}</span></span>
+          <span><span className="strong">{t('sharePdf')}</span><br /><span className="muted">{t('sharePdfShort')}</span></span>
         </label>
         {ProjectAiFunding && <ProjectAiFunding project={project} me={me} />}
         <h4 className="section-label">{t('members')}</h4>
-        <table className="mini-table">
+        <table className="mini-table share-members">
           <tbody>
             {project.members.map(member => (
               <tr key={member.id}>
-                <td className="strong">{member.name}</td>
-                <td className="muted">{member.email}</td>
+                <td><div className="strong">{member.name}</div><div className="muted small" title={member.email}>{member.email}</div></td>
                 <td>
                   {isOwner && member.role !== 'owner' ? (
                     <select value={member.role} onChange={event => patch(`/api/projects/${project.id}/members/${member.id}`, { role: event.target.value })}>

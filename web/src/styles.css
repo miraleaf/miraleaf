@@ -30,6 +30,16 @@ html, body, #root { height: 100%; margin: 0; }
 body { font-family: var(--sans); font-size: 14px; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
 a { color: var(--leaf); }
 .serif { font-family: var(--serif); font-weight: 400; letter-spacing: 0.005em; }
+/* Chinese headings in the app take the interface's own sans, semibold: Songti beside a sans interface reads thin and
+   dated (and Windows has only SimSun). Sizes are smaller, as the serif draws small for its size. The wordmark, paper
+   titles and the signed-out home page keep the serif. */
+:lang(zh) :is(.dashboard h1, .library-head h1, .library-side-head .big, .help-page h1, .help-page h2, .modal h3, .auth-card h2, .connect-card h2, .project-title).serif { font-family: var(--sans); font-weight: 600; letter-spacing: 0.02em; }
+:lang(zh) .dashboard h1.serif { font-size: 28px; }
+:lang(zh) .library-head h1.serif, :lang(zh) .help-page h1.serif { font-size: 26px; }
+:lang(zh) .library-side-head .big.serif { font-size: 18px; }
+:lang(zh) .help-page h2.serif, :lang(zh) .auth-card h2.serif, :lang(zh) .connect-card h2.serif { font-size: 19px; }
+:lang(zh) .modal h3.serif { font-size: 18px; }
+:lang(zh) .project-title.serif { font-size: 15px; }
 .muted { color: var(--ink-3); }
 .small { font-size: 12px; }
 .strong { font-weight: 600; }
@@ -376,6 +386,15 @@ blockquote.stale { text-decoration: line-through; opacity: 0.6; }
 .pdf-pane .pane-toolbar > .grow { flex: 1 0 4px; }
 .share-pdf-option { flex-direction: row; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .share-pdf-option input { width: auto; flex: none; margin-top: 3px; }
+.share-dialog .row.between > h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-dialog .section-label { margin: 6px 0 -6px; }
+.share-dialog .mini-table { margin-top: 0; }
+.share-dialog .mini-table td:first-child { padding-left: 0; }
+.share-dialog .mini-table .role-pill { margin-left: 0; }
+.share-members td { white-space: nowrap; }
+.share-members td:first-child { width: 100%; max-width: 0; padding-left: 0; }
+.share-members td:first-child > div { overflow: hidden; text-overflow: ellipsis; }
+.share-members td:last-child { width: 28px; text-align: right; padding-right: 0; }
 
 /* Reminder shown when exporting the shared PDF. */
 .notice-toast { max-width: min(560px, 90vw); line-height: 1.45; cursor: pointer; }
