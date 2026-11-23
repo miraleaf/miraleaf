@@ -27,7 +27,7 @@ Miraleaf is distributed under the GNU AGPL v3.0 only (LICENSE). It runs on the s
 | bytes | 3.1.2 | MIT |
 | call-bind-apply-helpers | 1.0.2 | MIT |
 | call-bound | 1.0.4 | MIT |
-| commander | 8.3.0 | MIT |
+| commander | 15.1.0 | MIT |
 | content-disposition | 2.0.1 | MIT |
 | content-type | 1.0.5 | MIT |
 | content-type | 2.1.0 | MIT |
@@ -78,7 +78,7 @@ Miraleaf is distributed under the GNU AGPL v3.0 only (LICENSE). It runs on the s
 | jose | 6.2.17 | MIT |
 | json-schema-traverse | 1.0.0 | MIT |
 | json-schema-typed | 8.0.2 | BSD-2-Clause |
-| katex | 0.16.47 | MIT |
+| katex | 0.19.1 | MIT |
 | lib0 | 0.2.120 | MIT |
 | lucide-react | 0.577.0 | ISC |
 | math-intrinsics | 1.1.0 | MIT |
@@ -95,7 +95,7 @@ Miraleaf is distributed under the GNU AGPL v3.0 only (LICENSE). It runs on the s
 | parseurl | 1.3.3 | MIT |
 | path-key | 3.1.1 | MIT |
 | path-to-regexp | 8.4.2 | MIT |
-| pdfjs-dist | 5.7.284 | Apache-2.0 |
+| pdfjs-dist | 6.5.438 | Apache-2.0 |
 | pend | 1.2.0 | MIT |
 | pkce-challenge | 5.0.1 | MIT |
 | proxy-addr | 2.0.8 | MIT |
@@ -929,7 +929,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## commander 8.3.0
+## commander 15.1.0
 
 Licence: MIT · https://github.com/tj/commander.js.git
 
@@ -2411,7 +2411,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## katex 0.16.47
+## katex 0.19.1
 
 Licence: MIT · https://katex.org
 
@@ -2889,7 +2889,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## pdfjs-dist 5.7.284
+## pdfjs-dist 6.5.438
 
 Licence: Apache-2.0 · https://mozilla.github.io/pdf.js/
 

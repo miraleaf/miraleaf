@@ -24,8 +24,9 @@ function pixels(width, height) {
 
 /** Page 1 of a PDF as a PNG. `target(naturalWidth, naturalHeight)` gives the printed width; without it the natural size is used. */
 export async function rasterPdf(data, target) {
-  const doc = await pdfjs.getDocument({ data: data.slice() }).promise
+  const task = pdfjs.getDocument({ data: data.slice() })
   try {
+    const doc = await task.promise
     const page = await doc.getPage(1)
     const base = page.getViewport({ scale: 1 })
     const natural = [base.width * PT / 72, base.height * PT / 72]
@@ -37,7 +38,7 @@ export async function rasterPdf(data, target) {
     canvas.height = height
     await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
     return { bytes: await canvasBytes(canvas), naturalWidth: natural[0], naturalHeight: natural[1] }
-  } finally { doc.destroy() }
+  } finally { task.destroy() }
 }
 
 /** An SVG document (text) as a PNG; `size` is its natural size in CSS pixels. */

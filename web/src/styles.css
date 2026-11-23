@@ -583,12 +583,13 @@ body.resizing iframe, body.resizing canvas, body.resizing .cm-editor, body.resiz
 .reader-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 /* pdf.js text layer: the rules of pdf.js's web/pdf_viewer.css that selection needs, adapted.
    pdf.js: Copyright Mozilla Foundation, Apache License 2.0 (THIRD_PARTY_NOTICES.md). */
-.reader-pdf-page .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0;
+.reader-pdf-page .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0;
+  --scale-round-x: 1px; --scale-round-y: 1px;
   --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
-.reader-pdf-page .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.reader-pdf-page .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
 .reader-pdf-page .textLayer > :not(.markedContent), .reader-pdf-page .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .reader-pdf-page .textLayer .markedContent { display: contents; }
-.reader-pdf-page .textLayer ::selection { background: rgba(59, 63, 166, 0.28); }
+.reader-pdf-page .textLayer ::selection { background: rgba(59, 63, 166, 0.28); color: transparent; }
 .reader-pdf-page .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 .reader-pdf-page .textLayer.selecting .endOfContent { top: 0; }
 .reader-side { user-select: none; }

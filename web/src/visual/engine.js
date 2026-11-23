@@ -913,18 +913,18 @@ export function createVisual({ host, projectId, files, main, canEdit, lang = 'en
   async function pdfImage(url, key) {
     if (!assetCache.has(key)) {
       assetCache.set(key, (async () => {
-        const doc = await pdfSource(url).promise
-        const page = await doc.getPage(1)
-        const base = page.getViewport({ scale: 1 })
-        const scale = Math.min(4, Math.max(2, 1800 / base.width))
-        const viewport = page.getViewport({ scale })
-        const canvas = document.createElement('canvas')
-        canvas.width = viewport.width
-        canvas.height = viewport.height
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
-        const result = { src: canvas.toDataURL('image/png'), width: base.width, height: base.height }
-        doc.destroy()
-        return result
+        const task = pdfSource(url)
+        try {
+          const page = await (await task.promise).getPage(1)
+          const base = page.getViewport({ scale: 1 })
+          const scale = Math.min(4, Math.max(2, 1800 / base.width))
+          const viewport = page.getViewport({ scale })
+          const canvas = document.createElement('canvas')
+          canvas.width = viewport.width
+          canvas.height = viewport.height
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
+          return { src: canvas.toDataURL('image/png'), width: base.width, height: base.height }
+        } finally { task.destroy() }
       })())
     }
     return assetCache.get(key)

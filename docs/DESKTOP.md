@@ -63,6 +63,8 @@ npm run dist:win                                      # dist/Miraleaf-<version>-
 
 `MIRALEAF_DESKTOP_DATA=<dir>` uses a separate profile. `scripts/stage.mjs` copies `desktop/` and `shared/` into `build/app` so the package carries no server dependencies.
 
+The app is built on Electron 45: macOS 13 or newer, 64-bit Windows 10 or newer. `npm install` no longer downloads Electron itself; the first `npm start` does, and a script that launches `node_modules/electron/dist` directly needs `npx install-electron --no` once. electron-builder (packaging only) is held to a `minimatch` without known advisories by the `overrides` in `package.json`.
+
 The app icon is in `desktop/resources`: `icon.svg` (the site's logo), `icon.png` (1024 px, used for Windows and Linux; `rsvg-convert -w 1024 -h 1024 icon.svg -o icon.png`) and `icon.icns` (macOS, the same artwork on an 824 px tile).
 
 Releases: push a tag `desktop-v<version>`; `.github/workflows/desktop.yml` builds both platforms and attaches the installers to the release. Signing/notarization run when the `MAC_CERT_*`, `APPLE_*` and `WIN_CERT_*` secrets are set; without them the installers are unsigned (macOS Gatekeeper and Windows SmartScreen will warn). Point `MIRALEAF_DESKTOP_DOWNLOAD_URL` on the server at wherever you publish them.

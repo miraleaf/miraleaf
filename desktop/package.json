@@ -17,7 +17,10 @@
     "dist:win": "node scripts/stage.mjs && electron-builder --config electron-builder.yml --win"
   },
   "devDependencies": {
-    "electron": "^39.0.0",
-    "electron-builder": "^26.0.0"
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.1"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
   }
 }

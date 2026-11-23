@@ -297,15 +297,17 @@ async function findExtractor() {
       return {
         name: 'pdfjs',
         async pages(pdf) {
-          const doc = await pdfjs.getDocument({ data: new Uint8Array(await fs.readFile(pdf)), verbosity: 0, useSystemFonts: true, isEvalSupported: false }).promise
+          // The loading task is what is destroyed (pdf.js 6 has no destroy() on the document).
+          const task = pdfjs.getDocument({ data: new Uint8Array(await fs.readFile(pdf)), verbosity: 0, useSystemFonts: true, isEvalSupported: false })
           try {
+            const doc = await task.promise
             const pages = []
             for (let number = 1; number <= doc.numPages; number += 1) {
               const content = await (await doc.getPage(number)).getTextContent()
               pages.push(content.items.map(entry => entry.str + (entry.hasEOL ? '\n' : '')).join(''))
             }
             return pages
-          } finally { await doc.destroy() }
+          } finally { await task.destroy() }
         },
       }
     }

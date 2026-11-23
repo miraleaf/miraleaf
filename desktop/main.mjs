@@ -317,7 +317,7 @@ function registerIpc() {
     if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error('WebDAV needs an https:// address')
     const username = String(input.username ?? '')
     // The saved WebDAV password is reused for the same account on the same server.
-    const saved = settings.webdav && new URL(settings.webdav.url).host === new URL(url).host && settings.webdav.username === username ? decrypt(settings.webdav.password) : ''
+    const saved = settings.webdav && new URL(settings.webdav.url).host === new URL(url).host && settings.webdav.username === username ? webdavPassword : ''
     const reader = createZoteroReader({ fetch: davLimiter.wrap(net.fetch), config: { url, username, password: input.password || saved } })
     const attachments = await reader.list()
     const record = await pdfStore.importRecord(`zotero:${url}`)
@@ -410,15 +410,16 @@ function registerIpc() {
     }
     if (next.resetDir) await saveSettings({ libraryDir: '' })
     if ('webdav' in next) {
-      if (!next.webdav?.url) await saveSettings({ webdav: null })
+      if (!next.webdav?.url) { await saveSettings({ webdav: null }); webdavPassword = '' }
       else {
         const url = String(next.webdav.url).trim()
         if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error('WebDAV needs an https:// address')
-        const password = next.webdav.password ?? (settings.webdav ? decrypt(settings.webdav.password) : '')
+        const password = next.webdav.password ?? (settings.webdav ? webdavPassword : '')
         const candidate = { url, username: String(next.webdav.username ?? ''), password }
-        const previous = settings.webdav
-        settings.webdav = { ...candidate, password: encrypt(password) }
-        try { await pdfStore.testWebdav() } catch (error) { settings.webdav = previous; throw error }
+        const previous = [settings.webdav, webdavPassword]
+        settings.webdav = { ...candidate, password: await encrypt(password) }
+        webdavPassword = password
+        try { await pdfStore.testWebdav() } catch (error) { [settings.webdav, webdavPassword] = previous; throw error }
         await saveSettings({ webdav: settings.webdav })
       }
     }
@@ -458,13 +459,16 @@ function registerIpc() {
 
 const defaultLibraryDir = () => path.join(dataDir(), 'library')
 const libraryDir = () => settings.libraryDir || defaultLibraryDir()
-// The WebDAV password is kept encrypted with the OS keychain (Keychain / DPAPI) when it is available.
-const encrypt = value => safeStorage.isEncryptionAvailable() ? `enc:${safeStorage.encryptString(String(value ?? '')).toString('base64')}` : String(value ?? '')
+// The WebDAV password is kept encrypted with the OS keychain (Keychain / DPAPI) when it is available. The keychain is
+// asked asynchronously, so the password is read once at start and when it changes, and kept in memory while the app runs.
+let webdavPassword = ''
+const encrypt = async value => (await safeStorage.isAsyncEncryptionAvailable()) ? `enc:${Buffer.from(await safeStorage.encryptStringAsync(String(value ?? ''))).toString('base64')}` : String(value ?? '')
 // A secret this system can no longer read (stored by the app under its name before the rename to Miraleaf: macOS
 // keys the store by the app's name) counts as not set: the person enters it again instead of the app failing.
-const decrypt = value => {
+// What the synchronous safeStorage of earlier versions wrote is read the same way.
+const decrypt = async value => {
   if (!String(value ?? '').startsWith('enc:')) return String(value ?? '')
-  try { return safeStorage.decryptString(Buffer.from(String(value).slice(4), 'base64')) } catch { return '' }
+  try { return (await safeStorage.decryptStringAsync(Buffer.from(String(value).slice(4), 'base64'))).result } catch { return '' }
 }
 const libraryInfo = () => ({
   dir: libraryDir(), custom: Boolean(settings.libraryDir), defaultDir: defaultLibraryDir(),
@@ -484,8 +488,9 @@ if (process.env.MIRALEAF_DESKTOP_DATA) app.setPath('userData', path.resolve(proc
 if (!app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus() } })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   loadSettings()
+  webdavPassword = settings.webdav ? await decrypt(settings.webdav.password) : ''
   if (process.env.MIRALEAF_SERVER) settings.serverUrl = process.env.MIRALEAF_SERVER.replace(/\/+$/, '')
   refreshTex()
   // A TinyTeX installed by an earlier version lacks synctex and preview.sty; fetch them in the background.
@@ -493,7 +498,7 @@ app.whenReady().then(() => {
   compiler = createLocalCompiler({ root: path.join(dataDir(), 'builds'), toolchain: () => tex })
   // One limiter for every WebDAV request (sync and Zotero import), kept across restarts.
   davLimiter = createWebdavLimiter({ file: path.join(dataDir(), 'webdav-limits.json') })
-  pdfStore = createPdfStore({ root: libraryDir, fetch: net.fetch, davFetch: davLimiter.wrap(net.fetch), webdav: () => settings.webdav ? { ...settings.webdav, password: decrypt(settings.webdav.password) } : null })
+  pdfStore = createPdfStore({ root: libraryDir, fetch: net.fetch, davFetch: davLimiter.wrap(net.fetch), webdav: () => settings.webdav ? { ...settings.webdav, password: webdavPassword } : null })
 
   // miraleaf-library://pdf/<sha256>.pdf — a library PDF from the local store.
   protocol.handle(LIBRARY_SCHEME, async request => {
