@@ -1,0 +1,15 @@
+# Self-host: cp .env.example .env && docker compose up -d
+# The service, its volume and SUPERLEAF_HOST_PORT keep the names they had before the project was
+# renamed Miraleaf: an install from then keeps its data and its port.
+services:
+  superleaf:
+    build: .
+    image: ghcr.io/miraleaf/miraleaf:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:${SUPERLEAF_HOST_PORT:-3000}:3000"   # TLS reverse proxy in front (deploy/nginx.conf)
+    volumes:
+      - superleaf-data:/data
+volumes:
+  superleaf-data: {}

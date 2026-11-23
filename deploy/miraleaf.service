@@ -1,0 +1,19 @@
+# systemd unit for a bare-metal install (git clone → npm ci → npm run build).
+[Unit]
+Description=Miraleaf collaborative LaTeX editor
+After=network.target
+
+[Service]
+Type=simple
+User=miraleaf
+WorkingDirectory=/opt/miraleaf
+EnvironmentFile=/opt/miraleaf/.env
+ExecStart=/usr/bin/node server.mjs
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/miraleaf/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
