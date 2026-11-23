@@ -9,6 +9,9 @@ const kindOrder = ['claim', 'artifact', 'run', 'code', 'commit', 'dataset']
 const kindLabel = { claim: 'claims', artifact: 'artifacts', run: 'runs', code: 'codeFiles', commit: 'commits', dataset: 'datasets' }
 const linkTargets = { code: [['generates', 'artifact'], ['realizes', 'claim'], ['reads', 'dataset']], artifact: [['supports', 'claim']], run: [['produces', 'artifact'], ['uses_commit', 'commit'], ['uses_dataset', 'dataset']], commit: [['implements', 'claim']] }
 
+// A node's link was sent by a script or a collaborator: only a web address is opened (never javascript: or data:).
+const openSource = source => { if (/^https?:\/\//i.test(String(source ?? ''))) window.open(source, '_blank', 'noopener') }
+
 function NodeChip({ node, onClick }) {
   const Icon = kindIcon[node.kind]
   return <button className={`node-chip kind-${node.kind}`} onClick={onClick} title={node.summary || node.title}><Icon size={12} />{node.title}</button>
@@ -188,12 +191,12 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
                       {runs.map(({ run, inputs }) => (
                         <div key={run.id} className="evidence-run">
                           ← <NodeChip node={run} onClick={() => setSelected(run.id)} /><Metrics metrics={run.metrics} />
-                          {inputs.map(input => input && <span key={input.id}>· <NodeChip node={input} onClick={() => input.source && window.open(input.source, '_blank', 'noopener')} /></span>)}
+                          {inputs.map(input => input && <span key={input.id}>· <NodeChip node={input} onClick={() => openSource(input.source)} /></span>)}
                         </div>
                       ))}
                     </div>
                   ))}
-                  {code.map(commit => <div key={commit.id} className="evidence-row">⟵ <NodeChip node={commit} onClick={() => commit.source && window.open(commit.source, '_blank', 'noopener')} /></div>)}
+                  {code.map(commit => <div key={commit.id} className="evidence-row">⟵ <NodeChip node={commit} onClick={() => openSource(commit.source)} /></div>)}
                   {canEdit && (linking === claim.id ? (
                     <select autoFocus className="small" onChange={async event => {
                       const [kind, from] = event.target.value.split(':')

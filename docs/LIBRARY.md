@@ -16,7 +16,7 @@ An item's identity inside a collection is its DOI, else its arXiv id, else the p
 
 Every source gets a **citation key** when it is saved (`vaswani2017attention`), unique in its collection and never changed afterwards, so a `\cite{…}` keeps working; a key made before the author or year was known (`anon…`, `…nd…`) is replaced once both are. It can be edited.
 
-Tables: `collections`, `collection_members`, `library_items`, `library_links`, `library_annotations`, `library_references`, `project_collections`, `feature_uses` (`lib/store.mjs`). Code: `lib/library.mjs` (server), `lib/library-ai.mjs` (one-shot model calls), `shared/capture.js` (page → item, pasted text → item, arXiv/Crossref answers, BibTeX — used by the server, the web app and the clipper), `web/src/pages/Library.jsx`, `web/src/pages/Reader.jsx`, `web/src/components/LibraryGraph.jsx`, `web/src/components/ProjectLibrary.jsx`, `desktop/library.mjs` (local PDF store and WebDAV).
+Tables: `collections`, `collection_members`, `collection_invites`, `library_items`, `library_links`, `library_annotations`, `library_references`, `project_collections`, `feature_uses` (`lib/store.mjs`). Code: `lib/library.mjs` (server), `lib/library-ai.mjs` (one-shot model calls), `shared/capture.js` (page → item, pasted text → item, arXiv/Crossref answers, BibTeX — used by the server, the web app and the clipper), `web/src/pages/Library.jsx`, `web/src/pages/Reader.jsx`, `web/src/components/LibraryGraph.jsx`, `web/src/components/ProjectLibrary.jsx`, `desktop/library.mjs` (local PDF store and WebDAV).
 
 ## The Library page
 
@@ -52,7 +52,7 @@ When the user clicks it (or presses ⌥⇧S / Alt+Shift+S), it reads the current
 | 小红书 note page | `post`: title, text, author, date, topics as tags, image links; the `xsec_token` the note link needs to open again is kept |
 | Anything else | `web` with title, description and an excerpt |
 
-**Connecting.** The popup asks for the server address (default `https://miraleaf.lunemira.com`) and access to that one origin (optional host permission, asked at that moment), then opens `/library/connect` on the server. The signed-in user clicks *Allow*; the server issues a token with scope `library` and hands it to the extension's own page (`connected.html`, in the URL fragment, which is never sent over the network). The connect page only returns to `chrome-extension://`, `safari-web-extension://` or `moz-extension://` pages. A `library` token can list collections, read items, save and edit items, and nothing else — no projects, no account, no ontology; it is listed and revocable under Account → Access tokens.
+**Connecting.** The popup asks for the server address (default `https://miraleaf.lunemira.com`) and access to that one origin (optional host permission, asked at that moment), then opens `/library/connect` on the server with a random `state` it keeps. The signed-in user clicks *Allow*; the server issues a token with scope `library` and hands it to the extension's own page (`connected.html`, in the URL fragment, which is never sent over the network), with the `state` unchanged. The connect page only returns to `chrome-extension://`, `safari-web-extension://` or `moz-extension://` pages, and `connected.html` takes a token only with the `state` and server of a connection the popup started (within 30 minutes, once), so a web page that opens it cannot point the clipper at another server or account. A `library` token can list collections, read items, save and edit items, and nothing else — no projects, no account, no ontology; it is listed and revocable under Account → Access tokens.
 
 Build and load:
 
@@ -75,7 +75,7 @@ It runs Apple's `safari-web-extension-converter`, corrects the app's bundle iden
 
 ## Sharing and cost
 
-Sharing is by email with someone who has an account; a self-hosted instance puts no limit on items, sharing or extraction.
+Sharing is by email with someone who has an account, who is asked first: the collection shows under *Invitations* on their Library page and becomes theirs when they choose *Join* (until then they cannot read it, and its items reach neither their library nor their agent; the owner sees them as invited and can take the invitation back). A self-hosted instance puts no limit on items, sharing or extraction.
 
 Full-paper extraction is the library's expensive feature (about 20–50 k weighted tokens a paper). Before the model is called the server estimates the cost from the text's length (`extractionEstimate`, a little on the high side), so that a usage policy with an allowance (lib/quota.mjs, replaced by a plugin) can refuse with 402 before anything is spent; the panel shows the estimate and, after the answer, what it actually cost, which is counted in the person's AI usage. Re-extracting a paper is counted by paper (`quota.feature / checkFeature / recordFeature`), and a failed extraction counts nothing.
 

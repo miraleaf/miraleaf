@@ -12,7 +12,7 @@ const SOURCE_FILE = /\.(tex|sty|cls|bib|bbx|cbx|def|clo|ltx)$/i
  * `refreshKey` changes (file events, finished compiles). A block with typing
  * that is not saved keeps the page as it is until it is saved or given up.
  */
-export function VisualView({ projectId, project, canEdit, suggesting = false, currentPath, refreshKey, onJump, onFocusBlock, comments, activeComment, proposals, agentBusy, agentQueued = false, onAskAgent, onSelection, onActiveComment, apiRef }) {
+export function VisualView({ projectId, project, canEdit, userId = null, suggesting = false, currentPath, refreshKey, onJump, onFocusBlock, comments, activeComment, proposals, agentBusy, agentQueued = false, onAskAgent, onSelection, onActiveComment, apiRef }) {
   const { t, lang } = useI18n()
   const host = useRef(null)
   const engine = useRef(null)
@@ -41,7 +41,7 @@ export function VisualView({ projectId, project, canEdit, suggesting = false, cu
 
   useEffect(() => {
     engine.current = createVisual({
-      host: host.current, projectId, files: project.files, main: project.main, canEdit, lang,
+      host: host.current, projectId, files: project.files, main: project.main, canEdit, userId, lang,
       onJump: (file, line) => callbacks.current.onJump?.(file, line),
       onFocusBlock: block => callbacks.current.onFocusBlock?.(block),
       onAskAgent: request => callbacks.current.onAskAgent?.(request),

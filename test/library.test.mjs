@@ -222,7 +222,14 @@ test('library: save, dedupe, share metadata, scopes', async () => {
     assert.equal(copied[0].note, undefined, 'a personal note is not copied into a shared collection')
     assert.equal((await friend.get(`/api/library/collections/${shared}/items`)).status, 404)
     assert.equal((await owner.post(`/api/library/collections/${shared}/members`, { email: 'nobody@example.com' })).status, 404)
-    assert.equal((await owner.post(`/api/library/collections/${shared}/members`, { email: 'friend@example.com', role: 'viewer' })).status, 201)
+    const asked = await owner.post(`/api/library/collections/${shared}/members`, { email: 'friend@example.com', role: 'viewer' })
+    assert.deepEqual([asked.status, asked.data.pending], [201, true])
+    // Asked, not yet in: the collection stays closed to them until they accept, and the owner sees the invitation.
+    assert.equal((await friend.get(`/api/library/collections/${shared}/items`)).status, 404)
+    assert.deepEqual((await friend.get('/api/library')).data.invitations.map(entry => [entry.name, entry.ownerName, entry.role]), [['Reading group', 'Owner', 'viewer']])
+    assert.deepEqual((await owner.get(`/api/library/collections/${shared}/members`)).data.map(member => [member.email, member.pending ?? false]), [['owner@example.com', false], ['friend@example.com', true]])
+    assert.equal((await friend.post(`/api/library/invitations/${shared}/accept`)).status, 200)
+    assert.deepEqual((await friend.get('/api/library')).data.invitations, [])
     const seen = (await friend.get(`/api/library/collections/${shared}/items`)).data
     assert.equal(seen[0].title, 'Attention Is All You Need')
     assert.equal(seen[0].addedByName, 'Owner')
@@ -293,6 +300,7 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     await viewer.register('viewer@example.com', 'Viewer')
     const { data: { id: shared } } = await owner.post('/api/library/collections', { name: 'Group' })
     await owner.post(`/api/library/collections/${shared}/members`, { email: 'viewer@example.com', role: 'viewer' })
+    await viewer.post(`/api/library/invitations/${shared}/accept`)
     const save = body => owner.post(`/api/library/collections/${shared}/items`, body).then(result => result.data.item)
     const paper = await save({ kind: 'paper', title: 'Attention Is All You Need', authors: ['Ashish Vaswani'], date: '2017', ids: { arxiv: '1706.03762' }, abstract: 'We propose the Transformer.' })
     const bert = await save({ kind: 'paper', title: 'BERT', authors: ['Jacob Devlin'], date: '2019' })
@@ -442,6 +450,62 @@ test('library: full-paper extraction on any paper, its cost counted in the AI us
   } finally {
     await app.stop()
     await llm.close()
+  }
+})
+
+test('library: a project cites from a collection only while whoever mounted it can read it and is on the project', async () => {
+  const app = await boot()
+  try {
+    const [alice, bob, carol, mallory] = [client(app.base), client(app.base), client(app.base), client(app.base)]
+    const ids = {}
+    for (const [who, name] of [[alice, 'alice'], [bob, 'bob'], [carol, 'carol'], [mallory, 'mallory']]) ids[name] = (await who.register(`${name}@example.com`)).id
+    const shared = (await alice.post('/api/library/collections', { name: 'Lab reading list' })).data.id
+    const add = title => alice.post(`/api/library/collections/${shared}/items`, { kind: 'paper', title, authors: ['Ann Author'], date: '2020' })
+    await add('Old shared paper')
+    for (const [who, email] of [[mallory, 'mallory@example.com'], [carol, 'carol@example.com']]) {
+      await alice.post(`/api/library/collections/${shared}/members`, { email, role: 'viewer' })
+      await who.post(`/api/library/invitations/${shared}/accept`)
+    }
+    const bibOf = async (who, projectId) => {
+      const file = (await who.get(`/api/projects/${projectId}`)).data.files.find(entry => entry.path === 'library.bib')
+      return (await who.get(`/api/projects/${projectId}/files/${file.id}/raw`)).data.toString()
+    }
+
+    // Removed from the collection, its mounter's project gets nothing added since: the mount went with the access.
+    const own = (await mallory.post('/api/projects', { name: 'Mine', template: 'blank' })).data.id
+    assert.equal((await mallory.post(`/api/projects/${own}/library`, { collectionId: shared })).status, 201)
+    assert.match(await bibOf(mallory, own), /Old shared paper/)
+    await alice.del(`/api/library/collections/${shared}/members/${ids.mallory}`)
+    assert.deepEqual((await mallory.get(`/api/projects/${own}/library`)).data, [])
+    await add('Idea added after Mallory left')
+    assert.equal((await mallory.post(`/api/projects/${own}/library/sync`)).status, 200)
+    assert.doesNotMatch(await bibOf(mallory, own), /Idea added after Mallory left|Old shared paper/)
+
+    // An editor who cannot read the collection refreshes what another editor mounted.
+    const paper = (await bob.post('/api/projects', { name: 'Paper', template: 'blank' })).data.id
+    for (const who of [alice, carol]) {
+      const invite = (await bob.post(`/api/projects/${paper}/invites`, { role: 'editor' })).data
+      await who.post(`/api/invites/${invite.token}/accept`)
+    }
+    assert.equal((await alice.post(`/api/projects/${paper}/library`, { collectionId: shared })).status, 201)
+    await add('Second idea')
+    assert.equal((await bob.post(`/api/projects/${paper}/library/sync`)).status, 200)
+    assert.match(await bibOf(bob, paper), /Second idea/)
+    // Its mounter leaves the project: an editor who reads the collection and refreshes takes the mount over…
+    await bob.del(`/api/projects/${paper}/members/${ids.alice}`)
+    await carol.post(`/api/projects/${paper}/library/sync`)
+    assert.equal((await bob.get(`/api/projects/${paper}/library`)).data[0].addedBy, ids.carol)
+    await add('Third idea')
+    await bob.post(`/api/projects/${paper}/library/sync`)
+    assert.match(await bibOf(bob, paper), /Third idea/)
+    // …and when that one leaves too, a refresh by someone who cannot read it drops it.
+    await bob.del(`/api/projects/${paper}/members/${ids.carol}`)
+    await add('Fourth idea')
+    await bob.post(`/api/projects/${paper}/library/sync`)
+    assert.deepEqual((await bob.get(`/api/projects/${paper}/library`)).data, [])
+    assert.doesNotMatch(await bibOf(bob, paper), /Fourth idea|Third idea/)
+  } finally {
+    await app.stop()
   }
 })
 

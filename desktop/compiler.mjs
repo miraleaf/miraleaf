@@ -6,7 +6,7 @@ import path from 'node:path'
 import { parseLatexLog } from '../shared/latex.js'
 import { fragmentError, snippetPreamble, snippetSource, SNIPPET_VERSION } from '../shared/snippet-tex.js'
 import { PROFILE_VERSION, STYLE_FILE, layoutPreamble, parseProbe, preambleHash, probeEngine, probeSource } from '../shared/layout-profile.js'
-import { CJK_PREAMBLE, isCjk, spaceCjk, unspaceCjk } from './marked.mjs'
+import { CJK_PREAMBLE, flattenTex, isCjk, spaceCjk, unspaceCjk } from './marked.mjs'
 
 export { snippetPreamble }
 
@@ -134,6 +134,30 @@ function inside(dir, relative) {
 }
 
 /**
+ * The rule the server holds project file names to (`projectPath` in lib/model.mjs), held here as well: the page
+ * that hands the desktop app its files could be anyone's, and a name such as `.latexmkrc` (read by latexmk as
+ * Perl) or `-pdflatex=…` (a latexmk option) must never reach a build directory or a command line.
+ */
+export function isProjectPath(name) {
+  return typeof name === 'string' && name.length > 0 && name.length <= 240 && !/[\\:\x00-\x1f\x7f]/.test(name) &&
+    name.split('/').every(segment => segment && !segment.startsWith('.') && !segment.startsWith('-') &&
+      segment === segment.trim() && !/[<>|?*"]/.test(segment))
+}
+/** A main file: a project path of a .tex file, not starting with `&` (TeX reads `&name` on its command line as a format to load). */
+export const isMainPath = name => isProjectPath(name) && /\.tex$/i.test(name) && !name.startsWith('&')
+
+/** The engine a build runs: what the project names when it is one of the three, else pdfLaTeX. */
+export const engineOf = engine => (engine === 'xelatex' || engine === 'lualatex' ? engine : 'pdflatex')
+/**
+ * LuaTeX runs Lua with its full `io` and `lfs` libraries: shell_escape=f and openin_any/openout_any=p do not
+ * restrict them, so a document can read and write any file the user can. It is run only for a project the user
+ * trusts on this computer (`lua: true`); `--safer` is not an option (luaotfload refuses to run with it).
+ */
+export const usesLua = engine => /lua/i.test(String(engine ?? ''))
+export const LUA_REFUSED = 'LuaLaTeX 未获允许：这个项目没有在这台电脑上被信任。LuaLaTeX 让项目文件能读写本机上的任意文件，只应对作者可信的项目允许。 / LuaLaTeX was not allowed: this project is not trusted on this computer. LuaLaTeX lets a project\'s files read and change files on this computer; allow it only for projects whose authors you trust.'
+const refusedBuild = (message, extra = {}) => ({ status: 'failure', durationMs: 0, pages: null, issues: [{ level: 'error', file: null, line: null, message }], log: '', ...extra })
+
+/**
  * @param {object} options
  * @param {string} options.root   directory holding one build directory per project key
  * @param {() => {env: object, latexmk: boolean}} options.toolchain  current TeX environment
@@ -158,7 +182,9 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
   async function stale(key, manifest) {
     const dir = buildDir(key)
     const local = (await readManifest(key)).files
-    return manifest.files.filter(file => local[file.path] !== file.hash || !existsSync(path.join(dir, file.path))).map(file => file.path)
+    // Only project paths, resolved inside the build directory: a page must not learn which files exist elsewhere.
+    return manifest.files.filter(file => isProjectPath(file.path) && inside(dir, file.path))
+      .filter(file => !Object.hasOwn(local, file.path) || local[file.path] !== file.hash || !existsSync(inside(dir, file.path))).map(file => file.path)
   }
 
   /** Write the fetched files, delete files that left the project, remember the manifest. */
@@ -168,7 +194,7 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
     const previous = (await readManifest(key)).files
     const next = {}
     for (const file of manifest.files) {
-      const target = inside(dir, file.path)
+      const target = isProjectPath(file.path) ? inside(dir, file.path) : null
       if (!target) continue
       // \include{chapters/intro} writes chapters/intro.aux under the output directory, so that folder has to exist there too.
       if (/\.tex$/i.test(file.path) && file.path.includes('/')) await fs.mkdir(path.join(dir, OUT, path.dirname(file.path)), { recursive: true })
@@ -183,7 +209,7 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
     for (const old of Object.keys(previous)) {
       if (!manifest.files.some(file => file.path === old)) { const target = inside(dir, old); if (target) await fs.rm(target, { force: true }) }
     }
-    await fs.writeFile(path.join(dir, MANIFEST), JSON.stringify({ main: manifest.main, engine: manifest.engine, files: next }))
+    await fs.writeFile(path.join(dir, MANIFEST), JSON.stringify({ main: isMainPath(manifest.main) ? manifest.main : null, engine: engineOf(manifest.engine), files: next }))
     return dir
   }
 
@@ -209,17 +235,22 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
   }
 
   /** Run TeX on one file of a build directory until its PDF is done: `{ code, output, timedOut, log, pages, pdf }`, `pdf` null when none came out. */
-  async function build(dir, { engine, main, timeoutSeconds, shellEscape }) {
+  async function build(dir, { engine, main, timeoutSeconds, shellEscape, lua = false }) {
+    // compile() and marked() answer these plainly first; this is the last line of defence.
+    if (!isMainPath(main)) throw new Error(`not a main file: ${String(main).slice(0, 80)}`)
+    const program = engineOf(engine)
+    if (usesLua(program) && !lua) throw new Error(LUA_REFUSED)
     const timeoutMs = timeoutSeconds * 1000
     const env = texEnv(dir, { paranoid: !shellEscape })
-    const program = engine === 'xelatex' || engine === 'lualatex' ? engine : 'pdflatex'
     await fs.rm(path.join(dir, OUT, `${path.basename(main, '.tex')}.pdf`), { force: true })
     let result
     if (toolchain().latexmk) {
-      const flag = engine === 'xelatex' ? '-pdfxe' : engine === 'lualatex' ? '-pdflua' : '-pdf'
+      const flag = program === 'xelatex' ? '-pdfxe' : program === 'lualatex' ? '-pdflua' : '-pdf'
       // -g: after a failed run latexmk otherwise answers "nothing to do" until a source file changes, even when the
       // cause is gone (a package installed meanwhile). The PDF was just removed, so a run happens either way.
-      result = await run('latexmk', [flag, '-f', '-g', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', ...(shellEscape ? ['-shell-escape'] : []), `-outdir=${OUT}`, main], { cwd: dir, timeoutMs, env })
+      // -norc: no rc file is read — a `latexmkrc` in the build directory would be Perl run as the user.
+      // (latexmk 4.77 refuses `--`; the main file is a project path, which never starts with `-`.)
+      result = await run('latexmk', ['-norc', flag, '-f', '-g', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', ...(shellEscape ? ['-shell-escape'] : []), `-outdir=${OUT}`, main], { cwd: dir, timeoutMs, env })
     } else result = await manualBuild(dir, program, main, env, timeoutMs)
     const base = path.join(dir, OUT, path.basename(main, '.tex'))
     let log = ''
@@ -237,11 +268,13 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
   }
 
   /** Compile a synced project. Concurrent requests for the same project share one run. */
-  function compile(key, { engine = 'pdflatex', main, timeoutSeconds = 180, shellEscape = false }) {
+  function compile(key, { engine = 'pdflatex', main, timeoutSeconds = 180, shellEscape = false, lua = false }) {
+    if (!isMainPath(main)) return Promise.resolve(refusedBuild(`主文件无效 / not a main file: ${String(main).slice(0, 80)}`))
+    if (usesLua(engineOf(engine)) && !lua) return Promise.resolve(refusedBuild(LUA_REFUSED, { untrusted: 'lualatex' }))
     if (inflight.has(key)) return inflight.get(key)
     const job = (async () => {
       const started = Date.now()
-      const result = await limit(() => execute(key, { engine, main, timeoutSeconds, shellEscape }))
+      const result = await limit(() => execute(key, { engine, main, timeoutSeconds, shellEscape, lua }))
       const durationMs = Date.now() - started
       const issues = parseLatexLog(result.log)
       if (result.timedOut) issues.unshift({ level: 'error', file: null, line: null, message: `编译超时（${timeoutSeconds}s）/ compile timed out` })
@@ -264,7 +297,9 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
    * `missing` names a program that is not installed, `notFound` holds the
    * log lines about files TeX did not find in any attempt.
    */
-  function marked(key, oldKey, { engine = 'pdflatex', main, oldMain = main, timeoutSeconds = 300, shellEscape = false, modes = null }) {
+  function marked(key, oldKey, { engine = 'pdflatex', main, oldMain = main, timeoutSeconds = 300, shellEscape = false, modes = null, lua = false }) {
+    if (!isMainPath(main) || !isMainPath(oldMain)) return Promise.resolve(refusedBuild('主文件无效 / not a main file', { mode: null, attempts: [] }))
+    if (usesLua(engineOf(engine)) && !lua) return Promise.resolve(refusedBuild(LUA_REFUSED, { mode: null, attempts: [], untrusted: 'lualatex' }))
     const id = `${key}:marked`
     if (inflight.has(id)) return inflight.get(id)
     const job = limit(async () => {
@@ -288,17 +323,16 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
       const notFound = new Set()
       let best = null
       try {
+        // Each side folded into one file here (desktop/marked.mjs flattenTex: nothing outside its build directory is
+        // read), so latexdiff runs without --flatten, which would follow `../` anywhere. CJK files get their words apart.
+        await fs.rm(work, { recursive: true, force: true })
+        await fs.mkdir(work, { recursive: true })
+        const transform = cjk ? (text, file) => (/\.tex$/i.test(file) ? spaceCjk(text) : text) : undefined
+        old = path.join(work, 'old.tex')
+        fresh = path.join(work, 'new.tex')
+        await fs.writeFile(old, flattenTex(oldDir, oldMain, { transform }))
+        await fs.writeFile(fresh, flattenTex(dir, main, { transform }))
         if (cjk) {
-          await fs.rm(work, { recursive: true, force: true })
-          for (const [side, root, files] of [['old', oldDir, await texFiles(oldDir)], ['new', dir, sources]]) {
-            for (const file of files) {
-              const copy = path.join(work, side, file)
-              await fs.mkdir(path.dirname(copy), { recursive: true })
-              await fs.writeFile(copy, spaceCjk(await fs.readFile(path.join(root, file), 'utf8')))
-            }
-          }
-          old = path.join(work, 'old', oldMain)
-          fresh = path.join(work, 'new', main)
           if (!modes) {
             // xeCJK's own underline and strike-out break lines inside CJK text; with another engine only colour and font mark a change.
             const preamble = path.join(work, 'preamble.tex')
@@ -308,14 +342,14 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
           }
         }
         for (const { mode, args } of steps) {
-          const diff = await runInto(target, 'latexdiff', ['--flatten', '--encoding=utf8', ...args, old, fresh], { cwd: dir, timeoutMs: 120_000, env: toolchain().env })
+          const diff = await runInto(target, 'latexdiff', ['--encoding=utf8', ...args, old, fresh], { cwd: dir, timeoutMs: 120_000, env: toolchain().env })
           if (diff.code === 127) return failure(`没有找到 latexdiff / latexdiff is not installed: ${diff.output}`, { missing: 'latexdiff' })
           if (diff.code !== 0 || diff.timedOut || !(await fs.stat(target)).size) {
             attempts.push({ mode, ok: false, error: (diff.timedOut ? 'latexdiff timed out' : diff.output.trim().split('\n').at(-1) || 'latexdiff failed').slice(0, 400) })
             continue
           }
           if (cjk) await fs.writeFile(target, unspaceCjk(await fs.readFile(target, 'utf8')))
-          const result = await build(dir, { engine, main: markedMain, timeoutSeconds, shellEscape })
+          const result = await build(dir, { engine, main: markedMain, timeoutSeconds, shellEscape, lua })
           const issues = parseLatexLog(result.log)
           const errors = issues.filter(issue => issue.level === 'error').length
           for (const line of result.log.match(/^.*File [`'][^'`\n]+' not found.*$/gm) ?? []) notFound.add(line)
@@ -439,7 +473,7 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
    * `{ ok: false, preamble, error }` with TeX's message when the preamble cannot be set up (a missing package).
    * Kept by what the answer depends on: the preamble, the engine and the style files.
    */
-  async function layout(key) {
+  async function layout(key, { lua = false } = {}) {
     const dir = buildDir(key)
     const manifest = await readManifest(key)
     if (!manifest.main) throw new Error('project not synced yet')
@@ -448,6 +482,9 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
     const pre = layoutPreamble(mainText)
     if (!pre) return answer({ ok: false, error: 'the main file has no preamble' })
     const engine = probeEngine(mainText, manifest.engine)
+    // Asked by the Visual view on its own, never with a question to the user: a LuaLaTeX preamble of a project not
+    // trusted here is not measured (the page then lays out from presets).
+    if (usesLua(engine) && !lua) return answer({ ok: false, measured: false, untrusted: 'lualatex', error: 'LuaLaTeX is not allowed for this project on this computer' })
     const read = new Set([...pre.matchAll(/\\(?:input|include|subfile)\s*\{([^}]+)\}/g)].map(match => match[1].trim().replace(/^\.\//, '')))
     const used = Object.entries(manifest.files ?? {}).filter(([file]) => STYLE_FILE.test(file) || read.has(file) || read.has(file.replace(/\.tex$/i, ''))).sort(([a], [b]) => (a < b ? -1 : 1))
     const hash = createHash('sha256').update(JSON.stringify([PROFILE_VERSION, engine, pre, used])).digest('hex').slice(0, 32)

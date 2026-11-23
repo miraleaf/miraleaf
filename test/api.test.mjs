@@ -312,6 +312,29 @@ test('ontology: ingest a run with a personal access token, lint and export PROV-
   assert.equal(artifact['prov:wasGeneratedBy'][0]['@id'], run['@id'])
 })
 
+test('ontology: links are web addresses, on a first ingest and when a run is sent again', async () => {
+  // The Ontology panel opens these links; a javascript: one would run in whoever clicks it.
+  const { data: { id } } = await alice.post('/api/projects', { name: 'Ontology links' })
+  const commit = 'b'.repeat(40)
+  const runs = body => alice.post(`/api/projects/${id}/ontology/runs`, body)
+  assert.equal((await runs({ runId: 'r1', commit: { commit, repo: 'https://example.com/lab/repo' }, datasets: [{ title: 'd', version: '1', source: 'https://example.com/d' }], artifacts: [{ title: 'a' }] })).status, 201)
+  for (const body of [
+    { runId: 'r1', source: 'javascript:alert(document.domain)' },
+    { runId: 'r1', commit: { commit, repo: 'javascript:alert(document.domain)//' } },
+    { runId: 'r1', datasets: [{ title: 'd', version: '1', source: 'javascript:alert(1)' }] },
+    { runId: 'r1', artifacts: [{ title: 'a', source: 'data:text/html,<script>alert(1)</script>' }] },
+    { runId: 'r2', commit: { commit: 'c'.repeat(40), repo: 'javascript:alert(1)//' } },
+    // Sent again, a node is held to the rules of a new one (here: a link longer than a node keeps).
+    { runId: 'r1', datasets: [{ title: 'd', version: '1', source: `https://example.com/${'x'.repeat(1100)}` }] },
+  ]) assert.equal((await runs(body)).status, 400, JSON.stringify(body).slice(0, 120))
+  assert.equal((await alice.post(`/api/projects/${id}/ontology/scan`, { version: 1, git: { commit, repo: 'javascript:alert(1)//' } })).status, 400)
+  assert.equal((await runs({ runId: 'r1', source: 'https://example.com/runs/r1', datasets: [{ title: 'd', version: '1', source: 'https://example.com/d2' }] })).status, 201)
+  const { data: graph } = await alice.get(`/api/projects/${id}/ontology`)
+  for (const node of graph.nodes) for (const key of ['source', 'repo']) if (node[key] !== undefined) assert.match(node[key], /^https:\/\/example\.com\//, `${node.kind}.${key}`)
+  assert.equal(graph.nodes.find(node => node.kind === 'dataset').source, 'https://example.com/d2')
+  assert.equal(graph.nodes.find(node => node.kind === 'run').source, 'https://example.com/runs/r1')
+})
+
 test('versions: save, diff, restore', async () => {
   const saved = await alice.post(`/api/projects/${projectId}/versions`, { label: 'before cleanup' })
   assert.equal(saved.status, 201)

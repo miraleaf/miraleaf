@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link2, X } from 'lucide-react'
-import { del, patch, post } from '../api.js'
+import { del, get, patch, post } from '../api.js'
 import { useI18n } from '../i18n.js'
 
 export function ShareDialog({ project, me, onClose }) {
@@ -11,9 +11,13 @@ export function ShareDialog({ project, me, onClose }) {
   const [error, setError] = useState('')
   const [sharePdf, setSharePdf] = useState(project.sharePdf !== false)
   const isOwner = project.role === 'owner'
+  const [invites, setInvites] = useState([])
+  const loadInvites = () => { if (isOwner) get(`/api/projects/${project.id}/invites`).then(setInvites).catch(() => {}) }
+  // Removing someone ends the links made before (they may hold one), so the list follows the members.
+  useEffect(loadInvites, [project.id, isOwner, project.members.length])
 
   async function invite() {
-    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setCopied(false) } catch (problem) { setError(problem.message) }
+    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setCopied(false); loadInvites() } catch (problem) { setError(problem.message) }
   }
 
   return (
@@ -34,6 +38,23 @@ export function ShareDialog({ project, me, onClose }) {
             <code>{link.url}</code>
             <button className="small" onClick={() => { navigator.clipboard?.writeText(link.url); setCopied(true) }}>{copied ? t('copied') : t('copy')}</button>
           </div>
+        )}
+        {isOwner && invites.length > 0 && (
+          <>
+            <h4 className="section-label">{t('inviteLinks')}</h4>
+            <table className="mini-table">
+              <tbody>
+                {invites.map(open => (
+                  <tr key={open.id}>
+                    <td><span className={`role-pill ${open.role}`}>{t(open.role)}</span></td>
+                    <td className="muted">{t('inviteUntil')} {new Date(open.expires).toLocaleDateString()}</td>
+                    <td className="muted">{open.createdBy}</td>
+                    <td><button className="ghost tiny danger" title={t('inviteRevoke')} onClick={() => del(`/api/projects/${project.id}/invites/${open.id}`).then(loadInvites, problem => setError(problem.message))}><X size={12} /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
         )}
         {error && <div className="error-box">{error}</div>}
         <label className="row gap-s small share-pdf-option">

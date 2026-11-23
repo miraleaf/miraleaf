@@ -60,6 +60,7 @@ function byline(item, t) {
 export function Library({ me, config }) {
   const { t, lang } = useI18n()
   const [collections, setCollections] = useState(null)
+  const [invitations, setInvitations] = useState([])
   const [current, setCurrent] = useState(() => new URLSearchParams(location.search).get('c'))
   const [items, setItems] = useState([])
   const [links, setLinks] = useState([])
@@ -85,6 +86,7 @@ export function Library({ me, config }) {
   const loadCollections = useCallback(async () => {
     const data = await get('/api/library')
     setCollections(data.collections)
+    setInvitations(data.invitations ?? [])
     setFeatures(data.features ? { ...data.features, aiRemaining: data.aiRemaining } : null)
     setCurrent(value => data.collections.some(collection => collection.id === value) ? value : data.personal)
   }, [])
@@ -206,6 +208,16 @@ export function Library({ me, config }) {
     loadCollections()
   }
 
+  // A shared collection is joined by the person asked, never put in their library for them.
+  async function answerInvitation(entry, join) {
+    try {
+      if (join) await post(`/api/library/invitations/${entry.collectionId}/accept`)
+      else await del(`/api/library/invitations/${entry.collectionId}`)
+      await loadCollections()
+      if (join) setCurrent(entry.collectionId)
+    } catch (problem) { setError(problem.message) }
+  }
+
   async function deleteCollection() {
     if (!confirm(t('libDeleteCollection').replace('{name}', collection.name))) return
     await del(`/api/library/collections/${current}`).catch(problem => setError(problem.message))
@@ -219,6 +231,18 @@ export function Library({ me, config }) {
       <main className="library">
         <aside className="library-side">
           <div className="library-side-head"><LibraryIcon size={16} /><span className="serif big">{t('library')}</span></div>
+          {invitations.length > 0 && (
+            <div className="library-invites">
+              <div className="lib-filters-head"><Users size={11} />{t('libInvitations')}</div>
+              {invitations.map(entry => (
+                <div key={entry.collectionId} className="library-invite">
+                  <span className="grow ellipsis" title={`${entry.name} · ${entry.ownerName} · ${t(entry.role)}`}>{entry.name}<span className="muted small"> · {entry.ownerName}</span></span>
+                  <button className="tiny primary" onClick={() => answerInvitation(entry, true)}>{t('libJoin')}</button>
+                  <button className="tiny ghost" title={t('libDecline')} onClick={() => answerInvitation(entry, false)}><X size={12} /></button>
+                </div>
+              ))}
+            </div>
+          )}
           {collections?.map(entry => (
             <button key={entry.id} className={`library-collection ${entry.id === current ? 'active' : ''}`} onClick={() => setCurrent(entry.id)}>
               <span className="grow ellipsis">{entry.personal ? t('libPersonal') : entry.name}</span>
@@ -512,7 +536,7 @@ function Members({ collection, me, onChange, onLeft }) {
         {members.map(member => (
           <tr key={member.id}>
             <td>{member.name}</td><td className="muted small">{member.email}</td>
-            <td><span className={`role-pill ${member.role === 'owner' ? 'owner' : ''}`}>{t(member.role)}</span></td>
+            <td><span className={`role-pill ${member.role === 'owner' ? 'owner' : ''}`}>{t(member.role)}</span>{member.pending && <span className="muted small"> · {t('libPending')}</span>}</td>
             <td>{member.role !== 'owner' && (owner || member.id === me.user.id) && <button className="ghost small danger" onClick={() => remove(member.id)}>{member.id === me.user.id ? t('libLeave') : <Trash2 size={14} />}</button>}</td>
           </tr>
         ))}
@@ -979,6 +1003,8 @@ export function ConnectClipper({ me, config }) {
   const { t } = useI18n()
   const target = new URLSearchParams(location.search).get('return') ?? ''
   const valid = /^(chrome-extension|safari-web-extension|moz-extension):\/\/[\w-]+\/connected\.html$/i.test(target)
+  // The clipper's own check that this answers the connection it started: handed back unchanged.
+  const state = (new URLSearchParams(location.search).get('state') ?? '').slice(0, 200)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
 
@@ -986,7 +1012,7 @@ export function ConnectClipper({ me, config }) {
     try {
       const { token } = await post('/api/tokens', { name: t('libClipper'), scope: 'library' })
       setDone(true)
-      location.href = `${target}#${new URLSearchParams({ server: location.origin, token, user: me.user.name })}`
+      location.href = `${target}#${new URLSearchParams({ server: location.origin, token, user: me.user.name, state })}`
     } catch (problem) { setError(problem.message) }
   }
 

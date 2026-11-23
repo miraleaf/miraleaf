@@ -28,7 +28,7 @@ Several rounds (R1, R2 …) can exist; the tab shows the one selected.
 *Build* compares the submitted version with the paper as it is now (or with another saved version) and produces a PDF with deletions struck out in red and additions underlined in blue. It needs the **desktop app**: the server never compiles a paper. The desktop app
 
 - syncs the saved version into a build directory of its own next to the project's (only files it does not have yet are fetched; the directory is a cache, removed after a week without use);
-- runs `latexdiff --flatten` over the two main files, so `\input` files are folded in from each side, and writes the marked source next to the new main file (figures and the bibliography are the new version's);
+- folds each side's `\input`, `\include`, `\subfile` and `\import` files into its main file (by TeX's own rules for these commands, in code of the app's that reads only files inside that side's build folder — latexdiff's `--flatten` would read `\input{../../…}` from anywhere on the computer), runs `latexdiff` over the two, and writes the marked source next to the new main file (figures and the bibliography are the new version's);
 - compiles it like the paper itself — same engine, same sandbox — under a separate job name, so the project's own PDF and SyncTeX data are untouched;
 - uploads the PDF to the round, where every member can download it.
 

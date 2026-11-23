@@ -8,6 +8,24 @@ export async function settings() {
 }
 export const connect = ({ server, token, user }) => ext.storage.local.set({ server: server.replace(/\/+$/, ''), token, user })
 export const disconnect = () => ext.storage.local.remove(['token', 'user', 'collectionId'])
+
+/*
+ * connected.html can be opened by any web page (it is web-accessible, so that the server can send the person there),
+ * so it takes a token only for a connection this clipper started: the popup keeps a random state and the server it
+ * sent the person to; the server's page hands the state back with the token. Good for half an hour, used once.
+ */
+const PENDING = 'pendingConnect'
+export async function startConnect(server) {
+  const state = globalThis.crypto.randomUUID()
+  await ext.storage.local.set({ [PENDING]: { server, state, at: Date.now() } })
+  return state
+}
+export async function claimConnect({ server, state }) {
+  const pending = (await ext.storage.local.get(PENDING))?.[PENDING]
+  if (!pending || !state || pending.state !== state || pending.server !== server || !(Date.now() - pending.at < 30 * 60_000)) return false
+  await ext.storage.local.remove(PENDING)
+  return true
+}
 export const remember = values => ext.storage.local.set(values)
 
 export class ApiError extends Error {

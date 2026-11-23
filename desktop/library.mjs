@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
+import dns from 'node:dns/promises'
 import { constants, createReadStream, existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import { isIP } from 'node:net'
 import path from 'node:path'
 
 /**
@@ -27,8 +29,88 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 const temp = file => `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
 const entryName = (server, key) => `${createHash('sha1').update(`${String(server).replace(/\/+$/, '')}\n${key}`).digest('hex')}.json`
 
-// `davFetch` should be the app's WebDAV limiter (desktop/webdav-limit.mjs); `fetch` is for downloads from publishers.
-export function createPdfStore({ root, fetch = globalThis.fetch, davFetch = fetch, webdav = () => null }) {
+/*
+ * Where a download may go. The link comes from a library item, which a collaborator can write: it must not make this
+ * computer probe itself or its local network. Loopback, private (RFC 1918), shared (100.64/10: CGNAT, Tailscale),
+ * link-local, unique-local, multicast and documentation ranges are refused, in IPv4, IPv6 and IPv4 inside IPv6.
+ * 198.18.0.0/15 is allowed: proxies in fake-IP mode (Clash, Surge) answer every name with an address from it.
+ */
+function ipv4Public(address) {
+  const [a, b, c] = address.split('.').map(Number)
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return false
+  if ((a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168)) return false
+  if ((a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113)) return false
+  return true
+}
+function ipv6Words(address) {
+  let text = address.toLowerCase()
+  const v4 = text.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number)
+    text = `${text.slice(0, -v4[0].length)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  }
+  const [head, tail] = text.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const fill = tail === undefined ? [] : Array(Math.max(0, 8 - left.length - right.length)).fill('0')
+  return [...left, ...fill, ...right].map(word => parseInt(word, 16))
+}
+function ipv6Public(address) {
+  const w = ipv6Words(address)
+  if (w.length !== 8 || w.some(Number.isNaN)) return false
+  const v4 = (high, low) => `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`
+  const zero = (from, to) => w.slice(from, to).every(word => word === 0)
+  if (zero(0, 5) && w[5] === 0xffff) return ipv4Public(v4(w[6], w[7])) // IPv4-mapped
+  if (zero(0, 6)) return false // ::, ::1, IPv4-compatible
+  if (w[0] === 0x64 && w[1] === 0xff9b && zero(2, 6)) return ipv4Public(v4(w[6], w[7])) // NAT64
+  if (w[0] === 0x2002) return ipv4Public(v4(w[1], w[2])) // 6to4
+  if ((w[0] & 0xfe00) === 0xfc00 || (w[0] & 0xffc0) === 0xfe80 || (w[0] & 0xffc0) === 0xfec0 || (w[0] & 0xff00) === 0xff00) return false
+  if ((w[0] === 0x2001 && w[1] === 0x0db8) || (w[0] === 0x100 && zero(1, 4))) return false
+  return true
+}
+/** Whether an IP address is on the public internet (see above). Anything that is not an IP address is not. */
+export function isPublicAddress(address) {
+  const bare = String(address ?? '').replace(/^\[|\]$/g, '').split('%')[0]
+  const kind = isIP(bare)
+  return kind === 4 ? ipv4Public(bare) : kind === 6 ? ipv6Public(bare) : false
+}
+
+/**
+ * The saved WebDAV password, for a configuration the page sends without one: only when it is for the server (origin)
+ * and the account it was saved for. Otherwise a page could have the app send it to an address of its choosing.
+ */
+export function reusablePassword(saved, savedPassword, next) {
+  if (!saved?.url || !savedPassword || !next?.url) return ''
+  try {
+    return new URL(saved.url).origin === new URL(next.url).origin && String(saved.username ?? '') === String(next.username ?? '') ? savedPassword : ''
+  } catch { return '' }
+}
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308])
+/** A response body, read until `limit` bytes and no further (a server that sends no length, or lies about it, is cut off). */
+async function readCapped(response, limit) {
+  if (!response.body) return Buffer.alloc(0)
+  const reader = response.body.getReader()
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) {
+      await reader.cancel().catch(() => {})
+      throw new Error('PDF larger than 200 MB')
+    }
+    chunks.push(Buffer.from(value))
+  }
+  return Buffer.concat(chunks)
+}
+
+// `davFetch` should be the app's WebDAV limiter (desktop/webdav-limit.mjs); `fetch` is for downloads from publishers and
+// must answer `redirect: 'manual'` with the redirect itself (status and Location), which the store checks and follows.
+// `lookup(host)` → [{ address }] and `allowAddress(address)` decide where a download may go (tests reach a local server);
+// `maxDownload` is the most a download may bring (a test makes it small).
+export function createPdfStore({ root, fetch = globalThis.fetch, davFetch = fetch, webdav = () => null, lookup = host => dns.lookup(host, { all: true, verbatim: true }), allowAddress = isPublicAddress, maxDownload = MAX_PDF }) {
   const dirs = () => ({ pdfs: path.join(root(), 'pdfs'), index: path.join(root(), 'index') })
   const ready = async () => { const { pdfs, index } = dirs(); await fs.mkdir(pdfs, { recursive: true }); await fs.mkdir(index, { recursive: true }) }
   const pdfPath = hash => path.join(dirs().pdfs, `${String(hash).replace(/[^a-f0-9]/g, '')}.pdf`)
@@ -129,14 +211,38 @@ export function createPdfStore({ root, fetch = globalThis.fetch, davFetch = fetc
     await fs.rename(scratch, recordPath(source))
   }
 
-  /** Download a PDF from where the item says it is (arXiv, a publisher, an author's page). */
+  /** Refuse a link that leads to this computer or its local network: the address its name resolves to is checked. */
+  async function reachable(url) {
+    const parsed = new URL(url)
+    if (!/^https?:$/.test(parsed.protocol)) throw new Error('not an http(s) URL')
+    const host = parsed.hostname.replace(/^\[|\]$/g, '')
+    let addresses = [host]
+    if (!isIP(host)) {
+      try { addresses = (await lookup(host)).map(entry => entry?.address ?? entry) } catch { throw new Error(`download failed: cannot resolve ${host}`) }
+    }
+    if (!addresses.length || !addresses.every(address => allowAddress(address))) throw new Error(`download refused: ${host} is this computer or its local network / 拒绝下载：链接指向本机或局域网`)
+  }
+
+  /** Download a PDF from where the item says it is (arXiv, a publisher, an author's page). Redirects are followed here, each one checked. */
   async function download(server, key, url) {
     if (!/^https?:\/\//i.test(url)) throw new Error('not an http(s) URL')
-    const response = await fetch(url, { redirect: 'follow', headers: { accept: 'application/pdf,*/*' }, signal: AbortSignal.timeout(120_000) })
+    const signal = AbortSignal.timeout(120_000)
+    let target = url
+    let response
+    for (let hop = 0; ; hop += 1) {
+      await reachable(target)
+      response = await fetch(target, { redirect: 'manual', headers: { accept: 'application/pdf,*/*' }, signal })
+      if (!REDIRECTS.has(response.status)) break
+      const location = response.headers.get('location')
+      await response.body?.cancel().catch(() => {})
+      if (!location) throw new Error(`download failed: HTTP ${response.status}`)
+      if (hop >= 10) throw new Error('download failed: too many redirects')
+      target = new URL(location, target).toString()
+    }
     if (!response.ok) throw new Error(`download failed: HTTP ${response.status}`)
     const length = Number(response.headers.get('content-length'))
-    if (length > MAX_PDF) throw new Error('PDF larger than 200 MB')
-    const bytes = Buffer.from(await response.arrayBuffer())
+    if (length > maxDownload) throw new Error('PDF larger than 200 MB')
+    const bytes = await readCapped(response, maxDownload)
     // Paywalls answer with an HTML sign-in page instead of the PDF.
     if (!isPdf(bytes)) throw new Error('the link did not return a PDF (it may need a sign-in in your browser) / 链接返回的不是 PDF（可能需要在浏览器中登录），请下载后手动导入')
     return store(server, key, bytes, url)

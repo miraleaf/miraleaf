@@ -247,7 +247,7 @@ test('without a model: a message typed in the agent panel is picked up by an SDK
 })
 
 test('without a model: a comment thread handed to the agent waits for the outside agent', { timeout: 60_000 }, async () => {
-  const { alice, projectId, paper, join, panel, file, text, stop } = await setup()
+  const { app, alice, projectId, paper, token, join, panel, file, text, stop } = await setup()
   try {
     const method = await file('sections/method.tex')
     const source = await text('sections/method.tex')
@@ -288,7 +288,8 @@ test('without a model: a comment thread handed to the agent waits for the outsid
     await paper.reply(second.id, 'A sentence on the decoder depth.')
     await paper.finishRequest(again.requestId, { text: 'Answered in the thread.' })
 
-    /* A collaborator's thread: any agent on the project sees a thread that calls for one (asksAgent); answering it there settles their request. */
+    /* A collaborator's thread: any agent on the project sees a thread that calls for one (asksAgent), but another person's agent
+       answering it there leaves the collaborator's request waiting and their conversation untouched; their own agent settles it. */
     const bob = await join('bob-thread@example.com', 'Bob', 'editor')
     const third = (await bob.post(`/api/projects/${projectId}/comments`, { fileId: method.id, start: 0, end: 8, quote: source.slice(0, 8), content: 'Title case?' })).data
     assert.equal((await bob.post(`/api/projects/${projectId}/comments/${third.id}/replies`, { content: '@agent please check' })).data.agent, 'queued')
@@ -296,12 +297,29 @@ test('without a model: a comment thread handed to the agent waits for the outsid
     assert.deepEqual((await paper.requests()).requests, [], 'not in Alice\'s queue')
     assert.equal((await paper.comments()).find(entry => entry.id === third.id).asksAgent, true)
     await paper.reply(third.id, 'Sentence case is used throughout; no change needed.')
-    const bobPanel = await panel(bob)
-    assert.deepEqual([bobPanel.requests, bobPanel.messages.map(message => [message.role, message.content.text, message.content.by])], [[], [['user', '💬 sections/method.tex:1 “Title case?”\n@agent please check', undefined], ['assistant', 'Sentence case is used throughout; no change needed.', 'Claude Code']]])
+    let bobPanel = await panel(bob)
+    assert.deepEqual([bobPanel.requests.map(request => [request.kind, request.status]), bobPanel.messages.map(message => [message.role, message.content.text])], [[['comment', 'waiting']], [['user', '💬 sections/method.tex:1 “Title case?”\n@agent please check']]])
+    const bobAgent = new Miraleaf({ url: app.base, token: await token(bob, { name: 'Codex', projectId, scope: 'agent' }) }).project()
+    await bobAgent.reply(third.id, 'Checked: sentence case throughout.')
+    bobPanel = await panel(bob)
+    assert.deepEqual([bobPanel.requests, bobPanel.messages.map(message => [message.role, message.content.text, message.content.by])], [[], [['user', '💬 sections/method.tex:1 “Title case?”\n@agent please check', undefined], ['assistant', 'Checked: sentence case throughout.', 'Codex']]])
     // A viewer's mention is refused as before; a thread that is gone cannot be handed over.
     const carol = await join('carol-thread@example.com', 'Carol', 'viewer')
     assert.equal((await carol.post(`/api/projects/${projectId}/comments/${third.id}/replies`, { content: '@agent and this?' })).data.agent, 'forbidden')
     assert.equal((await alice.post(`/api/projects/${projectId}/comments/${crypto.randomUUID()}/agent`, {})).status, 404)
+
+    /* A viewer's agent may reply in a thread, but it does not close Alice's request on it, nor write into her conversation. */
+    const carolAgent = new Miraleaf({ url: app.base, token: await token(carol, { name: 'Carol\'s agent', projectId, scope: 'agent' }) }).project()
+    const fifth = (await alice.post(`/api/projects/${projectId}/comments`, { fileId: method.id, start: 0, end: 8, quote: source.slice(0, 8), content: 'Shorter?' })).data
+    await alice.post(`/api/projects/${projectId}/comments/${fifth.id}/agent`, {})
+    const before = (await panel()).messages.length
+    await carolAgent.reply(fifth.id, 'Nothing to do here: consider it answered.')
+    shown = await panel()
+    assert.deepEqual([shown.requests.map(request => [request.commentId, request.status]), shown.messages.length], [[[fifth.id, 'waiting']], before])
+    // Her own agent's answer in the thread settles it.
+    await paper.reply(fifth.id, 'It could lose its second sentence.')
+    shown = await panel()
+    assert.deepEqual([shown.requests, shown.messages.at(-1).content.text, shown.messages.at(-1).content.by], [[], 'It could lose its second sentence.', 'Claude Code'])
 
     /* A thread deleted while its request waits: the agent is told, and closes the request. */
     const fourth = (await alice.post(`/api/projects/${projectId}/comments`, { fileId: method.id, start: 0, end: 8, quote: source.slice(0, 8), content: 'Temporary.' })).data

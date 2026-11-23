@@ -11,6 +11,7 @@ import { WebsocketProvider } from 'y-websocket'
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
 import { post, wsUrl } from '../api.js'
 import { useI18n } from '../i18n.js'
+import { tidyPeers } from '../peers.js'
 
 const palette = ['#1f6f8b', '#b5523b', '#6a4c93', '#2f7d4f', '#c27c0e', '#a23a72', '#3d5a80', '#7a6c1f']
 export const colorFor = id => palette[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length]
@@ -106,6 +107,8 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
     const ytext = doc.getText('content')
     const undoManager = new Y.UndoManager(ytext)
     provider.awareness.setLocalStateField('user', { name: user.name, id: user.id, color: colorFor(user.id), colorLight: `${colorFor(user.id)}33` })
+    // Other clients' carets are drawn from what they say about themselves: tidied before the binding below reads it (peers.js).
+    provider.awareness.on('change', () => tidyPeers(provider.awareness, colorFor))
     provider.on('status', event => { setConnected(event.status === 'connected'); onStatus?.(event.status) })
     const editable = new Compartment()
     let selectionTimer = null

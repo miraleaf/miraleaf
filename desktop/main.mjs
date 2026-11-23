@@ -1,11 +1,12 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, session, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createLocalCompiler, run as runProgram } from './compiler.mjs'
-import { createPdfStore } from './library.mjs'
+import { createLocalCompiler, engineOf, run as runProgram, usesLua } from './compiler.mjs'
+import { createPdfStore, reusablePassword } from './library.mjs'
 import { createZoteroReader, parseZoteroName } from './zotero.mjs'
 import { createWebdavLimiter } from './webdav-limit.mjs'
 import { findZotero, readZoteroLibrary } from './zotero-local.mjs'
@@ -77,6 +78,13 @@ function lockDown(window, allowed) {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
+  // Frames inside a page load web documents only: any other scheme would go to the program registered for it
+  // (ms-msdt:, search-ms:, smb:, a custom scheme…). The main frame is will-navigate's.
+  contents.on('will-frame-navigate', details => {
+    if (!details.isMainFrame && !/^(https?|about|blob|data):/i.test(details.url)) details.preventDefault()
+  })
+  // A popup allowed above (a raw figure, a log) is held to the same rules as the window that opened it.
+  contents.on('did-create-window', child => lockDown(child, allowed))
 }
 
 function openMain() {
@@ -152,7 +160,9 @@ function registerIpc() {
     const key = keyOf(projectIdOf(projectId))
     if (!tex.found) refreshTex()
     if (!tex.found) return { status: 'failure', durationMs: 0, pages: null, log: '', issues: [{ level: 'error', file: null, line: null, message: 'No TeX distribution found. Install one, or let Miraleaf install TinyTeX (Settings). / 未找到 TeX 发行版' }], noTex: true }
-    const compileOptions = { engine: options?.engine, main: options?.main, timeoutSeconds: Math.min(900, Number(options?.timeoutSeconds) || 180), shellEscape: settings.shellEscape }
+    // LuaLaTeX only for a project the person trusts here: asked once per compile until it is allowed; refused, the compile fails saying why.
+    const lua = usesLua(engineOf(options?.engine)) ? await askLuaTrust(event, projectId, options?.name) : false
+    const compileOptions = { engine: options?.engine, main: options?.main, timeoutSeconds: Math.min(900, Number(options?.timeoutSeconds) || 180), shellEscape: settings.shellEscape, lua }
     const { result, installed } = await withMissingPackages(tex, () => compiler.compile(key, compileOptions), { failed: built => built.status === 'failure', logOf: built => built.log, notify: texProgress(event, projectId, 'compile') })
     if (installed.length) result.issues.unshift({ level: 'info', file: null, line: null, message: `TinyTeX: installed ${installed.join(', ')}` })
     return { ...result, pdfUrl: result.status === 'failure' ? null : `${buildUrl(key, 'output.pdf')}?v=${Date.now()}` }
@@ -182,7 +192,8 @@ function registerIpc() {
     const from = versionKey(projectId, options?.from)
     if (!tex.found) refreshTex()
     if (!tex.found) return { status: 'failure', noTex: true, mode: null, pages: null, durationMs: 0, log: '', attempts: [], issues: [{ level: 'error', file: null, line: null, message: 'No TeX distribution found. Install one, or let Miraleaf install TinyTeX (Settings). / 未找到 TeX 发行版。' }] }
-    const build = () => compiler.marked(key, from, { engine: options?.engine, main: String(options?.main), oldMain: String(options?.oldMain ?? options?.main), timeoutSeconds: Math.min(900, Number(options?.timeoutSeconds) || 300), shellEscape: settings.shellEscape })
+    const lua = usesLua(engineOf(options?.engine)) ? await askLuaTrust(event, projectId, options?.name) : false
+    const build = () => compiler.marked(key, from, { engine: options?.engine, main: String(options?.main), oldMain: String(options?.oldMain ?? options?.main), timeoutSeconds: Math.min(900, Number(options?.timeoutSeconds) || 300), shellEscape: settings.shellEscape, lua })
     // A minimal TeX lacks what the marks are drawn with (ulem) the first time: installed like any other missing package.
     const notify = texProgress(event, projectId, 'marked')
     const attempt = () => withMissingPackages(tex, build, { failed: built => Boolean(built.notFound), logOf: built => built.notFound ?? '', notify })
@@ -237,8 +248,10 @@ function registerIpc() {
   handle('miraleaf:layout', async (event, projectId) => {
     const key = keyOf(projectIdOf(projectId))
     if (!tex.found) return { ok: false, error: 'no TeX distribution' }
+    // Asked by the page on its own: never a question to the person. A LuaLaTeX preamble of a project not trusted here is not measured.
+    const lua = isLuaTrusted(projectId)
     // The preamble may load a package this TeX does not have yet: the same treatment as a compile.
-    const { result } = await withMissingPackages(tex, () => compiler.layout(key), { failed: measured => !measured.ok, logOf: measured => measured.error ?? '' })
+    const { result } = await withMissingPackages(tex, () => compiler.layout(key, { lua }), { failed: measured => !measured.ok && !measured.untrusted, logOf: measured => measured.error ?? '' })
     return result
   })
 
@@ -267,6 +280,8 @@ function registerIpc() {
   })
 
   handle('miraleaf:open-settings', () => { openSettings(); return true })
+  // The page may ask for the question to be put; only the person's answer in this process's dialog records trust.
+  handle('miraleaf:trust-lua', (event, projectId, name) => askLuaTrust(event, projectId, name))
 
   /* library PDFs: local, never uploaded to the Miraleaf server */
   const itemKeyOf = value => {
@@ -317,7 +332,7 @@ function registerIpc() {
     if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error('WebDAV needs an https:// address')
     const username = String(input.username ?? '')
     // The saved WebDAV password is reused for the same account on the same server.
-    const saved = settings.webdav && new URL(settings.webdav.url).host === new URL(url).host && settings.webdav.username === username ? webdavPassword : ''
+    const saved = reusablePassword(settings.webdav, webdavPassword, { url, username })
     const reader = createZoteroReader({ fetch: davLimiter.wrap(net.fetch), config: { url, username, password: input.password || saved } })
     const attachments = await reader.list()
     const record = await pdfStore.importRecord(`zotero:${url}`)
@@ -355,11 +370,30 @@ function registerIpc() {
    * Nothing in the Zotero folder is written.
    */
   let zoteroLocal = null // { dataDir, entries: Map(key → entry), record, saving }
+  /*
+   * Which Zotero folder is read is the person's choice in this process, never the page's: a folder they pick, or the
+   * one found on this computer once they confirm it. The page names no path, except to read the folder open now
+   * again after an import (it was chosen in this run of the app).
+   */
   handle('miraleaf:zotero-local-open', async (event, options = {}) => {
-    const given = typeof options.dir === 'string' && existsSync(path.join(options.dir, 'zotero.sqlite')) ? { dataDir: options.dir, basePath: (await findZotero())?.basePath ?? null } : null
-    let found = given ?? (options.pick ? null : await findZotero())
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    let found = zoteroLocal && !options?.pick && options?.dir === zoteroLocal.dataDir ? { dataDir: zoteroLocal.dataDir, basePath: zoteroLocal.basePath } : null
+    if (!found && !options?.pick) {
+      const detected = await findZotero()
+      if (detected) {
+        const zh = app.getLocale().startsWith('zh')
+        const question = {
+          type: 'question', buttons: zh ? ['导入', '选择其他文件夹…', '取消'] : ['Import', 'Choose another folder…', 'Cancel'], defaultId: 2, cancelId: 2, noLink: true, title: 'Miraleaf',
+          message: zh ? '从这台电脑上的 Zotero 资料库导入？' : 'Import from the Zotero library on this computer?',
+          detail: `${detected.dataDir}\n\n${zh ? 'Miraleaf 会读取其中条目的信息和 PDF（只读，不改动 Zotero 的文件夹）。' : "Miraleaf reads its items and PDFs (read-only; Zotero's folder is not changed)."}`,
+        }
+        const { response } = await (parent ? dialog.showMessageBox(parent, question) : dialog.showMessageBox(question))
+        if (response === 2) return null
+        if (response === 0) found = detected
+      }
+    }
     if (!found) {
-      const { canceled, filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openDirectory'], defaultPath: path.join(app.getPath('home'), 'Zotero'), message: 'Zotero data folder (the one with zotero.sqlite) / Zotero 数据文件夹（含 zotero.sqlite）' })
+      const { canceled, filePaths } = await dialog.showOpenDialog(parent, { properties: ['openDirectory'], defaultPath: path.join(app.getPath('home'), 'Zotero'), message: 'Zotero data folder (the one with zotero.sqlite) / Zotero 数据文件夹（含 zotero.sqlite）' })
       if (canceled || !filePaths[0]) return null
       if (!existsSync(path.join(filePaths[0], 'zotero.sqlite'))) throw new Error('no zotero.sqlite in this folder / 这个文件夹里没有 zotero.sqlite')
       found = { dataDir: filePaths[0], basePath: (await findZotero())?.basePath ?? null }
@@ -414,7 +448,8 @@ function registerIpc() {
       else {
         const url = String(next.webdav.url).trim()
         if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error('WebDAV needs an https:// address')
-        const password = next.webdav.password ?? (settings.webdav ? webdavPassword : '')
+        // The saved password stays only with the server and account it was saved for: a new address needs it typed again.
+        const password = next.webdav.password ?? reusablePassword(settings.webdav, webdavPassword, { url, username: String(next.webdav.username ?? '') })
         const candidate = { url, username: String(next.webdav.username ?? ''), password }
         const previous = [settings.webdav, webdavPassword]
         settings.webdav = { ...candidate, password: await encrypt(password) }
@@ -475,6 +510,83 @@ const libraryInfo = () => ({
   webdav: settings.webdav ? { url: settings.webdav.url, username: settings.webdav.username, hasPassword: Boolean(settings.webdav.password) } : null,
 })
 
+/*
+ * Downloads of library PDFs go through Chromium's network stack (the system's proxy applies) with each redirect handed
+ * back, so that the store checks where it leads before following it (library.mjs). net.request names the target of a
+ * redirect in its 'redirect' event (net.fetch has no such event); a redirect not followed there ends the request, which
+ * is answered here as the 3xx response with its Location.
+ */
+function fetchManual(url, { method = 'GET', headers = {}, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const request = net.request({ url, method, redirect: 'manual', useSessionCookies: false })
+    for (const [name, value] of Object.entries(headers)) request.setHeader(name, value)
+    let redirect = null
+    let incoming = null
+    const abort = () => {
+      const reason = signal.reason ?? new Error('aborted')
+      if (incoming) incoming.destroy(reason)
+      request.abort()
+      reject(reason)
+    }
+    if (signal?.aborted) { abort(); return }
+    signal?.addEventListener('abort', abort, { once: true })
+    request.on('redirect', (status, method, location) => { redirect = { status, location } })
+    request.on('response', response => {
+      incoming = response
+      response.on('end', () => signal?.removeEventListener('abort', abort))
+      const head = new Headers()
+      for (const [name, value] of Object.entries(response.headers)) head.set(name, Array.isArray(value) ? value.join(', ') : String(value))
+      resolve(new Response([101, 204, 205, 304].includes(response.statusCode) ? null : Readable.toWeb(response), { status: response.statusCode, headers: head }))
+    })
+    request.on('error', error => {
+      signal?.removeEventListener('abort', abort)
+      if (redirect) resolve(new Response(null, { status: redirect.status, headers: { location: redirect.location } }))
+      else reject(error)
+    })
+    request.end()
+  })
+}
+
+/*
+ * LuaLaTeX trust. LuaTeX gives a document Lua with full access to the files of this computer (compiler.mjs `usesLua`),
+ * so it runs only for a project the person allowed here, recorded by server and project. Only the answer to this
+ * process's dialog records it; the page can ask for the question, never set the answer.
+ */
+const trustFile = () => path.join(dataDir(), 'trusted-projects.json')
+let luaTrust = null
+const trustedProjects = () => {
+  if (!luaTrust) { try { luaTrust = JSON.parse(readFileSync(trustFile(), 'utf8')) } catch { luaTrust = {} } }
+  return luaTrust
+}
+const trustKey = projectId => `${serverOrigin()} ${projectIdOf(projectId)}`
+const isLuaTrusted = projectId => Object.hasOwn(trustedProjects(), trustKey(projectId))
+const askingTrust = new Map()
+function askLuaTrust(event, projectId, name) {
+  if (isLuaTrusted(projectId)) return Promise.resolve(true)
+  const key = trustKey(projectId)
+  if (askingTrust.has(key)) return askingTrust.get(key)
+  const zh = app.getLocale().startsWith('zh')
+  const title = String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) || String(projectId)
+  const host = new URL(serverOrigin()).host
+  const question = {
+    type: 'warning', buttons: zh ? ['取消', '允许 LuaLaTeX'] : ['Cancel', 'Allow LuaLaTeX'], defaultId: 0, cancelId: 0, noLink: true, title: 'Miraleaf',
+    message: zh ? `允许项目“${title}”用 LuaLaTeX 编译吗？` : `Allow LuaLaTeX for the project “${title}”?`,
+    detail: zh
+      ? `服务器：${host}\n\nLuaLaTeX 让这个项目的文件能以你的身份读取和修改这台电脑上的文件。只对作者可信的项目允许。\n\n允许后，这台电脑会记住这个项目。`
+      : `Server: ${host}\n\nLuaLaTeX lets this project's files read and change files on this computer, as you. Allow it only for projects whose authors you trust.\n\nOnce allowed, this computer remembers the project.`,
+  }
+  const parent = BrowserWindow.fromWebContents(event.sender)
+  const answer = (parent ? dialog.showMessageBox(parent, question) : dialog.showMessageBox(question)).then(async ({ response }) => {
+    if (response !== 1) return false
+    trustedProjects()[key] = { name: title, allowed: new Date().toISOString() }
+    await fs.mkdir(dataDir(), { recursive: true })
+    await fs.writeFile(trustFile(), JSON.stringify(luaTrust, null, 2))
+    return true
+  }).finally(() => askingTrust.delete(key))
+  askingTrust.set(key, answer)
+  return answer
+}
+
 /* ------------------------------ startup ------------------------------ */
 
 app.setName('Miraleaf')
@@ -498,7 +610,15 @@ app.whenReady().then(async () => {
   compiler = createLocalCompiler({ root: path.join(dataDir(), 'builds'), toolchain: () => tex })
   // One limiter for every WebDAV request (sync and Zotero import), kept across restarts.
   davLimiter = createWebdavLimiter({ file: path.join(dataDir(), 'webdav-limits.json') })
-  pdfStore = createPdfStore({ root: libraryDir, fetch: net.fetch, davFetch: davLimiter.wrap(net.fetch), webdav: () => settings.webdav ? { ...settings.webdav, password: webdavPassword } : null })
+  pdfStore = createPdfStore({ root: libraryDir, fetch: fetchManual, davFetch: davLimiter.wrap(net.fetch), webdav: () => settings.webdav ? { ...settings.webdav, password: webdavPassword } : null })
+
+  /* Permissions: what the app uses, for the configured server's pages only — writing to the clipboard (copy buttons),
+     a folder the person picks (the local project scan), full screen. Everything else Electron would grant without
+     asking (camera, microphone, location, notifications, reading the clipboard, a link opening another program…) is refused. */
+  const PERMITTED = new Set(['clipboard-sanitized-write', 'fileSystem', 'fullscreen'])
+  const fromServer = url => { try { return Boolean(serverOrigin()) && new URL(url).origin === serverOrigin() } catch { return false } }
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(PERMITTED.has(permission) && fromServer(details?.requestingUrl ?? contents?.getURL())))
+  session.defaultSession.setPermissionCheckHandler((contents, permission, requestingOrigin) => PERMITTED.has(permission) && fromServer(requestingOrigin))
 
   // miraleaf-library://pdf/<sha256>.pdf — a library PDF from the local store.
   protocol.handle(LIBRARY_SCHEME, async request => {

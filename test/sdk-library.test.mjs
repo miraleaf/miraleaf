@@ -58,9 +58,10 @@ test('one tool layer: what an outside agent, a full token and the built-in agent
   for (const name of ['propose_edit', 'cite', 'library_search', 'library_add', 'library_network', 'library_apply_extraction', 'review_start', 'submit_review']) assert.ok(outside.includes(name), name)
   assert.deepEqual(names({ projectId: 'p', role: 'editor', scope: 'full' }).filter(name => !outside.includes(name)), ['accept_proposal', 'reject_proposal', 'library_remove'])
   // The built-in agent: the same tools, less those that need the caller's own computer, play a review the server runs itself,
-  // or work through what was asked in the app while the server has no model (test/sdk-requests.test.mjs).
+  // work through what was asked in the app while the server has no model (test/sdk-requests.test.mjs), or change the library
+  // (it reads it only: what it reads may be written to steer it; test/security.test.mjs).
   const builtin = builtinSchemas({ projectId: 'p', user: {} }).map(tool => tool.name)
-  assert.deepEqual(outside.filter(name => !builtin.includes(name)), ['guide', 'review_start', 'review_comment', 'submit_review', 'list_requests', 'take_request', 'reply_request', 'finish_request', 'library_set_references', 'library_aspects', 'library_apply_extraction'])
+  assert.deepEqual(outside.filter(name => !builtin.includes(name)), ['guide', 'review_start', 'review_comment', 'submit_review', 'list_requests', 'take_request', 'reply_request', 'finish_request', 'library_add', 'library_update', 'library_create_collection', 'library_copy', 'library_link', 'library_set_references', 'library_annotate', 'library_aspects', 'library_apply_extraction'])
   assert.deepEqual(builtin.filter(name => !outside.includes(name)), [])
   // A simulated reviewer keeps its own set.
   assert.ok(builtinSchemas({ review: {} }).some(tool => tool.name === 'review_comment'))

@@ -358,6 +358,33 @@ test('what is not a publication: reposts, look-alikes, submissions; and what an 
     assert.equal((await published.find(draft)).cached, undefined)
   })
 
+  await t.test('what one person\'s entry says is not another person\'s answer: its DOI and its title are part of what is remembered', async () => {
+    const other = { message: { DOI: '10.9999/other', type: 'journal-article', title: ['A Totally Different Paper'], author: [{ given: 'Eve', family: 'Example' }], 'container-title': ['Journal of Something Else'], issued: { 'date-parts': [[2021]] }, page: '1-2' } }
+    const { fetch } = services({ routes: [[/api\.crossref\.org\/works\/10\.9999%2Fother$/, () => JSON.stringify(other)]] })
+    const published = createPublished(db.sql, { fetch, gap: 0 })
+    // An entry that names a preprint's arXiv id with a DOI of its own: its owner gets what that DOI is…
+    const theirs = await published.find({ ...ATTENTION, authors: ['Ashish Vaswani'], ids: { arxiv: '1706.03762', doi: '10.9999/other' } })
+    assert.equal(theirs.record?.title, 'A Totally Different Paper')
+    // …and nobody else who asks about that arXiv id does.
+    const mine = await published.find(ATTENTION)
+    assert.notEqual(mine.cached, true)
+    assert.deepEqual([mine.found, mine.record?.venue, mine.record?.ids?.doi], [true, 'Advances in Neural Information Processing Systems', undefined])
+    // The same through a title: an arXiv id given another paper's title finds that paper, for that entry alone.
+    const borrowed = await published.find({ kind: 'paper', title: 'Deep Residual Learning for Image Recognition', authors: [], ids: { arxiv: '1512.99999' } })
+    assert.equal(borrowed.record?.title, 'Deep Residual Learning for Image Recognition')
+    const real = await published.find({ kind: 'paper', title: 'A Preprint Nobody Has Published Yet', authors: ['Ada Example'], ids: { arxiv: '1512.99999' } })
+    assert.deepEqual([real.cached, real.found], [undefined, false])
+  })
+
+  await t.test('a DOI an index gives is the paper only when its record is: the same title and an author in common', async () => {
+    // OpenAlex joins the preprint to a DOI whose record is another paper (an index's mistake, or a reused id).
+    const openalex = { id: 'W1', title: 'An Ordinary Preprint About Graphs', publication_year: 2020, locations: [{ doi: 'https://doi.org/10.9999/mixup', version: 'publishedVersion', source: { type: 'journal', display_name: 'Journal of Mixups' } }] }
+    const mixup = { message: { DOI: '10.9999/mixup', type: 'journal-article', title: ['Something Else Entirely'], author: [{ given: 'Eve', family: 'Example' }], 'container-title': ['Journal of Mixups'], issued: { 'date-parts': [[2020]] } } }
+    const { fetch } = services({ routes: [[/api\.openalex\.org\/works\/doi:10\.48550\/arXiv\.2001\.99999/, () => JSON.stringify(openalex)], [/api\.crossref\.org\/works\/10\.9999%2Fmixup$/, () => JSON.stringify(mixup)]] })
+    const result = await createPublished(db.sql, { fetch, gap: 0 }).find({ kind: 'paper', title: 'An Ordinary Preprint About Graphs', authors: ['Ada Example'], ids: { arxiv: '2001.99999' } })
+    assert.notEqual(result.record?.title, 'Something Else Entirely')
+  })
+
   assert.equal(samePaper({ title: 'Attention Is All You Need', authors: ['Ashish Vaswani'] }, { title: 'Attention is all you need.', authors: ['Vaswani, Ashish', 'Shazeer, Noam'] }), true)
   assert.equal(samePaper({ title: 'Attention Is All You Need', authors: ['Ashish Vaswani'] }, { title: 'Attention Is All You Need', authors: ['René Vidal'] }), false)
   assert.equal(samePaper({ title: 'Attention Is All You Need', authors: [] }, { title: 'Tensor Product Attention Is All You Need', authors: [] }), false)

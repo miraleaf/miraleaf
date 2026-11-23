@@ -14,7 +14,7 @@ The selection chip in the composer shows what will be attached; clear it to ask 
 
 ## Tools
 
-The agent works only through Miraleaf's tools. They are one layer (`lib/agent/external.mjs`), the same an agent outside the server calls through the SDK ([SDK.md](SDK.md)); the built-in agent gets what an `agent` token gets, so it proposes and never accepts. Besides the project tools below it has the library's (`library_search`, `library_item`, `library_add`, `library_update`, `library_link`, `library_network`, …), `cite`, which puts a saved paper in the bibliography and proposes the `\cite` at a place, and `get_diff` / `list_versions`. Edits answer with a git diff. A simulated reviewer keeps its own small set (`lib/agent/tools.mjs`).
+The agent works only through Miraleaf's tools. They are one layer (`lib/agent/external.mjs`), the same an agent outside the server calls through the SDK ([SDK.md](SDK.md)); the built-in agent gets what an `agent` token gets, so it proposes and never accepts. Besides the project tools below it reads the library (`library_collections`, `library_search`, `library_item`, `library_network`, `library_published` without `apply`) and never changes it: what it reads may be written by others to steer it (a shared collection, a collaborator's paper), and a person's library is theirs to change, so the tools that save, update, tag, link or annotate are an outside agent's only. It has `cite`, which puts a saved paper in the bibliography and proposes the `\cite` at a place, and `get_diff` / `list_versions`. Edits answer with a git diff. A simulated reviewer keeps its own small set (`lib/agent/tools.mjs`).
 
 | Tool | What it does |
 |---|---|

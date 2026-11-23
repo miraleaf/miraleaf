@@ -79,9 +79,11 @@ export function CommentsPanel({ projectId, comments, selection, currentFile, onJ
               {role !== 'viewer' && !comment.resolved && (
                 <button className="tiny ghost" title={t('askAgentResolve')} disabled={agentBusy} onClick={() => askAgent(comment)}><Sparkles size={12} /></button>
               )}
-              <button className="tiny ghost" title={comment.resolved ? t('reopen') : t('resolve')} onClick={() => patch(`/api/projects/${projectId}/comments/${comment.id}`, { resolved: !comment.resolved })}>
-                {comment.resolved ? <RotateCcw size={12} /> : <Check size={12} />}
-              </button>
+              {(role !== 'viewer' || comment.author === me.user.id) && (
+                <button className="tiny ghost" title={comment.resolved ? t('reopen') : t('resolve')} onClick={() => patch(`/api/projects/${projectId}/comments/${comment.id}`, { resolved: !comment.resolved })}>
+                  {comment.resolved ? <RotateCcw size={12} /> : <Check size={12} />}
+                </button>
+              )}
               {(comment.author === me.user.id || role === 'owner') && (
                 <button className="tiny ghost danger" title={t('delete')} onClick={() => del(`/api/projects/${projectId}/comments/${comment.id}`)}><Trash2 size={12} /></button>
               )}

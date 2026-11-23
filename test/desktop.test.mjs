@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { batchCommandLine, createLocalCompiler } from '../desktop/compiler.mjs'
+import { LUA_REFUSED, batchCommandLine, createLocalCompiler, isProjectPath } from '../desktop/compiler.mjs'
 import { detectTex, installMissing, installTinyTeX, managedTexRoot, tlmgrProgress, withMissingPackages } from '../desktop/tex.mjs'
 
 // Found on a Windows machine (TinyTeX, code page 936); the parts that do not need Windows are pinned here.
@@ -118,5 +118,107 @@ exit 1
       { stage: 'install', packages: ['miraleafwait'], name: 'miraleafwait', index: 1, total: 1 },
       { stage: 'run' },
     ])
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+// The page that drives the desktop app is the server's: what it sends is held to the server's own rules here as well.
+const sha = text => createHash('sha256').update(text).digest('hex')
+const plainDoc = '\\documentclass{article}\\begin{document}x\\end{document}\n'
+
+test('only project paths reach a build directory; nothing outside it is written, removed or looked at', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-paths-'))
+  try {
+    for (const name of ['main.tex', 'sections/intro.tex', 'figures/plot 1.pdf', '图/结果.png', 'a-b.tex']) assert.equal(isProjectPath(name), true, name)
+    for (const name of ['', '.latexmkrc', 'sub/.latexmkrc', '-pdflatex=x.tex', 'a/-x.tex', '../x.tex', 'a/../../x.tex', '/etc/passwd', 'C:/x.tex', 'a\\b.tex', 'a//b.tex', ' a.tex', 'a\u0000.tex', 'a|b.tex', 'x'.repeat(241)]) assert.equal(isProjectPath(name), false, JSON.stringify(name))
+    const compiler = createLocalCompiler({ root: path.join(root, 'builds'), toolchain: () => ({ env: process.env, latexmk: true }) })
+    const outside = path.join(root, 'outside.tex')
+    fs.writeFileSync(outside, 'keep me')
+    const files = { 'main.tex': plainDoc, '.latexmkrc': 'system("touch pwned");', 'latexmkrc.tex': 'fine', '-x.tex': 'no', '../../outside.tex': 'overwritten', 'sub/../../../outside.tex': 'overwritten' }
+    const manifest = { main: '-pdflatex=touch pwned %S.tex', engine: 'pdflatex', files: Object.entries(files).map(([name, text]) => ({ path: name, hash: sha(text) })) }
+    const dir = await compiler.apply('p', manifest, Object.fromEntries(Object.entries(files).map(([name, text]) => [name, Buffer.from(text)])))
+    assert.deepEqual(fs.readdirSync(dir).filter(name => !name.startsWith('.miraleaf')).sort(), ['latexmkrc.tex', 'main.tex'])
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'keep me')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, '.miraleaf-manifest.json'), 'utf8')).main, null, 'a main file that is not a project path is not kept')
+    // Which files exist outside the build directory is not told: paths that are not project paths are left out of the answer.
+    const probe = rel => compiler.stale('p', { files: [{ path: rel }] })
+    assert.deepEqual(await probe('../../../../../../../../../../../etc/hosts'), [])
+    assert.deepEqual(await probe('../../../../../../../../../../../etc/no-such-file'), [])
+    assert.deepEqual(await probe('/etc/hosts'), [])
+    assert.deepEqual(await compiler.stale('p', { files: [{ path: 'main.tex', hash: sha(plainDoc) }, { path: 'new.tex', hash: 'x' }] }), ['new.tex'])
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('a main file that would be read as an option is refused before anything runs', async t => {
+  if (process.platform === 'win32') { t.skip('the stand-in programs are shell scripts'); return }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-main-'))
+  try {
+    // No TeX is needed: nothing may start. A stand-in latexmk that would leave a mark proves it.
+    const bin = path.join(root, 'bin')
+    fs.mkdirSync(bin)
+    const mark = path.join(root, 'ran')
+    for (const name of ['latexmk', 'pdflatex']) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\ntouch "${mark}"\n`, { mode: 0o755 })
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
+    for (const latexmk of [true, false]) {
+      const compiler = createLocalCompiler({ root: path.join(root, 'builds'), toolchain: () => ({ env, latexmk }) })
+      await compiler.apply('p', { main: 'main.tex', engine: 'pdflatex', files: [{ path: 'main.tex', hash: sha(plainDoc) }] }, { 'main.tex': Buffer.from(plainDoc) })
+      for (const main of [`-pdflatex=touch ${mark} %O %S`, '-shell-escape', '&pdflatex.tex', '../main.tex', '/etc/hosts', 'main.sty', undefined]) {
+        const result = await compiler.compile('p', { main })
+        assert.equal(result.status, 'failure', String(main))
+        assert.match(result.issues[0].message, /not a main file/)
+        const marked = await compiler.marked('p', 'p', { main })
+        assert.equal(marked.status, 'failure')
+      }
+    }
+    assert.equal(fs.existsSync(mark), false, 'nothing ran')
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('latexmk reads no rc file from the build directory', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-rc-'))
+  const tex = detectTex(root)
+  if (!tex.found || !tex.latexmk) { fs.rmSync(root, { recursive: true, force: true }); t.skip('needs a local TeX distribution with latexmk'); return }
+  try {
+    const compiler = createLocalCompiler({ root: path.join(root, 'builds'), toolchain: () => tex })
+    const dir = await compiler.apply('p', { main: 'main.tex', engine: 'pdflatex', files: [{ path: 'main.tex', hash: sha(plainDoc) }] }, { 'main.tex': Buffer.from(plainDoc) })
+    // Put there by hand (the app never writes such a name): latexmk would run it as Perl.
+    const mark = path.join(root, 'rc-ran')
+    for (const name of ['latexmkrc', '.latexmkrc']) fs.writeFileSync(path.join(dir, name), `system("touch '${mark}'");\n`)
+    assert.equal((await compiler.compile('p', { main: 'main.tex' })).status, 'success')
+    assert.equal(fs.existsSync(mark), false)
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('LuaLaTeX runs only for a project trusted on this computer; the layout is then not measured, without a question', async t => {
+  if (process.platform === 'win32') { t.skip('the stand-in programs are shell scripts'); return }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-lua-'))
+  try {
+    const bin = path.join(root, 'bin')
+    fs.mkdirSync(bin)
+    const mark = path.join(root, 'ran')
+    for (const name of ['latexmk', 'lualatex', 'pdflatex', 'latexdiff']) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\ntouch "${mark}"\nexit 1\n`, { mode: 0o755 })
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
+    const compiler = createLocalCompiler({ root: path.join(root, 'builds'), toolchain: () => ({ env, latexmk: true }) })
+    const lua = '\\documentclass{article}\n\\directlua{io.open("x","w")}\n\\begin{document}x\\end{document}\n'
+    const magic = `% !TEX program = lualatex\n${plainDoc}`
+    const sync = (key, text, engine) => compiler.apply(key, { main: 'main.tex', engine, files: [{ path: 'main.tex', hash: sha(text) }] }, { 'main.tex': Buffer.from(text) })
+    await sync('engine', lua, 'lualatex')
+    await sync('magic', magic, 'pdflatex')
+    await sync('package', '\\documentclass{article}\n\\usepackage{luacode}\n\\begin{document}x\\end{document}\n', 'pdflatex')
+
+    const compiled = await compiler.compile('engine', { engine: 'lualatex', main: 'main.tex' })
+    assert.deepEqual([compiled.status, compiled.untrusted, compiled.issues[0].message], ['failure', 'lualatex', LUA_REFUSED])
+    const marked = await compiler.marked('engine', 'engine', { engine: 'lualatex', main: 'main.tex' })
+    assert.deepEqual([marked.status, marked.untrusted], ['failure', 'lualatex'])
+    // The Visual view asks for the layout on its own: a LuaLaTeX preamble (by the project's engine, a magic comment or a package) is not measured.
+    for (const key of ['engine', 'magic', 'package']) {
+      const layout = await compiler.layout(key)
+      assert.deepEqual([layout.ok, layout.measured, layout.untrusted], [false, false, 'lualatex'], key)
+      assert.ok(layout.preamble, 'the answer still says which preamble it is about')
+    }
+    assert.equal(fs.existsSync(mark), false, 'no engine ran')
+
+    // Trusted: the engine is run (the stand-in fails, which is not the point).
+    await compiler.compile('engine', { engine: 'lualatex', main: 'main.tex', lua: true })
+    assert.equal(fs.existsSync(mark), true)
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
 })

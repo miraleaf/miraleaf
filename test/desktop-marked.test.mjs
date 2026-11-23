@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createLocalCompiler } from '../desktop/compiler.mjs'
 import { detectTex } from '../desktop/tex.mjs'
-import { isCjk, spaceCjk, unspaceCjk } from '../desktop/marked.mjs'
+import { flattenTex, isCjk, spaceCjk, unspaceCjk } from '../desktop/marked.mjs'
 
 const template = fileURLToPath(new URL('../templates/paper/', import.meta.url))
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -160,5 +160,138 @@ test('marked-up manuscript in Chinese: changed words, not whole sentences, and l
       assert.deepEqual([other.status, other.mode, other.cjk, other.attempts.length], ['success', 'text-only', true, 1], JSON.stringify(other.attempts) + other.log.slice(-600))
       if (found('pdftotext')) assert.match(pdfText(compiler.markedPath('new-pdf')).replace(/\s+/g, ''), /旧的新的一句话/)
     }
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+/* One file from many for latexdiff, made in desktop/marked.mjs so that nothing outside a build directory is read:
+   a collaborator's `\input{../../…}` must not carry a file of this computer into the marked PDF the project receives. */
+const SECRET = 'NOT-FOR-THE-PROJECT'
+function escapingTree(root) {
+  const build = path.join(root, 'builds', 'new')
+  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }
+  write(path.join(root, 'secret.txt'), `${SECRET} txt\n`)
+  write(path.join(root, 'secret'), `${SECRET} bare\n`)
+  write(path.join(root, 'secret.tex'), `${SECRET} tex\n`)
+  write(path.join(root, 'hidden', 'inner.tex'), `${SECRET} import\n`)
+  const main = [
+    '\\documentclass{article}', '\\input{../../secret.tex}', '\\begin{document}', 'Hello.',
+    '\\input{sections/intro}', '\\input{../../secret.txt}', '\\input{../../secret}', '\\include{../../secret}', '\\subfile{../../secret.tex}',
+    '\\import{../../hidden/}{inner}', '\\subimport{../../hidden/}{inner}', '\\verbatiminput{../../secret}', '\\lstinputlisting{../../secret.txt}',
+    `\\input{${path.join(root, 'secret.tex')}}`, `\\verbatiminput{${path.join(root, 'secret')}}`, '\\input{sections/../sections/intro}',
+    '\\end{document}', '',
+  ].join('\n')
+  write(path.join(build, 'main.tex'), main)
+  // A file of the project that itself reaches out.
+  write(path.join(build, 'sections', 'intro.tex'), 'Intro text. \\input{../../../secret.txt}\n')
+  return build
+}
+
+test('flattening for the marked-up manuscript reads nothing outside the build directory', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-flatten-'))
+  try {
+    const build = escapingTree(root)
+    const flat = flattenTex(build, 'main.tex')
+    assert.doesNotMatch(flat, new RegExp(SECRET))
+    assert.equal(flat.split('Intro text.').length - 1, 2, 'files inside the project are folded in (twice: two \\input lines name it)')
+    // What may not be read is left as written, for TeX to refuse (openin_any=p).
+    for (const command of ['\\input{../../secret.txt}', '\\input{../../secret}', '\\include{../../secret}', '\\subfile{../../secret.tex}', '\\import{../../hidden/}{inner}', '\\subimport{../../hidden/}{inner}', '\\verbatiminput{../../secret}', '\\lstinputlisting{../../secret.txt}']) assert.ok(flat.includes(command), command)
+    // A file that brings itself in again stops; the main file must be a file of the build.
+    fs.writeFileSync(path.join(build, 'loop.tex'), 'again \\input{loop}\n')
+    fs.writeFileSync(path.join(build, 'main.tex'), '\\documentclass{article}\\begin{document}\n\\input{loop}\n\\end{document}\n')
+    assert.ok(flattenTex(build, 'main.tex', { maxDepth: 5 }).split('again').length - 1 <= 6)
+    assert.throws(() => flattenTex(build, '../../secret.tex'), /main file/)
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('flattening folds in what TeX would read, where TeX would read it', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-flatten-rules-'))
+  try {
+    const write = files => { for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text) } }
+    const flat = files => { write(files); return flattenTex(root, 'main.tex') }
+    const doc = body => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`
+
+    // \input: name.tex before the bare name; a file's end is the end of a line; every command of a line; \endinput.
+    write({ 'one.tex': 'ONE', 'two.tex': 'TWO\n\\endinput % the rest of this line still counts\nNOT THIS\n', 'data': 'bare', 'data.tex': 'with tex', 'note.txt': 'a note\n' })
+    assert.equal(flat({ 'main.tex': doc('Text \\input{one}\\input{two}end. \\input{data} \\input{note.txt}') }),
+      doc('Text ONE TWO\n % the rest of this line still counts\nend. with tex  a note '))
+    // Not in a comment, \verb or a verbatim environment, nor after \end{document}; an escaped percent sign is text.
+    const quiet = doc('% \\input{one}\n50\\% \\input{one}\n\\verb|\\input{one}| \\begin{verbatim}\n\\input{one}\n\\end{verbatim}') + '\\input{one}\n'
+    assert.equal(flat({ 'main.tex': quiet }), quiet.replace('50\\% \\input{one}', '50\\% ONE '))
+    // A comment on a file's last line does not swallow what follows, and no paragraph starts where none was.
+    write({ 'tail.tex': 'last % comment' })
+    assert.equal(flat({ 'main.tex': doc('a \\input{tail} b\n\\input{tail}\nc') }), doc('a last % comment\n b\nlast % comment\nc'))
+    // Files in the preamble too; \include only what \includeonly lists, on pages of its own.
+    write({ 'macros.tex': '\\newcommand\\x{X}\n', 'chap/a.tex': 'Chapter A.\n', 'chap/b.tex': 'Chapter B.\n' })
+    assert.equal(flat({ 'main.tex': '\\documentclass{book}\n\\includeonly{chap/a, chap/c}\n\\input{macros}\n\\begin{document}\n\\include{chap/a}\n\\include{chap/b}\n\\include{chap/c}\n\\end{document}\n' }),
+      '\\documentclass{book}\n\\includeonly{chap/a, chap/c}\n\\newcommand\\x{X} \n\\begin{document}\n\\clearpage Chapter A. \\clearpage \n\\include{chap/b}\n\\include{chap/c}\n\\end{document}\n')
+    // Without \includeonly every \include is folded in.
+    fs.rmSync(path.join(root, 'main.tex'))
+    assert.match(flatFresh(root, doc('\\include{chap/b}')), /\\clearpage Chapter B\. \\clearpage /)
+    // import: the folder named from the main file's (\import) or from the one in force (\subimport), and what the
+    // file brings in itself is looked for there first, then where TeX looks.
+    write({ 'deep/inner.tex': 'Inner \\input{leaf} \\input{one}.\n', 'deep/leaf.tex': 'deep leaf', 'leaf.tex': 'top leaf', 'deep/er/most.tex': 'most \\subimport{../}{leaf}' })
+    assert.equal(flatFresh(root, doc('\\import{deep/}{inner}|\\subimport{deep/}{inner}|\\input{leaf}|\\import{deep/er/}{most}|\\subincludefrom{deep/}{leaf}')),
+      doc('Inner deep leaf  ONE . |Inner deep leaf  ONE . |top leaf |most deep leaf  |\\clearpage deep leaf \\clearpage '))
+    // subfiles: the body of the document, its own folder in force inside it.
+    write({ 'sub/part.tex': '\\documentclass[../main]{subfiles}\n\\begin{document}\nSubfile body \\input{fig}.\n\\end{document}\n', 'sub/fig.tex': 'FIG' })
+    assert.equal(flatFresh(root, doc('\\subfile{sub/part}')), doc('Subfile body FIG . '))
+    // The bibliography BibTeX wrote for the main file; files shown verbatim as the environment of their kind.
+    write({ 'main.bbl': '\\begin{thebibliography}{1}\\bibitem{a} A.\\end{thebibliography}\n', 'code.txt': 'plain text', 'code.py': 'print(1)\n', 'closes.txt': '\\end{verbatim}\n' })
+    assert.equal(flatFresh(root, doc('\\bibliography{refs}\n\\verbatiminput{code.txt}\n\\lstinputlisting[language=Python]{code.py}\n\\verbatiminput{closes.txt}')),
+      doc('\\begin{thebibliography}{1}\\bibitem{a} A.\\end{thebibliography} \n\\begin{verbatim}\nplain text\n\\end{verbatim}\n\\begin{lstlisting}[language=Python]\nprint(1)\n\\end{lstlisting}\n\\verbatiminput{closes.txt}'))
+    // What is not there stays as written.
+    assert.equal(flatFresh(root, doc('\\input{missing} \\include{missing} \\subfile{missing} \\import{nowhere/}{x} \\input one')), doc('\\input{missing} \\include{missing} \\subfile{missing} \\import{nowhere/}{x} \\input one'))
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+/** `main.tex` written anew, then flattened (a call of its own, so no \includeonly of an earlier document is in force). */
+function flatFresh(root, text) {
+  fs.writeFileSync(path.join(root, 'main.tex'), text)
+  return flattenTex(root, 'main.tex')
+}
+
+test('latexdiff marks a change inside a folded file', { timeout: 600_000 }, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-flatten-diff-'))
+  const tex = detectTex(root)
+  if (!tex.found || !found('latexdiff', tex.env)) { fs.rmSync(root, { recursive: true, force: true }); t.skip('needs latexdiff'); return }
+  try {
+    const write = (dir, files) => { for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text) } }
+    const paper = readTree(template)
+    const edited = { ...paper, 'sections/introduction.tex': paper['sections/introduction.tex'].toString().replace('natural test bed', 'demanding test bed') }
+    const [oldDir, newDir, flatDir] = ['old', 'new', 'flat'].map(side => path.join(root, side))
+    write(oldDir, paper)
+    write(newDir, edited)
+    write(flatDir, { 'old.tex': flattenTex(oldDir, 'main.tex'), 'new.tex': flattenTex(newDir, 'main.tex') })
+    const marked = spawnSync('latexdiff', ['--encoding=utf8', path.join(flatDir, 'old.tex'), path.join(flatDir, 'new.tex')], { cwd: newDir, env: tex.env, encoding: 'utf8' }).stdout
+    assert.match(marked, /\\DIFdelbegin \\DIFdel\{natural ?\}[\s\S]{0,40}\\DIFaddbegin \\DIFadd\{demanding ?\}/)
+    assert.doesNotMatch(marked, /\\input\{sections\//)
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
+test('the marked-up manuscript does not carry a file from outside the project', { timeout: 600_000 }, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-marked-escape-'))
+  const tex = detectTex(root)
+  if (!tex.found || !tex.latexmk || !found('latexdiff', tex.env)) { fs.rmSync(root, { recursive: true, force: true }); t.skip('needs a local TeX distribution with latexmk and latexdiff'); return }
+  try {
+    escapingTree(root)
+    const compiler = createLocalCompiler({ root: path.join(root, 'builds'), toolchain: () => tex })
+    // What latexdiff --flatten folded in from outside and TeX then printed: a subfile, an import, a verbatim file. (TeX
+    // itself stops at an \input it may not read, so that one is asked for only if TeX can read it, which it cannot.)
+    // With --flatten this PDF showed the secret three times.
+    const files = {
+      'main.tex': ['\\documentclass{article}', '\\begin{document}', 'Hello.', '\\input{sections/intro}', '\\subfile{../../secret.tex}', '\\import{../../hidden/}{inner}',
+        '\\verbatiminput{../../secret}', '\\IfFileExists{../../secret.txt}{\\input{../../secret.txt}}{}', '\\end{document}', ''].join('\n'),
+      'sections/intro.tex': 'Intro text.\n',
+    }
+    await sync(compiler, 'new', files)
+    await sync(compiler, 'old', { ...files, 'main.tex': files['main.tex'].toString().replace('Hello.', 'Hi.') })
+    const result = await compiler.marked('new', 'old', { main: 'main.tex' })
+    assert.notEqual(result.status, 'failure', JSON.stringify(result.attempts) + result.log.slice(-600))
+    if (found('pdftotext')) {
+      const text = pdfText(compiler.markedPath('new'))
+      assert.match(text, /Intro text\./)
+      assert.doesNotMatch(text, new RegExp(SECRET))
+    }
+    assert.doesNotMatch(fs.readFileSync(compiler.markedPath('new')).toString('latin1'), new RegExp(SECRET))
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
 })

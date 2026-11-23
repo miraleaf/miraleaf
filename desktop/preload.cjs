@@ -29,6 +29,8 @@ const desktop = {
   markedPdf: (projectId, to) => call('miraleaf:marked-pdf', projectId, to),
   saveMarked: (projectId, to, name) => call('miraleaf:save-marked', projectId, to, name),
   openSettings: () => call('miraleaf:open-settings'),
+  // LuaLaTeX runs only for a project trusted on this computer: this puts the question to the person (the app's own dialog) and answers whether it is allowed.
+  trustLua: (projectId, name) => call('miraleaf:trust-lua', projectId, name),
   // Library PDFs: a local store (optionally a cloud-synced folder or WebDAV); nothing goes to the Miraleaf server.
   library: {
     status: keys => call('miraleaf:library-status', keys),

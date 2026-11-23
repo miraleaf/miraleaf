@@ -1,5 +1,5 @@
 import { ITEM_KINDS, fromPage, fromText, normalizeArxiv } from './capture.js'
-import { ApiError, DEFAULT_SERVER, api, disconnect, remember, settings, t } from './popup-lib.js'
+import { ApiError, DEFAULT_SERVER, api, disconnect, remember, settings, startConnect, t } from './popup-lib.js'
 
 const ext = globalThis.browser ?? globalThis.chrome
 const $ = id => document.getElementById(id)
@@ -29,7 +29,8 @@ $('connect-button').addEventListener('click', async () => {
   const granted = await ext.permissions.request({ origins: [`${origin}/*`] }).catch(() => false)
   if (!granted) return fail(t('permission'))
   await remember({ server: origin })
-  await ext.tabs.create({ url: `${origin}/library/connect?return=${encodeURIComponent(ext.runtime.getURL('connected.html'))}` })
+  const state = await startConnect(origin)
+  await ext.tabs.create({ url: `${origin}/library/connect?${new URLSearchParams({ return: ext.runtime.getURL('connected.html'), state })}` })
   window.close()
 })
 

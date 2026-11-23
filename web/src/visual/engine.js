@@ -12,6 +12,7 @@ import { createLong, longCss } from './long.js'
 import { addToCurrent, addToNext, addToPage, columnState, floatColumn, floatParams, pageState, placement } from './floats.js'
 import { createEdit, editCss } from './edit.js'
 import { createProfiles } from './profile.js'
+import { algorithmHead, captionHead, katexTrust } from './safe.js'
 import { movedRange, pasteCells } from '@shared/texedit.js'
 import { pdfSource } from '../components/PdfViewer.jsx'
 
@@ -180,7 +181,7 @@ const css = `
 .vx .srcbtn { position: absolute; font: 600 7pt var(--ui); color: #3b3fa6; background: #eef; border: 0; border-radius: 3pt; padding: 1pt 4pt; cursor: pointer; z-index: 3; }
 `
 
-export function createVisual({ host, projectId, files, main, canEdit, lang = 'en', onJump, onFocusBlock, onSaved, onStatus, onLayout, onAskAgent, onSelection, onActiveComment }) {
+export function createVisual({ host, projectId, files, main, canEdit, userId = null, lang = 'en', onJump, onFocusBlock, onSaved, onStatus, onLayout, onAskAgent, onSelection, onActiveComment }) {
   const L = (zh, en) => lang === 'zh' ? zh : en
   if (!document.getElementById('vx-style')) {
     const style = document.createElement('style')
@@ -214,7 +215,7 @@ export function createVisual({ host, projectId, files, main, canEdit, lang = 'en
 
   function math(tex, display) {
     try {
-      return katex.renderToString(expandSpecial(tex.replace(/\\label\{[^}]*\}/g, '').replace(/\\(nonumber|notag)\b/g, ''), state.special), { throwOnError: false, displayMode: display, output: 'html', strict: 'ignore', trust: context => context.command === '\\htmlClass', macros: { ...state.katexMacros } })
+      return katex.renderToString(expandSpecial(tex.replace(/\\label\{[^}]*\}/g, '').replace(/\\(nonumber|notag)\b/g, ''), state.special), { throwOnError: false, displayMode: display, output: 'html', strict: 'ignore', trust: katexTrust, macros: { ...state.katexMacros } })
     } catch { return `<code>${esc(tex)}</code>` }
   }
 
@@ -1023,7 +1024,7 @@ export function createVisual({ host, projectId, files, main, canEdit, lang = 'en
     const a2e = lines.dataset.package === 'algorithm2e'
     const frame = a2e ? lines.dataset.frame : 'ruled'
     const box = make('div', `valg${frame === 'ruled' ? '' : ` ${frame}`}`)
-    const head = make('div', 'valg-head', `<b>Algorithm ${block.number}${a2e ? ':' : ''}</b> `)
+    const head = make('div', 'valg-head', algorithmHead(block.number, a2e))
     if (block.caption) {
       const text = make('span', '', inline(block.caption.source))
       head.append(text)
@@ -1133,7 +1134,7 @@ export function createVisual({ host, projectId, files, main, canEdit, lang = 'en
     if (state.forms.ieee && block.type === 'table') {
       caption.classList.add('ieeetab')
       caption.append(make('span', 'head', `TABLE ${esc(state.forms.table(block.number))}`), text)
-    } else caption.append(make('span', '', `${short && block.type === 'figure' && !state.preamble.names?.figure ? 'Fig.' : label} ${block.number}${short ? '. ' : ': '}`), text)
+    } else caption.append(make('span', '', captionHead({ type: block.type, label, number: block.number, short, named: Boolean(state.preamble.names?.figure) })), text)
     editable(text, { file: block.file, line: block.line, start: block.caption.start, end: block.caption.end })
     if (block.caption.source.length < 70) caption.classList.add('short')
     return caption
@@ -1192,7 +1193,7 @@ export function createVisual({ host, projectId, files, main, canEdit, lang = 'en
   /** A display whose lines carry their own tags: KaTeX's align or gather, as written (its \notag and \tag stay). */
   function displayMath(tex) {
     try {
-      return katex.renderToString(expandSpecial(tex, state.special), { throwOnError: false, displayMode: true, output: 'html', strict: 'ignore', trust: context => context.command === '\\htmlClass', macros: { ...state.katexMacros } })
+      return katex.renderToString(expandSpecial(tex, state.special), { throwOnError: false, displayMode: true, output: 'html', strict: 'ignore', trust: katexTrust, macros: { ...state.katexMacros } })
     } catch { return `<code>${esc(tex)}</code>` }
   }
 
@@ -2448,7 +2449,7 @@ export function createVisual({ host, projectId, files, main, canEdit, lang = 'en
   })
 
   const marks = createMarks({
-    root, host, projectId, canEdit, L, make, esc, texText, inline: source => inline(source),
+    root, host, projectId, canEdit, userId, L, make, esc, texText, inline: source => inline(source),
     getState: () => state, fileOf: path => fileByPath.get(path), repaginate: () => paginate(),
     onAskAgent, onSelection, onActiveComment,
   })

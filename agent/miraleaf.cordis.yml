@@ -4,8 +4,18 @@
 # gets no shell and no filesystem: its only capabilities are the project
 # tools Miraleaf serves over MCP with a per-session grant. The MCP URL and
 # grant arrive through the environment of the dsh subprocess.
+#
+# A patch can only add rows and override rows by id (cordis-plugin-include):
+# it cannot say "nothing but". So every row of sdk-minimal's tree
+# (@deepseek-ai/dsh-sdk-minimal, cordis.patch.yml) that gives the model a
+# tool is turned off here by name; check that list again when the SDK is
+# upgraded.
 
 - id: persistent-bash
+  disabled: true
+
+# The PowerShell twin of persistent-bash, on by default on Windows.
+- id: persistent-pwsh
   disabled: true
 
 - id: terminal-bash

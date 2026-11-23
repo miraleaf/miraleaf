@@ -2,6 +2,9 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+# Pull requests from forks run here too: the workflow's token only reads.
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest

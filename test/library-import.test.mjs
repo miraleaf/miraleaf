@@ -522,6 +522,7 @@ test('library: importing files — dedupe, roles, books in BibTeX', async () => 
     assert.equal((await send(owner, shelf, 'Dear all,\nplease find the minutes attached.', 'minutes.txt')).status, 400)
     assert.equal((await send(owner, shelf, '', 'empty.ris')).status, 400)
     await owner.post(`/api/library/collections/${shelf}/members`, { email: 'friend@example.com', role: 'viewer' })
+    await friend.post(`/api/library/invitations/${shelf}/accept`)
     assert.equal((await send(friend, shelf, fixture('pubmed.nbib'), 'x.nbib')).status, 403)
     await owner.post(`/api/library/collections/${shelf}/members`, { email: 'friend@example.com', role: 'editor' })
     assert.deepEqual([(result = await send(friend, shelf, fixture('pubmed.nbib'), 'x.nbib')).status, result.data.existing], [200, 2])

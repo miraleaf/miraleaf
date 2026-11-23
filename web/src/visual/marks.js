@@ -54,7 +54,7 @@ const NAMES = ['vx-comment', 'vx-comment-on', 'vx-del', 'vx-pending']
 // Source spans that are one chip on the page: a change inside one is shown as a change of the whole span.
 const ATOM = /\$[^$]*\$|\\\([\s\S]*?\\\)|\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|url|href|footnote)\*?(?:\[[^\]]*\])*\{[^}]*\}/g
 
-export function createMarks({ root, host, projectId, canEdit, L, make, esc, texText, inline, getState, fileOf, onAskAgent, onSelection, onActiveComment, repaginate }) {
+export function createMarks({ root, host, projectId, canEdit, userId = null, L, make, esc, texText, inline, getState, fileOf, onAskAgent, onSelection, onActiveComment, repaginate }) {
   const supported = typeof globalThis.Highlight === 'function' && Boolean(globalThis.CSS?.highlights)
   let comments = []
   let activeComment = null
@@ -434,7 +434,8 @@ export function createMarks({ root, host, projectId, canEdit, L, make, esc, texT
         if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') box.append(el('div', 'err', sent.agent === 'busy' ? L('Agent 正在处理上一条请求', 'The agent is still working on the last request') : sent.agent === 'forbidden' ? L('只有编辑者可以叫 Agent', 'Only editors can call the agent') : L('AI 不可用', 'AI is unavailable')))
       })
       const row = el('div', 'row')
-      row.append(action(comment.resolved ? L('重新打开', 'Reopen') : L('✓ 解决', '✓ Resolve'), '', async () => {
+      // Editors settle threads; a reader only one of their own (the server holds to the same rule).
+      if (canEdit || comment.author === userId) row.append(action(comment.resolved ? L('重新打开', 'Reopen') : L('✓ 解决', '✓ Resolve'), '', async () => {
         await api('PATCH', `/api/projects/${projectId}/comments/${id}`, { resolved: !comment.resolved })
         closeCard()
       }))

@@ -51,7 +51,7 @@ async function sharePdf(projectId, manifest, result) {
  */
 export async function compileProject(projectId, { requestId, share = false } = {}) {
   const manifest = await syncProject(projectId)
-  const result = await bridge.compile(projectId, { engine: manifest.engine, main: manifest.main })
+  const result = await bridge.compile(projectId, { engine: manifest.engine, main: manifest.main, name: await luaName(projectId, manifest.engine) })
   const summary = await post(`/api/projects/${projectId}/builds`, {
     status: result.status, durationMs: result.durationMs, pages: result.pages ?? null,
     issues: result.issues.slice(0, 500).map(issue => ({ level: issue.level, file: issue.file ?? null, line: issue.line ?? null, message: String(issue.message).slice(0, 4000) })),
@@ -62,6 +62,9 @@ export async function compileProject(projectId, { requestId, share = false } = {
   }
   return { ...summary, pdfUrl: result.pdfUrl, noTex: result.noTex }
 }
+
+/** LuaLaTeX runs only for a project trusted on this computer; the desktop app's question names the project. */
+const luaName = async (projectId, engine) => (/lua/i.test(engine ?? '') ? (await get(`/api/projects/${projectId}`).catch(() => null))?.name : undefined)
 
 const recent = new Map()
 
@@ -145,7 +148,7 @@ export const canMark = Boolean(bridge?.marked)
  */
 export async function markedManuscript(projectId, { from, to = null }) {
   const [old, current] = await Promise.all([syncVersion(projectId, from), to ? syncVersion(projectId, to) : syncProject(projectId)])
-  const result = await bridge.marked(projectId, { from, to, engine: current.engine, main: current.main, oldMain: old.main })
+  const result = await bridge.marked(projectId, { from, to, engine: current.engine, main: current.main, oldMain: old.main, name: await luaName(projectId, current.engine) })
   const bytes = result.status === 'failure' ? null : await bridge.markedPdf(projectId, to)
   return { ...result, bytes }
 }

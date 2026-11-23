@@ -51,6 +51,10 @@ If nothing is found, *Install TinyTeX* sets up TeX Live's minimal profile (TinyT
 
 *Allow shell-escape* (off by default) is needed for `minted` and similar; enable it only when you trust everyone who edits your projects.
 
+**What a project's files can do on this computer.** A compile runs TeX on files that collaborators wrote, so the app keeps them to the project: `\write18` off, TeX's paranoid file access (nothing outside the build folder is read or written), latexmk without rc files (`-norc`), file names and the main file held to the server's rules (no leading `-` or `.`, no `..`), and the marked build's flattening reading only files inside its build folder. LuaLaTeX is the exception TeX itself cannot close: `\directlua` has Lua's file functions, which none of those settings restrict (and `--safer`, which would, stops every LuaLaTeX document). So a project that compiles with LuaLaTeX — its engine, a `% !TEX program = lualatex` line, or `luacode` / `luatexja` — is compiled only after the app asks, once per project and server, whether you trust its authors (Cancel is the default; the answer is kept in the app's data folder, and only that dialog sets it). The Visual view's layout measurement never asks: for an untrusted LuaLaTeX project it lays the page out from presets.
+
+The window grants a page no permissions beyond writing to the clipboard, the local project scan's folder access and full screen, and only for the configured server; frames and pop-ups are held to the same navigation rules. The page cannot read the local Zotero library without a dialog in the app, and a stored WebDAV password is only sent to the address it was saved for. Library PDFs are not downloaded from this computer's own or local-network addresses.
+
 ## Develop and package
 
 ```bash
