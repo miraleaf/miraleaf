@@ -12,6 +12,9 @@ test('a self-hosted instance: no limits, no billing, AI usage counted', async ()
     assert.equal(account.mode, 'selfhost')
     assert.deepEqual(account.limits, {})
     assert.equal(account.usage.aiTokens, 0)
+    // No cap on one person's agent runtimes and no allowance, whether or not a deployment's plugin is installed but off.
+    assert.equal(app.config.ai.maxSessionsPerUser, 0)
+    assert.equal(app.quota.aiRemaining({ id: 'anyone' }), Infinity)
     for (const route of ['checkout', 'portal', 'cancel']) assert.equal((await user.post(`/api/billing/${route}`, { plan: 'pro' })).status, 404)
     assert.equal((await fetch(`${app.base}/api/billing/webhook`, { method: 'POST', body: '{}' })).status, 404)
     const userId = app.sql.get("SELECT id FROM users WHERE email='self@example.com'").id
