@@ -68,8 +68,7 @@ export function Dashboard({ me, config, onSignOut }) {
   }
 
   async function signOut() {
-    await post('/api/auth/logout')
-    onSignOut()
+    try { await onSignOut() } catch (problem) { setError(problem.message) }
   }
 
   return (

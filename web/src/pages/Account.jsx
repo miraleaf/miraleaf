@@ -12,7 +12,7 @@ const AccountPlan = slot('AccountPlan')
 const AdminUserPlan = slot('AdminUserPlan')
 
 
-export function Account({ me, config, onChange }) {
+export function Account({ me, config, onSignOut }) {
   const { t, lang } = useI18n()
   const [account, setAccount] = useState(me.account)
   const [tokens, setTokens] = useState([])
@@ -22,6 +22,7 @@ export function Account({ me, config, onChange }) {
   const [fresh, setFresh] = useState(null)
   const [passwords, setPasswords] = useState({ current: '', next: '' })
   const [message, setMessage] = useState('')
+  const [signOutError, setSignOutError] = useState('')
   const [users, setUsers] = useState(null)
 
   const load = () => {
@@ -130,7 +131,8 @@ export function Account({ me, config, onChange }) {
             </table>
           </section>
         )}
-        <p><button className="ghost" onClick={async () => { await post('/api/auth/logout'); onChange(); history.pushState(null, '', '/') }}>{t('signOut')}</button></p>
+        <p><button className="ghost" onClick={() => { setSignOutError(''); onSignOut().catch(problem => setSignOutError(problem.message)) }}>{t('signOut')}</button></p>
+        {signOutError && <div className="error-box">{signOutError}</div>}
       </main>
     </div>
   )

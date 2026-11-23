@@ -6,7 +6,7 @@ import '@fontsource-variable/instrument-sans'
 import '@fontsource/instrument-serif'
 import 'katex/dist/katex.min.css'
 import './styles.css'
-import { get, setCsrf } from './api.js'
+import { get, post, setCsrf } from './api.js'
 import { I18n, initialLang, translator } from './i18n.js'
 import { hasDesktop } from './desktop.js'
 import { Login } from './pages/Login.jsx'
@@ -51,6 +51,15 @@ function App() {
     await refresh()
   }, [refresh])
 
+  // Once the server has ended the session the page knows the person is signed out: asking /api/me again could fail or be
+  // cut short by leaving the page, and the page would stay signed in. A failed logout throws for the button to show.
+  const signOut = useCallback(async () => {
+    await post('/api/auth/logout')
+    setCsrf('')
+    setMe(null)
+    navigate('/')
+  }, [])
+
   useEffect(() => { document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en' }, [lang])
 
   let page
@@ -65,8 +74,8 @@ function App() {
   else if (path === '/library/connect') page = <ConnectClipper me={me} config={config} />
   else if (path.startsWith('/library/read/')) page = <Reader key={path.split('/')[3]} itemId={path.split('/')[3]} me={me} config={config} />
   else if (path.startsWith('/library')) page = <Library me={me} config={config} />
-  else if (path.startsWith('/account')) page = <Account me={me} config={config} onChange={refresh} />
-  else page = <Dashboard me={me} config={config} onSignOut={refresh} />
+  else if (path.startsWith('/account')) page = <Account me={me} config={config} onSignOut={signOut} />
+  else page = <Dashboard me={me} config={config} onSignOut={signOut} />
 
   return <I18n.Provider value={{ lang, t, setLang }}>{page}</I18n.Provider>
 }
