@@ -1,8 +1,9 @@
 ---
 name: comments
-title: Answer comment threads
-when: The user asks to handle, address or answer comments on the paper, or a thread is marked asksAgent.
+description: "The user asks to handle, address or answer comments on the paper, or a thread is marked asksAgent."
 ---
+# Answer comment threads
+
 1. `list_comments`: each thread has its file, line, the quoted text and the replies. `asksAgent: true` marks a thread whose last message calls for you. "Agent (for X)" is what an agent wrote; "(you)" is the person you work for.
 2. For each thread you take on, `read_file` around its line first.
 3. If the text should change: `propose_edit` with `comment_id` set to the thread's id (accepting the proposal then resolves the thread), then `reply_comment` in the thread, in the thread's language, saying what you proposed.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, KeyRound, Plug, Trash2 } from 'lucide-react'
+import { BookOpen, KeyRound, Plug, Puzzle, Trash2 } from 'lucide-react'
+import { AgentPlugins } from '../components/AgentPlugins.jsx'
 import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { Header } from './Dashboard.jsx'
@@ -15,6 +16,7 @@ export function Account({ me, config, onChange }) {
   const { t, lang } = useI18n()
   const [account, setAccount] = useState(me.account)
   const [tokens, setTokens] = useState([])
+  const [plugins, setPlugins] = useState(false)
   const [projects, setProjects] = useState([])
   const [tokenForm, setTokenForm] = useState({ name: '', projectId: '', scope: 'ontology' })
   const [fresh, setFresh] = useState(null)
@@ -64,7 +66,8 @@ export function Account({ me, config, onChange }) {
         </section>
 
         <section className="card">
-          <div className="row between"><h3><KeyRound size={16} /> {t('tokens')}</h3><a className="small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a></div>
+          <div className="row between"><h3><KeyRound size={16} /> {t('tokens')}</h3><span className="row gap-s"><button className="ghost small" onClick={() => setPlugins(true)}><Puzzle size={13} /> {t('agentPlugins')}</button><a className="small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a></span></div>
+          {plugins && <AgentPlugins onClose={() => setPlugins(false)} />}
           <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <code>python/miraleaf_logger.py</code></p>
           <form className="row gap wrap" onSubmit={createToken}>
             <input placeholder={t('name')} value={tokenForm.name} onChange={event => setTokenForm({ ...tokenForm, name: event.target.value })} />

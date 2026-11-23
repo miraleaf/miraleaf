@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Bot, CornerDownLeft, Hourglass, Loader2, Plug, RotateCcw, Sparkles, Wrench, X } from 'lucide-react'
+import { AlertCircle, Bot, CornerDownLeft, Hourglass, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
 import { del, post, relativeTime } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
 import { ConnectAgent } from './ConnectAgent.jsx'
+import { AgentPlugins } from './AgentPlugins.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
 import { slot } from '../plugins.js'
 
@@ -40,6 +41,7 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [connecting, setConnecting] = useState(false)
+  const [plugins, setPlugins] = useState(false)
   const [, tick] = useState(0)
   const scroller = useRef(null)
   const input = useRef(null)
@@ -86,6 +88,7 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
   return (
     <div className="panel agent-panel">
       {connecting && <ConnectAgent projectId={projectId} onClose={() => setConnecting(false)} />}
+      {plugins && <AgentPlugins projectId={projectId} onClose={() => setPlugins(false)} />}
       <div className="panel-head">
         <Bot size={16} /><span className="strong">{t('agent')}</span>
         <span className={`status-dot ${status?.ready || listening ? 'ok' : outside ? 'wait' : 'off'}`} title={localize(status?.reason ?? '', lang)} />
@@ -94,6 +97,7 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
           : <span className="muted small">{status?.backend === 'dsh' ? 'DeepSeek Harness' : status?.backend === 'direct' ? 'DeepSeek API' : t('aiUnavailable')} · {status?.model}</span>}
         {AgentFunding && status?.ready && <AgentFunding projectId={projectId} busy={busy} />}
         <span className="grow" />
+        <button className="ghost tiny" title={t('agentPlugins')} onClick={() => setPlugins(true)}><Puzzle size={13} /></button>
         <button className="ghost tiny" title={t('connectAgent')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
         <button className="ghost tiny" title={t('resetChat')} onClick={() => del(`/api/projects/${projectId}/agent`)}><RotateCcw size={13} /></button>
       </div>

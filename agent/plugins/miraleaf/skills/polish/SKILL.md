@@ -1,8 +1,9 @@
 ---
 name: polish
-title: Rework a passage
-when: The user asks to polish, shorten, clarify, restructure or translate part of the paper.
+description: "The user asks to polish, shorten, clarify, restructure or translate part of the paper."
 ---
+# Rework a passage
+
 1. Find the passage. `get_user_context` gives what the user has open and selected in Miraleaf: "this paragraph" means that selection. Without one, `search_project` for their words, or `project_overview` for the outline.
 2. Read around it with `read_file`: the lines before and after, and what the passage refers to. Never propose from an earlier read: collaborators edit the text while you work.
 3. If the passage states results, call `ontology_context` for that file and line, and keep every number and the strength of the wording faithful to what backs it.

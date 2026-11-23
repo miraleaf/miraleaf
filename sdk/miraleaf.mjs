@@ -88,7 +88,33 @@ export class Miraleaf {
   whoami() { return this.request('GET', '/api/sdk') }
 
   /** How to work with the tools: the rules and the list of playbooks, or one playbook by topic (polish, comments, cite, review, revise, submit, library, read, requests). */
-  guide(topic) { return this.request('POST', '/api/sdk/tools/guide', drop({ topic })) }
+  // Asked in the project when there is one: its own plugins count too.
+  guide(topic, { project = this.defaultProject } = {}) { return this.request('POST', project ? `/api/sdk/projects/${encodeURIComponent(project)}/tools/guide` : '/api/sdk/tools/guide', drop({ topic })) }
+
+  /* Agent plugins: playbooks and rules of the person's own, laid over the official ones for every agent of theirs. */
+  /**
+   * The plugins composed for this person's agents: `{ official, server, plugins, project? }` — the official one, the server's,
+   * their own, and (with a project: given, the default one, or the token's) the project's.
+   */
+  plugins({ project = this.defaultProject } = {}) { return this.request('GET', `/api/sdk/plugins${project ? `?project=${encodeURIComponent(project)}` : ''}`) }
+  /** The composition in force, each playbook, venue, reviewer and rule with the layer and plugin it came from. */
+  resolvePlugins({ project = this.defaultProject } = {}) { return this.request('GET', `/api/sdk/plugins/resolved${project ? `?project=${encodeURIComponent(project)}` : ''}`) }
+  /** One plugin in full, by id or by name ("official" for the official one): its texts, and `files`, the same as a folder. */
+  async plugin(nameOrId, { project = this.defaultProject } = {}) {
+    if (['official', 'miraleaf'].includes(nameOrId)) return this.request('GET', '/api/sdk/plugins/official')
+    const all = await this.plugins({ project })
+    const found = [...(all.project?.plugins ?? []), ...all.plugins, ...all.server].find(entry => entry.id === nameOrId || entry.name === nameOrId)
+    if (!found) throw new MiraleafError(`no plugin "${nameOrId}"`)
+    return this.request('GET', `/api/sdk/plugins/${encodeURIComponent(found.id)}`)
+  }
+  /**
+   * Import a plugin: `{ files: [{ path, text }] }` (a plugin folder as read from disk), or its fields
+   * (`{ name, rules, playbooks: [{ name, when, body }] }`). `{ project }`: into that project, for all its members
+   * (editor role). One of the same name is replaced. Needs a token of scope full.
+   */
+  importPlugin(plugin, { project } = {}) { return this.request('POST', '/api/sdk/plugins', { ...plugin, ...(project ? { project } : {}) }) }
+  async enablePlugin(nameOrId, enabled = true, options) { return this.request('PATCH', `/api/sdk/plugins/${encodeURIComponent((await this.plugin(nameOrId, options)).id)}`, { enabled }) }
+  async removePlugin(nameOrId, options) { return this.request('DELETE', `/api/sdk/plugins/${encodeURIComponent((await this.plugin(nameOrId, options)).id)}`) }
 
   /** The projects this token can work on: id, name, main file, role. */
   projects() { return this.request('GET', '/api/sdk/projects') }
@@ -777,6 +803,21 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
   done <requestId> [--text TEXT] [--failed]
                                       close it: TEXT is your answer there (--failed: why it was not done)
   call <tool> [JSON]                  any tool by name
+  plugin list                         the plugins your agents are given: official, this server's, yours, the project's
+  plugin resolve                      what is in force: each playbook, venue, reviewer and rule, and where it came from
+  plugin show <name | official>       one plugin's playbooks, rules, venues and reviewers
+  plugin export <name | official> <folder>
+                                      write it as a folder (skills/<name>/SKILL.md, rules.md, venues/, reviewers/):
+                                      change it, import it under another name, or install it in Claude Code or Codex
+  plugin import <folder | file.md | git URL[#folder]> [--name NAME] [--to-project]
+                                      import a plugin folder, one playbook, or a folder of a git repository;
+                                      one of the same name is replaced. --to-project: into the project, for all
+                                      its members (token of scope full: an agent does not change its own rules)
+  plugin enable | disable | remove <name>
+  plugin install <claude | codex> [--dir FOLDER] [--pdfs] [--print]
+                                      make this server a plugin of that agent: the connection and a skill.
+                                      --pdfs runs this file on your computer, for the library's PDFs;
+                                      --print writes the folder and shows the commands instead of running them
   guide [topic]                       how to work with these tools: the rules and the playbooks, or one playbook
                                       (polish, comments, cite, review, revise, submit, library, read, requests)
   mcp                                 stdio MCP server for this project
@@ -825,6 +866,7 @@ export async function main(argv) {
       collection: { type: 'string' }, tag: { type: 'string', multiple: true }, add: { type: 'string', multiple: true }, remove: { type: 'string', multiple: true },
       note: { type: 'string' }, kind: { type: 'string' }, concept: { type: 'string' }, type: { type: 'string' }, pages: { type: 'string' }, limit: { type: 'string' },
       'no-fulltext': { type: 'boolean' }, in: { type: 'string' }, after: { type: 'string' }, with: { type: 'string' },
+      name: { type: 'string' }, dir: { type: 'string' }, pdfs: { type: 'boolean' }, print: { type: 'boolean' }, 'to-project': { type: 'boolean' },
       wait: { type: 'string' }, progress: { type: 'boolean' }, failed: { type: 'boolean' }, apply: { type: 'boolean' },
     },
   })
@@ -906,7 +948,144 @@ export async function main(argv) {
   else if (command === 'guide') console.log(await client.guide(args[0]))
   else if (command === 'cite') change(await paper.cite(args.length ? args : need(undefined, 'an item id'), { path: values.in, after: values.after, command: values.with, pages: values.pages }))
   else if (command === 'library') await libraryCommand(client.library, args, values, { json, need })
+  else if (command === 'plugin') await pluginCommand(client, args, values, { json, need })
   else throw new MiraleafError(`unknown command ${command} (see --help)`)
+}
+
+/**
+ * A plugin from a git repository, fetched here (the server fetches nothing): `url#folder` names a folder in it.
+ * Only the text files are read, as from any folder; nothing in it is run.
+ */
+async function pluginFromGit(source) {
+  const [url, folder = ''] = source.split('#')
+  if (!/^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(url) || folder.split('/').includes('..')) throw new MiraleafError(`not a git address: ${source}`)
+  const { execFile } = await import('node:child_process')
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'miraleaf-plugin-'))
+  try {
+    await new Promise((resolve, reject) => execFile('git', ['clone', '--depth', '1', '--quiet', '--', url, path.join(temp, 'repo')], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, error => error
+      ? reject(new MiraleafError(error.code === 'ENOENT' ? 'importing from git needs git on the PATH' : `git clone ${url} failed: ${String(error.message).split('\n').slice(-2).join(' ')}`)) : resolve()))
+    const read = await pluginFolder(path.join(temp, 'repo', folder))
+    // The folder's name is the repository's (or the folder's) when it has no plugin.json.
+    const name = (folder ? folder.split('/').filter(Boolean).pop() : url.replace(/\.git$/, '').split(/[/:]/).pop()) || 'plugin'
+    return { files: read.files.map(file => ({ ...file, path: `${name}/${file.path.split('/').slice(1).join('/')}` })) }
+  } finally { await fs.rm(temp, { recursive: true, force: true }) }
+}
+
+/** The text files of a plugin folder (or one markdown file), as the server reads them. */
+async function pluginFolder(target) {
+  const root = path.resolve(target)
+  const stat = await fs.stat(root).catch(() => { throw new MiraleafError(`no such file or folder: ${target}`) })
+  if (!stat.isDirectory()) return { files: [{ path: path.basename(root), text: await fs.readFile(root, 'utf8') }] }
+  const files = []
+  const walk = async (dir, prefix) => {
+    for (const entry of (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '.DS_Store') continue
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (entry.isDirectory()) await walk(path.join(dir, entry.name), relative)
+      else if (/\.(md|json)$/i.test(entry.name)) files.push({ path: relative, text: await fs.readFile(path.join(dir, entry.name), 'utf8') })
+    }
+  }
+  await walk(root, '')
+  // The folder's name is the plugin's when it has no plugin.json.
+  return { files: files.map(file => ({ ...file, path: `${path.basename(root)}/${file.path}` })) }
+}
+
+/**
+ * This server as a plugin of Claude Code or Codex: a folder that is a marketplace of one plugin — the MCP connection
+ * with the token, and a skill that says when to use it and to ask `guide`. The agent's own command installs it.
+ */
+async function installAgentPlugin(client, agent, { dir, pdfs, print, project }) {
+  if (!['claude', 'codex'].includes(agent)) throw new MiraleafError('plugin install: say which agent, claude or codex')
+  const who = await client.whoami()
+  const guide = await client.guide()
+  const root = path.resolve(dir ?? path.join(os.homedir(), '.miraleaf', 'agent-plugin'))
+  const home = path.join(root, 'plugins', 'miraleaf')
+  const projectId = project ?? who.projectId
+  const url = `${client.url}${projectId ? `/api/sdk/projects/${projectId}/mcp` : '/api/sdk/mcp'}`
+  const self = fileURLToPath(import.meta.url)
+  const local = { MIRALEAF_URL: client.url, MIRALEAF_TOKEN: client.token, ...(projectId ? { MIRALEAF_PROJECT: projectId } : {}) }
+  const description = 'Work on a paper and its reference library in Miraleaf: read and search the paper, propose edits, answer comments, cite saved papers, run a simulated review, revise after reviews, organise the library.'
+  const manifest = { name: 'miraleaf', version: who.version, description }
+  const write = async (file, value) => {
+    await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true })
+    await fs.writeFile(path.join(root, file), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
+  }
+  await write('.claude-plugin/marketplace.json', { name: 'miraleaf', owner: { name: 'Miraleaf' }, plugins: [{ name: 'miraleaf', source: './plugins/miraleaf', description }] })
+  await write('.agents/plugins/marketplace.json', { name: 'miraleaf', interface: { displayName: 'Miraleaf' }, plugins: [{ name: 'miraleaf', source: { source: 'local', path: './plugins/miraleaf' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Productivity' }] })
+  await write('plugins/miraleaf/.claude-plugin/plugin.json', { ...manifest, mcpServers: './.mcp.json' })
+  await write('plugins/miraleaf/.codex-plugin/plugin.json', { ...manifest, skills: './skills/', mcpServers: './.codex-mcp.json', interface: { displayName: 'Miraleaf', shortDescription: 'Your paper and library in Miraleaf', developerName: 'Miraleaf', category: 'Productivity' } })
+  await write('plugins/miraleaf/.mcp.json', { mcpServers: { miraleaf: pdfs ? { command: process.execPath, args: [self, 'mcp'], env: local } : { type: 'http', url, headers: { Authorization: `Bearer ${client.token}` } } } })
+  await write('plugins/miraleaf/.codex-mcp.json', { mcpServers: { miraleaf: pdfs ? { command: process.execPath, args: [self, 'mcp'], env: local } : { url, http_headers: { Authorization: `Bearer ${client.token}` } } } })
+  await write('plugins/miraleaf/skills/miraleaf/SKILL.md', `---\nname: miraleaf\ndescription: ${JSON.stringify(`${description} Use it when the user speaks of Miraleaf, of their paper or library there, or asks for one of these.`)}\n---\n# Working in Miraleaf\n\nThe \`miraleaf\` MCP server of this plugin is the user's project and library. Before a piece of work, call its \`guide\` tool with the topic and follow the playbook it returns; \`guide\` without a topic gives the list as it is now, with the user's own playbooks and rules. What follows is that list as it was when the plugin was installed.\n\n${guide}\n`)
+  const cli = agent === 'claude' ? 'claude' : 'codex'
+  const commands = agent === 'claude'
+    ? [[cli, 'plugin', 'marketplace', 'add', root], [cli, 'plugin', 'install', 'miraleaf@miraleaf']]
+    : [[cli, 'plugin', 'marketplace', 'add', root], [cli, 'plugin', 'add', 'miraleaf@miraleaf']]
+  const shown = commands.map(command => command.map(part => /[\s"']/.test(part) ? JSON.stringify(part) : part).join(' '))
+  const ran = []
+  if (!print) {
+    const { execFile } = await import('node:child_process')
+    for (const [command, ...rest] of commands) {
+      const result = await new Promise(resolve => execFile(command, rest, { encoding: 'utf8' }, (error, stdout, stderr) => resolve({ error, text: `${stdout}${stderr}`.trim() })))
+      if (result.error?.code === 'ENOENT') return { folder: root, installed: false, note: `${cli} is not on the PATH: run these yourself`, commands: shown }
+      // Asked a second time, the marketplace is there already: that is not a failure of the install.
+      if (result.error && !/already/i.test(result.text)) return { folder: root, installed: false, note: result.text.split('\n').slice(-3).join(' '), commands: shown }
+      ran.push(result.text.split('\n').filter(Boolean).at(-1) ?? '')
+    }
+  }
+  return { folder: root, installed: !print, agent: cli, server: pdfs ? 'this file, on this computer (with the library\'s PDFs)' : url, ...(print ? { commands: shown } : { output: ran }) }
+}
+
+async function pluginCommand(client, [sub, ...args], values, { json, need }) {
+  if (sub === 'list' || !sub) {
+    const all = await client.plugins()
+    if (values.json) return json(all)
+    const layers = [['official', [all.official]], ['server', all.server], ['personal', all.plugins], ...(all.project ? [[`project ${all.project.name}`, all.project.plugins]] : [])]
+    for (const [layer, plugins] of layers) {
+      for (const plugin of plugins) {
+        console.log(`${plugin.name} ${plugin.version} (${layer}${plugin.enabled ? '' : ', off'})${plugin.rules ? ' · rules' : ''}`)
+        for (const entry of plugin.playbooks) console.log(`    ${entry.name}${entry.disabled ? ' (switches the playbook off)' : `${entry.replaces ? ' (replaces the official one)' : ''} — ${entry.when}`}`)
+        for (const venue of plugin.venues ?? []) console.log(`    venue ${venue.key}${venue.disabled ? ' (switched off)' : ` — ${venue.name}${venue.replaces ? ' (replaces the official one)' : ''}`}`)
+        for (const reviewer of plugin.reviewers ?? []) console.log(`    reviewer ${reviewer.seat} — ${reviewer.name}`)
+      }
+    }
+  } else if (sub === 'resolve') {
+    const set = await client.resolvePlugins()
+    if (values.json) return json(set)
+    const from = entry => entry.layer === 'official' ? 'official' : `${entry.layer} ${entry.plugin}`
+    console.log('Rules:')
+    for (const rule of set.rules) console.log(`    (${from(rule)}) ${rule.text.split('\n')[0].slice(0, 100)}${rule.text.includes('\n') ? ' …' : ''}`)
+    console.log('Playbooks:')
+    for (const entry of set.playbooks) console.log(`    ${entry.name} (${from(entry)})${entry.tools ? ` needs ${entry.tools.join(', ')}` : ''}`)
+    console.log('Review venues (conference forms):')
+    for (const entry of set.venues) console.log(`    ${entry.key} — ${entry.name} (${from(entry)})`)
+    console.log('Reviewers:')
+    for (const entry of set.reviewers) console.log(`    ${entry.seat} — ${entry.name} (${from(entry)})`)
+    for (const entry of set.removed) console.log(`Switched off: ${entry.kind} ${entry.name} (${entry.layer} ${entry.plugin})`)
+  } else if (sub === 'show') {
+    const plugin = await client.plugin(need(args[0], 'a plugin name'))
+    if (values.json) return json(plugin)
+    console.log(`# ${plugin.name} ${plugin.version}${plugin.description ? `\n${plugin.description}` : ''}`)
+    if (plugin.rulesText) console.log(`\n## Rules\n\n${plugin.rulesText}`)
+    for (const entry of plugin.playbooks) console.log(`\n## ${entry.name}: ${entry.title}\n\nWhen: ${entry.when}\n\n${entry.body}`)
+  } else if (sub === 'export') {
+    const plugin = await client.plugin(need(args[0], 'a plugin name'))
+    const folder = path.resolve(need(args[1], 'a folder to write to'))
+    for (const file of plugin.files) {
+      await fs.mkdir(path.dirname(path.join(folder, file.path)), { recursive: true })
+      await fs.writeFile(path.join(folder, file.path), file.text)
+    }
+    json({ folder, files: plugin.files.map(file => file.path) })
+  } else if (sub === 'import') {
+    const source = need(args[0], 'a plugin folder, a markdown file or a git address')
+    const read = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(source) ? await pluginFromGit(source) : await pluginFolder(source)
+    const project = values['to-project'] ? (values.project ?? client.defaultProject ?? (await client.whoami()).projectId) : null
+    if (values['to-project'] && !project) throw new MiraleafError('--to-project: which project? (--project ID, or a token bound to one)')
+    json(await client.importPlugin({ ...read, ...(values.name ? { name: values.name } : {}) }, { project }))
+  } else if (sub === 'enable' || sub === 'disable') json(await client.enablePlugin(need(args[0], 'a plugin name'), sub === 'enable'))
+  else if (sub === 'remove') json(await client.removePlugin(need(args[0], 'a plugin name')))
+  else if (sub === 'install') json(await installAgentPlugin(client, args[0], { dir: values.dir, pdfs: values.pdfs, print: values.print, project: values.project ?? client.defaultProject }))
+  else throw new MiraleafError(`unknown plugin command ${sub} (see --help)`)
 }
 
 const cited = item => `[${item.citeKey ?? item.kind}] ${item.title}${item.authors?.length ? ` — ${item.authors.slice(0, 3).join(', ')}${item.authors.length > 3 ? ' et al.' : ''}` : ''}${item.year ? ` (${item.year})` : ''}`
@@ -961,7 +1140,7 @@ async function libraryCommand(library, [sub, ...args], values, { json, need }) {
 }
 
 /** The commands above, for a wrapper that forwards to main(). */
-export const COMMANDS = ['whoami', 'projects', 'tools', 'overview', 'read', 'search', 'edit', 'new', 'proposals', 'diff', 'versions', 'accept', 'reject', 'comments', 'comment', 'reply', 'cite', 'requests', 'take', 'answer', 'done', 'library', 'call', 'guide', 'mcp']
+export const COMMANDS = ['whoami', 'projects', 'tools', 'overview', 'read', 'search', 'edit', 'new', 'proposals', 'diff', 'versions', 'accept', 'reject', 'comments', 'comment', 'reply', 'cite', 'requests', 'take', 'answer', 'done', 'library', 'plugin', 'call', 'guide', 'mcp']
 
 const invoked = () => {
   try { return typeof process !== 'undefined' && Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url) } catch { return false }

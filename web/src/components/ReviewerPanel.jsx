@@ -74,7 +74,11 @@ export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOp
   const readers = (data?.venues ?? []).filter(item => item.kind === 'reader')
   // Journal forms, one per field family: referees file a decision instead of a rating, and a handling editor decides.
   const journals = (data?.venues ?? []).filter(item => item.kind === 'journal')
+  // The conference forms as the person's agent plugins have them (their own added, some switched off); the fixed list before the server answers.
+  const conferences = data?.venues ? data.venues.filter(item => item.kind === 'conference').map(item => [item.key, lang === 'zh' ? item.zh : item.name]) : VENUES
   const isJournal = key => journals.some(item => item.key === key)
+  // A venue kept from before that a plugin no longer offers (removed, switched off): back to the generic form.
+  useEffect(() => { if (data?.venues && !data.venues.some(item => item.key === venue)) setVenue('generic') }, [data, venue])
   if (!data) return <div className="panel"><p className="pad muted">…</p></div>
   const round = data.rounds[picked]
   const meta = round?.meta?.review
@@ -102,7 +106,7 @@ export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOp
           <div className="insights-form">
             <div className="row gap-s">
               <select className="small" value={venue} onChange={event => setVenue(event.target.value)}>
-                {VENUES.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+                {conferences.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                 {journals.length > 0 && <optgroup label={t('reviewVenueJournals')}>{journals.map(item => <option key={item.key} value={item.key}>{t(`reviewVenue_${item.key}`)}</option>)}</optgroup>}
                 {readers.length > 0 && <optgroup label={L('其他文书', 'Other documents')}>{readers.map(item => <option key={item.key} value={item.key}>{lang === 'zh' ? item.zh : item.name}</option>)}</optgroup>}
               </select>

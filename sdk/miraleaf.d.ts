@@ -34,6 +34,10 @@ export interface Identity {
   playbooks: { name: string; title: string; when: string }[]
 }
 
+export interface AgentPlaybook { name: string; title: string; when: string; /** It stands in for the official playbook of that name. */ replaces?: boolean }
+/** Playbooks and standing rules laid over the official ones for a person's agents. Text only. */
+export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; layer: 'official' | 'server' | 'personal' | 'project'; official?: boolean; server?: boolean; /** Length of its rules; 0 without. */ rules: number; playbooks: (AgentPlaybook & { disabled?: boolean; tools?: string[] })[]; venues: { key: string; name?: string; replaces?: boolean; disabled?: boolean }[]; reviewers: { seat: string; name: string }[]; updated?: string; addedBy?: string }
+
 export interface ProjectSummary { id: string; name: string; main: string; updated: string; role: Role }
 export interface ToolDefinition { name: string; description: string; inputSchema: Record<string, unknown> }
 
@@ -126,6 +130,16 @@ export class Miraleaf {
   whoami(): Promise<Identity>
   /** The rules and the list of playbooks, or one playbook: polish, comments, cite, review, revise, submit, library, read, requests. */
   guide(topic?: string): Promise<string>
+  /** The official agent plugin and the person's own: playbooks and rules their agents are given. */
+  plugins(options?: { project?: string }): Promise<{ official: AgentPlugin; server: AgentPlugin[]; plugins: AgentPlugin[]; project?: { id: string; name: string; role: Role; plugins: AgentPlugin[] } }>
+  /** What is in force, each entry with its layer (official, server, personal, project) and plugin. */
+  resolvePlugins(options?: { project?: string }): Promise<{ project: string | null; rules: { layer: string; plugin?: string; text: string }[]; playbooks: (AgentPlaybook & { layer: string; plugin?: string; tools?: string[] })[]; venues: { key: string; name: string; layer: string; plugin?: string }[]; reviewers: { seat: string; name: string; layer: string; plugin?: string }[]; removed: { kind: string; name: string; plugin: string; layer: string }[] }>
+  /** One plugin in full, by name or id ("official" for the official one): its texts, and `files`, the same as a folder. */
+  plugin(nameOrId: string): Promise<AgentPlugin & { rulesText: string; playbooks: (AgentPlaybook & { body: string })[]; files: { path: string; text: string }[] }>
+  /** Import a plugin folder (`files`) or a plugin's fields; one of the same name is replaced. Needs a token of scope `full`. */
+  importPlugin(plugin: { files: { path: string; text: string }[]; name?: string } | { name: string; version?: string; description?: string; rules?: string; playbooks?: { name: string; title?: string; when?: string; body?: string; tools?: string[]; disabled?: boolean }[]; venues?: { key: string; name?: string; zh?: string; rating?: string; notes?: string; disabled?: boolean }[]; reviewers?: { seat: 'rigor' | 'novelty' | 'clarity'; en?: string; zh?: string; label?: string; brief: string }[] }, options?: { project?: string }): Promise<AgentPlugin & { replaced?: boolean; project?: string }>
+  enablePlugin(nameOrId: string, enabled?: boolean): Promise<AgentPlugin>
+  removePlugin(nameOrId: string): Promise<{ ok: true }>
   projects(): Promise<ProjectSummary[]>
   /** Without an id: the default project, or the one the token is bound to. */
   project(id?: string): Project

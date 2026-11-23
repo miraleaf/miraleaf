@@ -42,6 +42,11 @@ export function Help({ config }) {
           ))}
         </div>
 
+        <h2 id="plugins">{text.plugins.title}</h2>
+        {text.plugins.lead.map((paragraph, index) => <p key={index}>{rich(paragraph)}</p>)}
+        <ol>{text.plugins.steps.map((step, index) => <li key={index}>{rich(step)}</li>)}</ol>
+        <ul>{text.plugins.notes.map((note, index) => <li key={index}>{rich(note)}</li>)}</ul>
+
         <h2>{text.results.title}</h2>
         <ul>{text.results.items.map((item, index) => <li key={index}>{rich(item)}</li>)}</ul>
 

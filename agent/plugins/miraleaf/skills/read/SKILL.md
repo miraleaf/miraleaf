@@ -1,8 +1,9 @@
 ---
 name: read
-title: Read a saved paper
-when: The user asks about a paper in their library: to explain a passage, answer a question from it, summarise it, or fill the collection's comparison table.
+description: "The user asks about a paper in their library: to explain a passage, answer a question from it, summarise it, or fill the collection's comparison table."
 ---
+# Read a saved paper
+
 1. Find it: `library_search`, then `library_item` (abstract, the user's notes, their highlights with pages).
 2. Read the text. With `library_pdf_text` in your tool list: the pages you need (`pages: "3-5"`), or open the file it names if you read PDFs yourself. Without it you have the abstract only: say so, and do not answer beyond it.
 3. Answer from the text, with the page ("p. 4"). If the paper does not say, say that.

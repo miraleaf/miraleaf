@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { boot, client, run } from './helpers.mjs'
-import { callBuiltin, externalTools, schemasFor } from '../lib/agent/external.mjs'
+import { builtinSchemas, callBuiltin, externalTools, schemasFor } from '../lib/agent/external.mjs'
 import { INSTRUCTIONS, guideIndex, playbooks } from '../lib/agent/playbooks.mjs'
 import { LOCAL_TOOL_NAMES, Miraleaf } from '../sdk/miraleaf.mjs'
 
@@ -17,7 +17,7 @@ const NAMES = ['polish', 'comments', 'cite', 'review', 'revise', 'submit', 'libr
 
 test('playbooks: one file each, and they name only tools and arguments that exist', () => {
   assert.deepEqual(playbooks.map(entry => entry.name), NAMES)
-  assert.deepEqual(fs.readdirSync(path.join(root, 'agent/playbooks')).sort(), NAMES.map(name => `${name}.md`).sort(), 'every file is listed, in playbooks.mjs')
+  assert.deepEqual(fs.readdirSync(path.join(root, 'agent/plugins/miraleaf/skills')).sort(), [...NAMES].sort(), 'every playbook of the official plugin is offered')
   const tools = new Set([...externalTools.map(tool => tool.name), ...LOCAL_TOOL_NAMES])
   const known = new Set(tools)
   for (const tool of schemasFor({ projectId: 'p', role: 'owner', scope: 'full' })) for (const name of Object.keys(tool.inputSchema.properties ?? {})) known.add(name)
@@ -74,7 +74,8 @@ test('guide: over HTTP, as MCP prompts, through the stdio server and the command
     assert.match(overview.playbooks, /guide tool \(topics: polish, comments, cite, review, revise, submit, library, read, requests\)/)
     const ctx = { projectId, user, services: app.services, context: () => null, thread: () => null }
     assert.equal(JSON.parse((await callBuiltin('project_overview', {}, ctx)).text).playbooks, undefined)
-    assert.equal((await callBuiltin('guide', {}, ctx)).isError, true)
+    // Nor is it offered the guide: without plugins of the person's there is nothing in it that its prompt does not say.
+    assert.ok(!builtinSchemas(ctx).some(tool => tool.name === 'guide'))
 
     // MCP: the tool, and the playbooks as prompts (commands in clients that show prompts to people).
     const http = new Client({ name: 'test', version: '0' })

@@ -64,6 +64,10 @@ To adapt the reviewers to your field, edit these files — add your venue's form
 
 A personal statement, a research proposal, a thesis, a modelling-contest paper, a CV or a cover letter is read by a panel of its own kind — an admissions committee, thesis examiners, contest judges, a hiring panel — chosen under *Other documents* in the venue list, and preselected for a project made from the matching template. The round works the same way (three seats, a chair, anchored comments, a revision plan); the seats, the rubric they read by and the meaning of the scores are those of the reader. The rubrics are in `agent/reviewer/readers/`, prepared ahead of time with their sources. See [TEMPLATES.md](TEMPLATES.md).
 
+## Venues and reviewers of one's own
+
+The conference venues (generic, ICLR, NeurIPS, AAAI) and the three reviewers are the official agent plugin's (`agent/plugins/miraleaf/venues/`, `reviewers/`), and a plugin of a person's or a project's can add a venue (`venues/<key>.md`: its name, its rating scale, what its form asks), switch one off, or put a reviewer of its own in a seat (`reviewers/rigor.md`, `novelty.md`, `clarity.md`: the reviewer's brief). The Reviewer panel offers the venues of the person's composition, and a round — the built-in agent's or one an outside agent plays — keeps the venue and reviewers it was started with. Journal forms and the readers of other documents keep their own. See "Agent plugins" in [SDK.md](SDK.md).
+
 ## What it is not
 
 A simulated review is one reading of the draft, by a model that cannot check novelty against literature it does not know and that may miss what a domain expert would see. Real review outcomes are noisy as well. Use the scores to compare rounds of your own paper, and the comments as a list of things to check — not as a forecast of the decision.

@@ -361,6 +361,25 @@ blockquote.stale { text-decoration: line-through; opacity: 0.6; }
 .connect-snippet pre { margin: 0; font: 12.5px/1.5 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); white-space: pre-wrap; word-break: break-all; }
 .connect-agent .mini-table td:first-child { width: 14px; }
 .connect-agent .status-dot { display: inline-block; }
+/* Agent plugins: a list of plugins, each unfolding into its pages. */
+.modal.agent-plugins { width: min(720px, 94vw); max-height: 86vh; }
+.agent-plugins .ghost-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); text-decoration: none; }
+.plugin-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.plugin-row { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
+.plugin-row.off > .row .strong { color: var(--ink-3); }
+.plugin-pages { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px 26px; }
+.plugin-page { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 3px 6px; border-radius: 6px; }
+.plugin-page:hover, .plugin-page.on { background: var(--paper-2); }
+.plugin-page .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-group { display: flex; flex-direction: column; gap: 6px; }
+.plugin-group .section-label { margin: 6px 0 0; }
+.plugin-empty { padding: 2px 10px; }
+.resolved-row { display: flex; gap: 8px; align-items: baseline; padding: 3px 6px; border-radius: 6px; }
+.resolved-row .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.resolved-row.off .strong { color: var(--ink-3); text-decoration: line-through; }
+.role-pill.accent { background: var(--leaf-soft); color: var(--leaf); }
+.agent-plugins .import-target button { font-size: 12px; }
+.plugin-pages pre { margin: 2px 0 6px; padding: 8px 10px; background: var(--paper-2); border-radius: 8px; font: 12px/1.55 var(--mono); white-space: pre-wrap; max-height: 300px; overflow: auto; }
 .connect-agent label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; white-space: nowrap; }
 /* Help pages. */
 .help-page { max-width: 760px; margin: 0 auto; padding: 28px 22px 80px; }

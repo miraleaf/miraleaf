@@ -1,8 +1,9 @@
 ---
 name: cite
-title: Find a source and cite it
-when: The user wants a citation added, asks what they saved on a topic, or a sentence about other work lacks a citation.
+description: "The user wants a citation added, asks what they saved on a topic, or a sentence about other work lacks a citation."
 ---
+# Find a source and cite it
+
 1. Look in the user's library first: `library_search` with a few distinctive words (title words, an author, a tag). It searches titles, notes, highlights and abstracts. When `library_fulltext_search` is in your tool list (the server running on the user's computer), use it to find which saved paper says something, and on which page.
 2. Check the candidate with `library_item`: its abstract, the user's notes and highlights. Do not cite a paper for a claim you have not seen it make: read the passage (`library_pdf_text`, when you have it), or say that you matched on the abstract only.
 3. Not in the library: `lookup_reference` by full title, arXiv id or DOI, then `library_add` with the id it returns. Never write authors, venues or years from memory. If nothing matches, say so and ask for the DOI or arXiv id.

@@ -75,7 +75,7 @@ Set `MIRALEAF_PROJECT` as well when the token is not bound to a project.
 
 ## How an agent learns to work here
 
-Tool descriptions say what each tool does; four more things say how to go about a piece of work, all from one source, the playbooks in `agent/playbooks/` (`lib/agent/playbooks.mjs`): one page each for reworking a passage (`polish`), answering comment threads (`comments`), finding a source and citing it (`cite`), a simulated review (`review`), a revision after real reviews (`revise`), the checks before submitting (`submit`), keeping the library in order (`library`), reading a saved paper (`read`) and working through what was asked in the app (`requests`).
+Tool descriptions say what each tool does; four more things say how to go about a piece of work, all from one source, the playbooks of the official plugin (`agent/plugins/miraleaf/skills/`, composed by `lib/agent/playbooks.mjs` with any others: "Agent plugins" below): one page each for reworking a passage (`polish`), answering comment threads (`comments`), finding a source and citing it (`cite`), a simulated review (`review`), a revision after real reviews (`revise`), the checks before submitting (`submit`), keeping the library in order (`library`), reading a saved paper (`read`) and working through what was asked in the app (`requests`).
 
 | Where | What it carries | Who sees it |
 |---|---|---|
@@ -88,12 +88,56 @@ The last row is the one to rely on: in the first Codex run on the request queue 
 
 With Codex (`gpt-6-luna`, one run each, `e2e/scratch/codex-run.mjs`): asked to cite "the paper I saved about that" at a place in the method section, it called `guide` with `cite` first, then `project_overview`, `library_search`, `read_file` and `cite`, and ended with the entry proposed in `refs.bib` and the `\cite` at the place; told only that something asked in Miraleaf was waiting, it called `guide` with `requests`, then `list_requests`, `take_request`, read the two sections and closed the request with `finish_request`, the answer showing in the panel.
 
+## Agent plugins
+
+Everything an agent is told about how to work comes from plugins, the official one included — the pattern of DeepSeek Harness ("everything is a plugin"), applied to what is text here. The core (`lib/agent/playbooks.mjs`) holds no content of its own: it composes plugins and hands the result to whatever consumes it. A plugin is a folder laid out as Claude Code and Codex lay out theirs, so one folder serves all three (`lib/agent/plugin-format.mjs`):
+
+```
+house-style/
+  .claude-plugin/plugin.json      { "name", "version", "description" }   (or .codex-plugin/plugin.json, or plugin.json)
+  rules.md                        standing rules
+  skills/<name>/SKILL.md          a playbook: `name`, `description` (when it applies), `tools` it needs; `disabled: true` switches one off
+  playbooks/<name>.md             the same in Miraleaf's own header (name, title, when)
+  venues/<key>.md                 a review venue: `name`, `rating` (its scale), `zh`; the text is what its form asks; `disabled: true` hides one
+  reviewers/<seat>.md             a reviewer of the panel, seat rigor, novelty or clarity: `en`, `zh`, `label`; the text is its brief
+```
+
+A plugin is text, never code. Code that changes a server is a deployment plugin (`lib/plugins.mjs`), installed by whoever runs it.
+
+**What consumes what.** Rules and playbooks become the MCP instructions (the official rules, the added rules, every playbook named; cut to stay within the 4,096 characters Claude Code keeps, however much is composed), the `guide` tool, the MCP prompts, `userRules` in the answer of `project_overview`, and the built-in agent's prompt (`builtinAddendum`: the added rules, the added playbooks by name, read with `guide`). Venues and reviewers become the review panel: the Reviewer panel's list of conference forms, and the instructions of each reviewer in a round — the built-in agent's and the one an outside agent plays (`venueForRound`; a round keeps the venue and reviewers it was started with, so changing a plugin later does not change it).
+
+**Layers.** A person's agents get one composition, made of ordered layers, the way a Harness profile is its bundles and then its patches:
+
+| Layer | What | Changed by |
+|---|---|---|
+| official | `agent/plugins/miraleaf/`: the nine playbooks, the rules, the conference venues (generic, ICLR, NeurIPS, AAAI) and the three reviewers | the code (it is the same folder format) |
+| server | plugin folders given with `MIRALEAF_AGENT_PLUGINS` (a plugin folder or a folder of them; several separated by `:`), read at start — a folder that does not read stops the start with the reason | whoever runs the server |
+| personal | the person's own, in the order imported | the person |
+| project | the project's own, for every member's agents while working there; closest to the work, so last | an editor of the project |
+
+Each layer patches the ones before it by name: a playbook, venue or reviewer seat of a name already there replaces it, a new name is added, an entry with `disabled: true` takes it out; rules are added. The official rules open every composition and stay, since they describe what the tools enforce; added rules win on how to work where the two differ, and an edit stays a proposal whatever a rule says. A playbook says what it needs (`tools:`), as a Harness plugin declares what it injects: it is not offered to an agent that lacks one (the built-in agent has no request queue, for example). `plugin resolve` (or `GET /api/sdk/plugins/resolved`, or *In force* in the app) shows the composition with the layer and plugin of every part — what `--dump-config` is to a Harness profile.
+
+Limits: 20 plugins a person and a project, 40 playbooks and 20 venues a plugin, 12,000 characters a playbook, 4,000 of rules.
+
+**Who may change them**: the person, in the app or with a token of scope `full`; a project's, an editor there. An `agent` token reads them and is refused the rest: an agent that could import a plugin could rewrite what every later agent is told — a page it read would only have to ask. Reading: one's own, the official and the server's, and the project's of a project one is a member of. A project's plugins go with the project, a person's with the account.
+
+- In the app: the puzzle piece at the top of the Agent panel (also on the Account page) opens *Agent plugins* (`web/src/components/AgentPlugins.jsx`): the layers with their plugins, each unfolding into its pages; import a `.zip` of a folder or one `.md` (named after the file) into *Mine* or *This project*; switch, download as a `.zip`, delete; *In force*.
+- Command line: `plugin list`, `plugin resolve`, `plugin show <name>`, `plugin export <name | official> <folder>`, `plugin import <folder | file.md | git address[#folder]> [--name NAME] [--to-project]`, `plugin enable | disable | remove <name>`. A git address is cloned where the command runs (the server fetches nothing); only its text files are read.
+- JavaScript: `miraleaf.plugins()`, `.resolvePlugins()`, `.plugin(name)`, `.importPlugin({ files } | fields, { project })`, `.enablePlugin(name, enabled)`, `.removePlugin(name)`.
+- HTTP: `GET /api/sdk/plugins[?project=]`, `GET /api/sdk/plugins/resolved[?project=]`, `GET /api/sdk/plugins/:id` (texts, and `files`, the plugin as a folder), `POST /api/sdk/plugins` (`{ files: [{ path, text }] }` or the fields; `project` for a project's), `PATCH …/:id` (`{ enabled }`), `DELETE …/:id`. Without `?project=`, a token bound to a project counts that project.
+
+The usual way to improve on the official plugin: `plugin export official mine`, change the pages (and remove the ones you keep as they are), `plugin import mine`.
+
+**Miraleaf as a plugin of Claude Code or Codex.** `node miraleaf.mjs plugin install claude` (or `codex`) writes a folder (`~/.miraleaf/agent-plugin`, or `--dir`) that is a marketplace of one plugin for both agents — the MCP connection with the token (`--pdfs`: this file run on the computer instead, for the library's PDFs) and one skill that says when Miraleaf applies and to ask `guide` — then runs the agent's own commands (`claude plugin marketplace add` and `claude plugin install miraleaf@miraleaf`; `codex plugin marketplace add` and `codex plugin add miraleaf@miraleaf`); `--print` shows them instead. The folder holds the token and is written for its owner alone. Checked with Claude Code 2.1.316 (`claude plugin list`: enabled, one skill and one MCP server; `claude mcp list`: `plugin:miraleaf:miraleaf` connected) and Codex CLI 0.167 (`codex plugin list`: installed, enabled; `codex mcp list`: the server with its bearer token), each in a throwaway configuration folder; not run with a model there.
+
+With Codex (`gpt-6-luna`, one run, `e2e/scratch/codex-plugin.mjs`): a plugin whose rule says citations use `\citep` was imported, and the request to cite a saved paper ended with `~\citep{…}` proposed in the text.
+
 ## Tools
 
 | Tool | What it does | Needs |
 |---|---|---|
 | `project_overview` | files, outline, last compile, open proposals and comments, ontology statistics | viewer |
-| `guide` | how to carry out a piece of work, step by step: the rules and the list of playbooks, or one playbook by topic; answers without a project too | viewer |
+| `guide` | how to carry out a piece of work, step by step: the rules and the list of playbooks, or one playbook by topic, the person's own plugins counted in; answers without a project too | viewer |
 | `read_file`, `search_project` | numbered file reads, project-wide search | viewer |
 | `get_user_context` | what the user has open and selected in Miraleaf right now | viewer |
 | `propose_edit` | a proposal on one file, from exact replacements (`edits`) or a whole new `content`; answers with the git diff | editor |
@@ -342,6 +386,7 @@ Every call carries `Authorization: Bearer ml_…`.
 | `GET /api/sdk/projects/:id/tools` | the tools this caller may use, as MCP tool definitions (JSON Schema inputs) |
 | `POST /api/sdk/projects/:id/tools/:tool` | call a tool: the body is its arguments, the answer its result as JSON; errors are `{ "error": … }` with 400 (bad arguments), 403 (role or scope), 404 (no such tool, file, proposal) |
 | `GET /api/sdk/tools`, `POST /api/sdk/tools/:tool` | the library's tools, without a project |
+| `GET /api/sdk/plugins`, `GET /api/sdk/plugins/:id`, `POST`, `PATCH`, `DELETE` | the person's agent plugins; changing them needs the person (a session, or a `full` token) |
 | `POST /api/sdk/projects/:id/mcp`, `POST /api/sdk/mcp` | MCP, Streamable HTTP |
 
 ```bash
@@ -352,6 +397,6 @@ curl -s https://miraleaf.lunemira.com/api/sdk/projects/$MIRALEAF_PROJECT/tools/p
 
 ## Where the code is
 
-`lib/agent/external.mjs` (the tool layer: who gets which tool, the MCP endpoint with its prompts, and `builtinSchemas` / `callBuiltin`, through which the built-in agent's backends call it), `playbooks.mjs` with `agent/playbooks/` (the instructions, the `guide` tool's text and the prompts), `external-library.mjs` (library tools and `cite`), `external-review.mjs` (a review round played from outside, and one queued from the Reviewer panel), `requests.mjs` (the queue of what was asked in the app) and `external-requests.mjs` (its tools), `lib/gitdiff.mjs` (the diff format), the routes under "agent", "comments", "simulated review" and "external agents" in `lib/app.mjs`, `sdk/` (client and local PDF index), `test/sdk.test.mjs`, `test/sdk-library.test.mjs`, `test/sdk-requests.test.mjs`.
+`lib/agent/external.mjs` (the tool layer: who gets which tool, the MCP endpoint with its prompts, and `builtinSchemas` / `callBuiltin`, through which the built-in agent's backends call it), `plugin-format.mjs` (the plugin folder), `playbooks.mjs` (the composition and the texts made from it) with the official plugin in `agent/plugins/miraleaf/`, `agent-plugins.mjs` with `lib/routes/agent-plugins.mjs` (personal and project plugins), `reviewer.mjs` (`venueForRound`: a round's venue and reviewers from the composition), `external-library.mjs` (library tools and `cite`), `external-review.mjs` (a review round played from outside, and one queued from the Reviewer panel), `requests.mjs` (the queue of what was asked in the app) and `external-requests.mjs` (its tools), `lib/gitdiff.mjs` (the diff format), the routes under "agent", "comments", "simulated review" and "external agents" in `lib/app.mjs`, `sdk/` (client and local PDF index), `test/sdk.test.mjs`, `test/sdk-library.test.mjs`, `test/sdk-requests.test.mjs`.
 
 The model runs on the caller's side, so these calls use none of the server's AI usage — including a review round and aspect answers, which the app's own buttons count against it.

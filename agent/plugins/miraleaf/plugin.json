@@ -1,0 +1,19 @@
+{
+  "name": "miraleaf",
+  "description": "The official plugin: how an agent works on a paper and its library in Miraleaf, and the review panel it plays.",
+  "order": [
+    "polish",
+    "comments",
+    "cite",
+    "review",
+    "revise",
+    "submit",
+    "library",
+    "read",
+    "requests",
+    "generic",
+    "iclr",
+    "neurips",
+    "aaai"
+  ]
+}
