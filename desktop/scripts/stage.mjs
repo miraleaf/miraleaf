@@ -1,0 +1,19 @@
+// Stage the app for electron-builder with the repository layout preserved
+// (desktop/*.mjs import ../shared/latex.js), without the server's dependencies.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const repo = path.dirname(desktop)
+const out = path.join(desktop, 'build', 'app')
+fs.rmSync(out, { recursive: true, force: true })
+fs.mkdirSync(path.join(out, 'desktop'), { recursive: true })
+for (const name of fs.readdirSync(desktop)) {
+  if (/\.(mjs|cjs|html|js)$/.test(name)) fs.copyFileSync(path.join(desktop, name), path.join(out, 'desktop', name))
+}
+fs.cpSync(path.join(repo, 'shared'), path.join(out, 'shared'), { recursive: true })
+const pkg = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'))
+const { devDependencies, scripts, ...rest } = pkg
+fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify({ ...rest, main: 'desktop/main.mjs' }, null, 2))
+console.log(`staged ${out}`)

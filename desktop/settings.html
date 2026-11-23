@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Miraleaf</title>
+<style>
+  :root { --ink: #1d1f3a; --muted: #6b6f8f; --leaf: #3b3fa6; --line: #e3e4f0; --bad: #b42318; --ok: #157f3b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 32px; font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fbfbfe; }
+  h1 { font-size: 20px; margin: 0 0 4px; } p { margin: 0 0 14px; color: var(--muted); }
+  h2 { font-size: 14px; margin: 22px 0 8px; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  button { padding: 7px 14px; border: 1px solid var(--line); background: #fff; border-radius: 6px; font: inherit; cursor: pointer; }
+  button.primary { background: var(--leaf); color: #fff; border-color: var(--leaf); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .status { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .error { color: var(--bad); min-height: 20px; margin-top: 8px; }
+  progress { width: 100%; }
+  footer { margin-top: 24px; display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+</head>
+<body>
+  <h1>Miraleaf</h1>
+  <p id="intro"></p>
+
+  <label for="server" id="serverLabel"></label>
+  <input type="text" id="server" spellcheck="false" placeholder="https://miraleaf.lunemira.com">
+
+  <h2 id="texTitle"></h2>
+  <div class="status" id="texStatus"></div>
+  <label for="texBin" id="texBinLabel"></label>
+  <div class="row"><input type="text" id="texBin" spellcheck="false"><button id="pick">…</button><button id="detect"></button></div>
+  <div style="margin-top:10px" class="row"><button id="install"></button></div>
+  <progress id="progress" value="0" max="1" hidden></progress>
+  <div id="progressText" class="muted" style="font-size:13px"></div>
+  <label style="font-weight:400;margin-top:14px"><input type="checkbox" id="shellEscape"> <span id="shellEscapeLabel"></span></label>
+  <label style="font-weight:400;margin-top:8px"><input type="checkbox" id="compressSharedPdf"> <span id="compressLabel"></span></label>
+
+  <div class="error" id="error"></div>
+  <footer><button class="primary" id="save"></button></footer>
+  <script src="settings.js"></script>
+</body>
+</html>

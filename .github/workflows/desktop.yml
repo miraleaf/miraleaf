@@ -1,0 +1,58 @@
+name: Desktop app
+# Builds the Miraleaf desktop installers (.dmg for macOS, .exe for Windows).
+# Push a tag like desktop-v0.1.0 to publish them on a GitHub release; run it
+# manually to get the installers as workflow artifacts.
+on:
+  push: { tags: ['desktop-v*'] }
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm install --no-audit --no-fund
+      - name: Build installers
+        shell: bash
+        env:
+          # Optional code signing. An empty CSC_LINK must not reach electron-builder (it is read as a path),
+          # so the certificate is only exported when there is one; otherwise macOS gets an ad-hoc signature,
+          # without which Apple Silicon refuses to start the app.
+          CERT: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_P12_BASE64 || secrets.WIN_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_PASSWORD || secrets.WIN_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          args=()
+          if [ -n "$CERT" ]; then
+            export CSC_LINK="$CERT" CSC_KEY_PASSWORD="$CERT_PASSWORD"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            if [ "$RUNNER_OS" = macOS ]; then args+=(-c.mac.identity=- -c.mac.hardenedRuntime=false); fi
+          fi
+          npm run dist -- ${{ matrix.os == 'macos-latest' && '--mac' || '--win' }} "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miraleaf-${{ matrix.os }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
+          if-no-files-found: error
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe

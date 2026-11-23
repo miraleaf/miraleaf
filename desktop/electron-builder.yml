@@ -1,0 +1,33 @@
+appId: com.lunemira.miraleaf
+productName: Miraleaf
+copyright: Copyright © 2026 Yanjian Zhang and Miraleaf contributors. AGPL-3.0-only
+directories:
+  app: build/app
+  output: dist
+  buildResources: resources
+asar: true
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  # Signing and notarization run when CSC_LINK / APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID are set.
+  notarize: false
+dmg:
+  artifactName: Miraleaf-${version}-mac-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  artifactName: Miraleaf-${version}-win-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target: [AppImage]
+  category: Office
+publish: null

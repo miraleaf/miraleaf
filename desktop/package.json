@@ -1,0 +1,23 @@
+{
+  "name": "miraleaf-desktop",
+  "productName": "Miraleaf",
+  "version": "0.1.2",
+  "description": "Miraleaf desktop: collaborative LaTeX with compilation, PDFs and previews on your own computer.",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "author": "Miraleaf contributors",
+  "homepage": "https://lunemira.com",
+  "scripts": {
+    "start": "electron .",
+    "stage": "node scripts/stage.mjs",
+    "dist": "node scripts/stage.mjs && electron-builder --config electron-builder.yml",
+    "dist:mac": "node scripts/stage.mjs && electron-builder --config electron-builder.yml --mac",
+    "dist:win": "node scripts/stage.mjs && electron-builder --config electron-builder.yml --win"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  }
+}
