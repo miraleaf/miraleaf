@@ -1,0 +1,7 @@
+{
+  "group": "paper",
+  "order": 1,
+  "name": { "zh": "示例论文", "en": "Sample paper" },
+  "about": { "zh": "带实验记录的示例论文", "en": "A sample paper linked to its experiments" },
+  "reader": "paper"
+}

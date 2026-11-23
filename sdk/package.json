@@ -1,0 +1,17 @@
+{
+  "name": "miraleaf-sdk",
+  "version": "0.2.0",
+  "description": "Work on a Miraleaf project and library from outside: read, search, comment, propose edits (answered as git diffs), cite, manage saved papers and search inside their PDFs. Library, CLI and stdio MCP server in one file.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "miraleaf.mjs",
+  "types": "miraleaf.d.ts",
+  "exports": {
+    ".": { "types": "./miraleaf.d.ts", "default": "./miraleaf.mjs" }
+  },
+  "bin": { "miraleaf-sdk": "miraleaf.mjs" },
+  "files": ["miraleaf.mjs", "miraleaf.d.ts", "README.md"],
+  "engines": { "node": ">=18.3" },
+  "peerDependencies": { "pdfjs-dist": ">=4" },
+  "peerDependenciesMeta": { "pdfjs-dist": { "optional": true } }
+}

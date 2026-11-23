@@ -1,0 +1,7 @@
+{
+  "group": "application",
+  "order": 2,
+  "name": { "zh": "研究计划", "en": "Research proposal" },
+  "about": { "zh": "申请博士或研究型硕士的研究计划，带参考文献", "en": "Research proposal for a PhD or research master's application, with references" },
+  "reader": "admissions"
+}

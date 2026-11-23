@@ -1,0 +1,31 @@
+\section{Experiments}
+\label{sec:experiments}
+
+\paragraph{Setup.} We pretrain for 200 epochs on the unlabelled split and
+evaluate on 600 episodes of 5-way 1-shot classification.
+
+Table~\ref{tab:main} reports the main result. Masked pretraining improves
+1-shot accuracy from 61.2\% to 68.4\%, a gain of 7.2 points.
+
+\begin{table}[t]
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    Method & 1-shot acc. (\%) & Params (M) \\
+    \midrule
+    Supervised baseline & 61.2 & 5.4 \\
+    Masked pretraining (ours) & 68.4 & 5.4 \\
+    \bottomrule
+  \end{tabular}
+  \caption{5-way 1-shot accuracy on the evaluation split.}
+  \label{tab:main}
+\end{table}
+
+Figure~\ref{fig:ratio} shows that accuracy peaks at a masking ratio of 0.75.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/mask-ratio}
+  \caption{Accuracy as a function of the masking ratio $\rho$.}
+  \label{fig:ratio}
+\end{figure}

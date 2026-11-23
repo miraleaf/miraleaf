@@ -1,0 +1,18 @@
+\chapter{绪论}
+\label{ch:intro}
+
+\section{研究背景}
+自监督预训练已成为获得可迁移视觉特征的常用方法\cite{he2022mae,caron2021dino}。小样本识别是检验特征质量的自然场景：每个类别只有一个带标注的样本时，结果主要取决于表示的好坏。
+
+\section{研究问题}
+本文研究掩码图像块预训练对小型视觉 Transformer 的 5-way 1-shot 分类有多大帮助，以及方法的哪些设置使帮助最大。
+
+\section{主要贡献}
+\begin{enumerate}
+  \item 给出一个可在单块 GPU 上运行的 6 层视觉 Transformer 掩码预训练方案。
+  \item 在 5-way 1-shot 分类上评估该方案，并分析掩码比例的影响（第~\ref{ch:experiments}~章）。
+  \item 保存每次实验的代码、数据和运行记录，论文中的每个数值都可以追溯。
+\end{enumerate}
+
+\section{论文结构}
+第~\ref{ch:related}~章介绍相关工作，第~\ref{ch:method}~章给出方法，第~\ref{ch:experiments}~章报告实验，第~\ref{ch:conclusion}~章总结全文。

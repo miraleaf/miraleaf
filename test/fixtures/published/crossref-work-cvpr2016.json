@@ -1,0 +1,71 @@
+{
+ "status": "ok",
+ "message": {
+  "DOI": "10.1109/cvpr.2016.90",
+  "type": "proceedings-article",
+  "title": [
+   "Deep Residual Learning for Image Recognition"
+  ],
+  "author": [
+   {
+    "given": "Kaiming",
+    "family": "He"
+   },
+   {
+    "given": "Xiangyu",
+    "family": "Zhang"
+   },
+   {
+    "given": "Shaoqing",
+    "family": "Ren"
+   },
+   {
+    "given": "Jian",
+    "family": "Sun"
+   }
+  ],
+  "container-title": [
+   "2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)"
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2016,
+     6
+    ]
+   ]
+  },
+  "published": {
+   "date-parts": [
+    [
+     2016,
+     6
+    ]
+   ]
+  },
+  "page": "770-778",
+  "publisher": "IEEE",
+  "event": {
+   "name": "2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)",
+   "location": "Las Vegas, NV, USA",
+   "start": {
+    "date-parts": [
+     [
+      2016,
+      6,
+      27
+     ]
+    ]
+   },
+   "end": {
+    "date-parts": [
+     [
+      2016,
+      6,
+      30
+     ]
+    ]
+   }
+  }
+ }
+}

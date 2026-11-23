@@ -1,0 +1,257 @@
+{
+ "status": "ok",
+ "message": {
+  "items": [
+   {
+    "DOI": "10.65215/r5bs2d54",
+    "title": [
+     "Attention Is All You Need"
+    ],
+    "author": [
+     {
+      "given": "Ashish",
+      "family": "Vaswani"
+     },
+     {
+      "given": "Noam",
+      "family": "Shazeer"
+     },
+     {
+      "given": "Niki",
+      "family": "Parmar"
+     },
+     {
+      "given": "Jakob",
+      "family": "Uszkoreit"
+     },
+     {
+      "given": "Llion",
+      "family": "Jones"
+     },
+     {
+      "given": "Aidan",
+      "family": "N.Gomez"
+     },
+     {
+      "given": "Lukasz",
+      "family": "Kaiser"
+     },
+     {
+      "given": "Illia",
+      "family": "Polosukhin"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       11,
+       13
+      ]
+     ]
+    },
+    "type": "posted-content"
+   },
+   {
+    "DOI": "10.65215/ysbyhc05",
+    "title": [
+     "Attention Is All You Need"
+    ],
+    "author": [
+     {
+      "given": "Ashish",
+      "family": "Vaswani"
+     },
+     {
+      "given": "Noam",
+      "family": "Shazeer"
+     },
+     {
+      "given": "Niki",
+      "family": "Parmar"
+     },
+     {
+      "given": "Jakob",
+      "family": "Uszkoreit"
+     },
+     {
+      "given": "Llion",
+      "family": "Jones"
+     },
+     {
+      "given": "Aidan",
+      "family": "N.Gomez"
+     },
+     {
+      "given": "Lukasz",
+      "family": "Kaiser"
+     },
+     {
+      "given": "Illia",
+      "family": "Polosukhin"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       8,
+       23
+      ]
+     ]
+    },
+    "type": "posted-content"
+   },
+   {
+    "DOI": "10.65215/nxvz2v36",
+    "title": [
+     "Attention Is All You Need"
+    ],
+    "author": [
+     {
+      "given": "Ashish",
+      "family": "Vaswani"
+     },
+     {
+      "given": "Noam",
+      "family": "Shazeer"
+     },
+     {
+      "given": "Niki",
+      "family": "Parmar"
+     },
+     {
+      "given": "Jakob",
+      "family": "Uszkoreit"
+     },
+     {
+      "given": "Llion",
+      "family": "Jones"
+     },
+     {
+      "given": "Aidan",
+      "family": "N.Gomez"
+     },
+     {
+      "given": "Lukasz",
+      "family": "Kaiser"
+     },
+     {
+      "given": "Illia",
+      "family": "Polosukhin"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       8,
+       23
+      ]
+     ]
+    },
+    "type": "posted-content"
+   },
+   {
+    "DOI": "10.65215/mdcm8z23",
+    "title": [
+     "Attention Is All You Need"
+    ],
+    "author": [
+     {
+      "given": "Ashish",
+      "family": "Vaswani"
+     },
+     {
+      "given": "Noam",
+      "family": "Shazeer"
+     },
+     {
+      "given": "Niki",
+      "family": "Parmar"
+     },
+     {
+      "given": "Jakob",
+      "family": "Uszkoreit"
+     },
+     {
+      "given": "Llion",
+      "family": "Jones"
+     },
+     {
+      "given": "Aidan",
+      "family": "N.Gomez"
+     },
+     {
+      "given": "Lukasz",
+      "family": "Kaiser"
+     },
+     {
+      "given": "Illia",
+      "family": "Polosukhin"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       8,
+       23
+      ]
+     ]
+    },
+    "type": "posted-content"
+   },
+   {
+    "DOI": "10.65215/pc26a033",
+    "title": [
+     "Attention Is All You Need"
+    ],
+    "author": [
+     {
+      "given": "Ashish",
+      "family": "Vaswani"
+     },
+     {
+      "given": "Noam",
+      "family": "Shazeer"
+     },
+     {
+      "given": "Niki",
+      "family": "Parmar"
+     },
+     {
+      "given": "Jakob",
+      "family": "Uszkoreit"
+     },
+     {
+      "given": "Llion",
+      "family": "Jones"
+     },
+     {
+      "given": "Aidan",
+      "family": "N.Gomez"
+     },
+     {
+      "given": "Lukasz",
+      "family": "Kaiser"
+     },
+     {
+      "given": "Illia",
+      "family": "Polosukhin"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2025,
+       8,
+       23
+      ]
+     ]
+    },
+    "type": "posted-content"
+   }
+  ]
+ }
+}

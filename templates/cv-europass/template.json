@@ -1,0 +1,7 @@
+{
+  "group": "career",
+  "order": 2,
+  "name": { "zh": "Europass 风格分栏简历", "en": "CV, Europass-style sections" },
+  "about": { "zh": "按 Europass 简历的栏目编排，含语言能力自评表；不是官方 Europass 模板", "en": "Laid out in the sections of the Europass CV, with the language self-assessment grid; not the official Europass template" },
+  "reader": "hiring"
+}

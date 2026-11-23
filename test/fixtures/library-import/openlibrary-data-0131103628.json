@@ -1,0 +1,56 @@
+{
+ "ISBN:0131103628": {
+  "url": "http://openlibrary.org/books/OL2030445M/The_C_Programming_Language",
+  "key": "/books/OL2030445M",
+  "title": "The C Programming Language",
+  "authors": [
+   {
+    "url": "http://openlibrary.org/authors/OL946967A/Brian_W._Kernighan",
+    "name": "Brian W. Kernighan"
+   },
+   {
+    "url": "http://openlibrary.org/authors/OL3171923A/Dennis_MacAlistair_Ritchie",
+    "name": "Dennis MacAlistair Ritchie"
+   }
+  ],
+  "number_of_pages": 272,
+  "pagination": "xii, 272 p. ;",
+  "by_statement": "Brian W. Kernighan, Dennis M. Ritchie.",
+  "identifiers": {
+   "librarything": [
+    "3600740"
+   ],
+   "goodreads": [
+    "515617",
+    "515601"
+   ],
+   "isbn_10": [
+    "0131103709",
+    "0131103628"
+   ],
+   "lccn": [
+    "88005934"
+   ],
+   "oclc": [
+    "37671910",
+    "573196545",
+    "17650642"
+   ],
+   "openlibrary": [
+    "OL2030445M"
+   ]
+  },
+  "publishers": [
+   {
+    "name": "Prentice Hall"
+   }
+  ],
+  "publish_places": [
+   {
+    "name": "Englewood Cliffs, N.J"
+   }
+  ],
+  "publish_date": "1988",
+  "notes": "Includes index."
+ }
+}

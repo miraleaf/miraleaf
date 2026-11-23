@@ -1,0 +1,57 @@
+% Cover letter, one page. The note above each paragraph says what it is for.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{10pt}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{flushright}
+Ada Example\\
+Sample Street 1, 10115 Berlin\\
+\href{mailto:ada@example.org}{ada@example.org} \textbullet{} +49 000 0000000\\
+\today
+\end{flushright}
+
+Hiring Team, Platform Engineering\\
+Placeholder Pay\\
+Example Avenue 2, 80331 Munich
+
+\textbf{Application for Senior Software Engineer, Payments (ref.\ 2027-014)}
+
+Dear Ms Placeholder,
+
+% 1. Which job, and the one claim the rest of the letter backs up.
+I am applying for the Senior Software Engineer position in your payments team.
+In two years at Example Corp I have made a checkout path three times faster
+and moved fourteen services onto one deployment pipeline, and I would like to
+do the same kind of work on the settlement system your posting describes.
+
+% 2. The requirement that matters most in the posting, and your evidence for it.
+The posting asks for experience with latency-critical services. Our checkout
+had a p95 latency of 840 ms because fraud scoring ran inside the request. I
+proposed moving it to an asynchronous queue, wrote the design, and carried it
+through review with the risk team; p95 is now 310 ms and conversion rose by
+1.8\%.
+
+% 3. A second requirement, with a different kind of evidence.
+You also ask for someone who can lead work across teams. The pipeline migration
+involved six teams with different release habits. I ran it as a series of small
+steps, each reversible, and wrote the guide the teams used; a release that took
+two days now takes two hours.
+
+% 4. Why this employer, in terms they would recognise. Then the practical close.
+I am drawn to Placeholder Pay because your engineering blog describes the
+settlement rewrite openly, including what went wrong, and that is the way I
+like to work. I can start on 1 March and would be glad to talk through any of
+the above.
+
+Yours sincerely,
+
+Ada Example
+
+\end{document}

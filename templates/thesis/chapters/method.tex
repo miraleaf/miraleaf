@@ -1,0 +1,67 @@
+\chapter{Counting Annotations}
+\label{ch:method}
+
+\section{Unit of measurement}
+
+For each copy we record the number of annotated pages $a$ and the number of
+pages examined $n$. The \emph{annotation density} of a copy is
+\begin{equation}
+  d = \frac{a}{n} ,
+  \label{eq:density}
+\end{equation}
+so that $d = 0$ for a clean copy and $d = 1$ for a copy with a mark on every
+page. Densities of copies are averaged within a group $G$ with weights
+proportional to the pages examined:
+\begin{equation}
+  \bar d_G = \frac{\sum_{i \in G} a_i}{\sum_{i \in G} n_i} .
+  \label{eq:group}
+\end{equation}
+
+\begin{proposition}
+\label{prop:bounds}
+The group density of Equation~\eqref{eq:group} lies between the smallest and
+the largest density of the copies in the group.
+\end{proposition}
+\begin{proof}
+$\bar d_G$ is a weighted mean of the $d_i$ with positive weights
+$n_i / \sum_j n_j$.
+\end{proof}
+
+\section{Procedure}
+
+Figure~\ref{fig:procedure} shows the three steps applied to every copy. Pages
+are examined in order; a page counts as annotated when it carries at least one
+mark in a reader's hand.\footnote{Marks by binders and booksellers, such as
+collation notes and prices, are left out.} Table~\ref{tab:groups} lists the
+groups into which the copies are sorted.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \draw (0,0) rectangle (2.6,1);
+    \node at (1.3,0.5) {examine};
+    \draw[->] (2.6,0.5) -- (3.6,0.5);
+    \draw (3.6,0) rectangle (6.2,1);
+    \node at (4.9,0.5) {count};
+    \draw[->] (6.2,0.5) -- (7.2,0.5);
+    \draw (7.2,0) rectangle (9.8,1);
+    \node at (8.5,0.5) {group};
+  \end{tikzpicture}
+  \caption{The procedure applied to every copy in the sample.}
+  \label{fig:procedure}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \begin{tabular}{llc}
+    \toprule
+    Group & Printed & Copies \\
+    \midrule
+    Early & before 1550 & 18 \\
+    Middle & 1550--1599 & 24 \\
+    Late & 1600 and after & 18 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Groups of copies by date of printing.}
+  \label{tab:groups}
+\end{table}

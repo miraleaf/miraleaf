@@ -1,0 +1,66 @@
+\section{Method}
+\label{sec:method}
+
+The loss is
+\begin{equation}
+  \mathcal{L}(\theta) = \frac{1}{N}\sum_{i=1}^{N} \norm{f_\theta(x_i) - y_i}_2^2 + \lambda \int_0^1 g(t)\,\mathrm{d}t .
+  \label{eq:loss}
+\end{equation}
+Two aligned steps, the middle one without a number:
+\begin{align}
+  a &= b + c \label{eq:first} \\
+    &= d \nonumber \\
+  e &= \sqrt{f} + \binom{n}{k} \label{eq:second}
+\end{align}
+An unnumbered display with cases and a matrix:
+\[
+  |x| = \begin{cases} x & x \ge 0 \\ -x & \text{otherwise} \end{cases}
+  \qquad
+  A = \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}
+\]
+and $\hat{\theta} = \argmin_\theta \mathcal{L}(\theta)$ inline.
+
+\begin{theorem}[Convergence]
+\label{thm:main}
+For every $\epsilon > 0$ the iterates stay within $\epsilon$ of the optimum.
+\end{theorem}
+
+\begin{lemma}
+The step size is bounded.
+\end{lemma}
+
+\begin{proof}
+By induction on the number of steps.
+\end{proof}
+
+\subsection{Details}
+
+\subsubsection{A third level}
+
+\paragraph{Run-in heading.} Text that follows a run-in heading.
+
+\begin{quote}
+A quoted passage, set apart from the text.
+\end{quote}
+
+\begin{verbatim}
+for i in range(3):
+    print(i)  # kept as written
+\end{verbatim}
+
+\begin{algorithm}[t]
+\caption{Training loop}
+\label{alg:train}
+\begin{algorithmic}[1]
+\Require data $D$, step size $\eta$
+\State $\theta \gets \theta_0$ \Comment{the starting point}
+\For{$t = 1, \dots, T$}
+  \If{$t$ is even}
+    \State $\theta \gets \theta - \eta \nabla \mathcal{L}(\theta)$
+  \Else
+    \State skip
+  \EndIf
+\EndFor
+\State \Return $\theta$
+\end{algorithmic}
+\end{algorithm}

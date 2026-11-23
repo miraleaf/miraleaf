@@ -1,0 +1,59 @@
+% One-page résumé: a single column of plain text under standard section names,
+% the layout that applicant-tracking systems read most reliably.
+% For US applications use letterpaper instead of a4paper.
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\titleformat{\section}{\large\bfseries}{}{0pt}{}[\titlerule]
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\setlist[itemize]{leftmargin=1.4em, itemsep=1pt, topsep=2pt, parsep=0pt}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+{\LARGE \textbf{Ada Example}}\\[4pt]
+Berlin, Germany \textbullet{} +49 000 0000000 \textbullet{} \href{mailto:ada@example.org}{ada@example.org} \textbullet{} \href{https://example.org/ada}{example.org/ada}
+\end{center}
+
+\section*{Experience}
+\textbf{Software Engineer}, Example Corp \hfill Berlin, Germany\\
+\emph{Payments platform} \hfill Sep 2024 -- present
+\begin{itemize}
+  \item Cut checkout latency (p95) from 840 ms to 310 ms by moving fraud scoring to an asynchronous queue; conversion rose by 1.8\%.
+  \item Led the migration of 14 services to a shared deployment pipeline; a release now takes two hours instead of two days.
+  \item Mentored two interns through their projects; both received return offers.
+\end{itemize}
+
+\textbf{Software Engineering Intern}, Sample Systems \hfill Munich, Germany\\
+\emph{Data infrastructure} \hfill Jun 2023 -- Sep 2023
+\begin{itemize}
+  \item Rebuilt an image preprocessing pipeline used by three teams; run time fell from six hours to forty minutes.
+  \item Added data-quality checks that caught 23 malformed batches in the first month.
+\end{itemize}
+
+\section*{Education}
+\textbf{MSc in Computer Science}, Example University \hfill 2022 -- 2024\\
+Grade 1.3 (1.0 is the best). Thesis: \emph{Masked patch pretraining for few-shot recognition}.
+
+\textbf{BSc in Computer Science}, Sample Institute of Technology \hfill 2018 -- 2022\\
+Top 5\% of cohort.
+
+\section*{Projects}
+\textbf{fastqueue}, an open-source job queue \hfill \href{https://example.org/fastqueue}{example.org/fastqueue}
+\begin{itemize}
+  \item Wrote the scheduler and the retry logic in Rust; handles 40,000 jobs per second on one node in the published benchmark.
+\end{itemize}
+
+\section*{Skills}
+\textbf{Programming:} Python, Go, Rust, SQL\\
+\textbf{Systems:} PostgreSQL, Kafka, Kubernetes, AWS\\
+\textbf{Languages:} English (fluent), German (C1), French (B1)
+
+\end{document}

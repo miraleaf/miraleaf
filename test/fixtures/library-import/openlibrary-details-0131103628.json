@@ -1,0 +1,40 @@
+{
+ "ISBN:0131103628": {
+  "bib_key": "ISBN:0131103628",
+  "info_url": "http://openlibrary.org/books/OL2030445M/The_C_Programming_Language",
+  "preview": "restricted",
+  "preview_url": "https://archive.org/details/cprogramminglang00bria",
+  "thumbnail_url": "https://covers.openlibrary.org/b/id/5732572-S.jpg",
+  "details": {
+   "title": "The C Programming Language",
+   "authors": [
+    {
+     "key": "/authors/OL946967A",
+     "name": "Brian W. Kernighan"
+    }
+   ],
+   "publish_date": "1988",
+   "publishers": [
+    "Prentice Hall"
+   ],
+   "isbn_10": [
+    "0131103709",
+    "0131103628"
+   ],
+   "publish_places": [
+    "Englewood Cliffs, N.J"
+   ],
+   "contributions": [
+    "Ritchie, Dennis M., 1941-"
+   ],
+   "languages": [
+    {
+     "key": "/languages/eng"
+    }
+   ],
+   "edition_name": "2nd ed.",
+   "publish_country": "nju",
+   "by_statement": "Brian W. Kernighan, Dennis M. Ritchie."
+  }
+ }
+}

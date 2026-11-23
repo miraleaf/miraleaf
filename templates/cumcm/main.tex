@@ -1,0 +1,164 @@
+% !TEX program = xelatex
+% 全国大学生数学建模竞赛论文，按 2026 年修订的《论文格式规范》编排：电子版第一页为摘要页
+% （题目、摘要、关键词，原则上不超过一页）；正文从第二页起，不要目录，不超过 30 页；
+% 参考文献之前写“AI工具使用声明”；附录不限页数，列出支撑材料清单和全部源程序。
+% 论文中不得出现队员、指导教师、学校和赛区的信息。以当年的规范为准。
+\documentclass[12pt,a4paper]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\ctexset{section={format=\large\bfseries\centering}, subsection={format=\normalsize\bfseries}}
+\pagestyle{plain}
+
+\begin{document}
+
+\begin{center}
+{\Large \textbf{共享单车站点选址的优化模型}}
+\end{center}
+
+\begin{center}
+\textbf{摘要}
+\end{center}
+
+某城区计划投放共享单车并建设固定数量的站点。本文研究站点应设在何处，以及建多少个站点较为合理。
+
+针对问题一，将城区划分为 60 个需求小区，把站点选址归结为 $p$-中位问题：选出 $p$ 个小区设站，使各小区居民到最近站点的需求加权步行距离最小。小区需求由人口和出行吸引量估计。对该整数规划精确求解，并与规划人员可以手工执行的贪心算法作比较。
+
+针对问题二，对 $p=4$ 至 $16$ 分别求解。设 8 个站点时平均步行距离为 310 m，92\% 的需求位于站点 500 m 范围内；从 8 个增加到 12 个，平均步行距离缩短 55 m，从 12 个增加到 16 个仅缩短 18 m。因此建议建设 8 个站点，预算允许时建设 12 个。
+
+灵敏度分析表明结论稳定：各小区需求在 $\pm 20\%$ 内随机扰动时，8 个站点中至多 1 个发生移动，且只移到相邻小区。模型未考虑地形坡度和车辆调度，文末讨论了二者对结论的影响。
+
+\textbf{关键词：}设施选址；$p$-中位问题；共享单车；灵敏度分析
+
+\newpage
+
+\section{问题重述}
+共享单车只有在出发地和目的地附近都有站点时才会被使用。站点数量受成本限制，因此站点的位置决定了系统能服务多大范围。已知城区各小区的需求和小区之间的步行距离，需要解决以下问题：
+\begin{enumerate}
+  \item 给定站点数量，确定各站点的位置；
+  \item 分析服务质量随站点数量的变化；
+  \item 给出建议的站点数量并说明理由。
+\end{enumerate}
+
+\section{问题分析}
+问题一是典型的设施选址问题。居民总是前往最近的站点，目标是使总的步行距离最小，可以用 $p$-中位模型描述\cite{hakimi1964optimum}。问题二需要对不同的 $p$ 重复求解，比较平均步行距离和覆盖率。问题三在问题二的基础上，根据边际收益确定站点数量，并检验结论对需求估计误差是否敏感。
+
+\section{模型假设}
+\begin{enumerate}
+  \item 居民步行前往最近的站点。各站点没有差别，没有理由舍近求远。
+  \item 需求集中在小区中心。小区边长约 250 m，远小于本文讨论的距离。
+  \item 步行距离按道路计算。城区被河流分隔，只有两座桥，直线距离会低估过河的路程。
+  \item 需求不随选址改变。站点加密会吸引新的用户，因此本文对收益的估计偏保守。
+\end{enumerate}
+
+\section{符号说明}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+符号 & 含义 \\
+\midrule
+$I$ & 需求小区集合，$|I| = 60$ \\
+$w_i$ & 小区 $i$ 的需求（次/天） \\
+$d_{ij}$ & 小区 $i$ 到小区 $j$ 的步行距离（m） \\
+$p$ & 站点数量 \\
+$y_j$ & 在小区 $j$ 设站时取 1，否则取 0 \\
+$x_{ij}$ & 小区 $i$ 由小区 $j$ 的站点服务时取 1，否则取 0 \\
+\bottomrule
+\end{tabular}
+\caption{符号说明}
+\end{table}
+
+\section{模型的建立与求解}
+
+\subsection{选址模型}
+以需求加权的步行距离最小为目标：
+\begin{equation}
+\min \sum_{i \in I} \sum_{j \in I} w_i \, d_{ij} \, x_{ij}
+\end{equation}
+约束条件为
+\begin{align}
+\sum_{j \in I} x_{ij} &= 1, && i \in I, \\
+x_{ij} &\le y_j, && i, j \in I, \\
+\sum_{j \in I} y_j &= p, \\
+x_{ij}, \; y_j &\in \{0, 1\}.
+\end{align}
+每个小区恰好由一个站点服务，只有设站的小区才能提供服务，站点总数为 $p$。60 个小区时模型有 3660 个 0-1 变量，可在数秒内求得最优解；规模更大时可采用文献\cite{daskin2013network}中的启发式算法。
+
+\subsection{需求估计}
+出行从居住地出发，到工作、购物或换乘地点结束。取
+\begin{equation}
+w_i = \alpha P_i + \beta A_i ,
+\end{equation}
+其中 $P_i$ 为小区 $i$ 的人口，$A_i$ 为该小区每天吸引的出行次数，权重 $\alpha$、$\beta$ 由同类系统的骑行数据拟合得到。
+
+\subsection{求解结果}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{rrr}
+\toprule
+站点数 $p$ & 平均步行距离（m） & 500 m 内需求占比（\%） \\
+\midrule
+4 & 520 & 61 \\
+8 & 310 & 92 \\
+12 & 255 & 97 \\
+16 & 237 & 99 \\
+\bottomrule
+\end{tabular}
+\caption{服务质量随站点数量的变化}
+\end{table}
+
+前 8 个站点贡献了大部分收益。超过 12 个以后，新增站点只服务城区边缘的少数小区，平均步行距离的缩短不足 5 m。每次在收益最大处增设一个站点的贪心算法，对所试的各个 $p$ 与最优解的差距都在 4\% 以内。
+
+\section{灵敏度分析}
+将每个 $w_i$ 乘以在 $[0.8, 1.2]$ 上均匀分布的独立随机因子后重新求解，重复 200 次。$p = 8$ 时，71\% 的试验中站点位置不变，其余试验中有 1 个站点移到相邻小区，平均步行距离的变化不超过 12 m。将 $\beta$ 相对 $\alpha$ 加倍，有 2 个站点向火车站方向移动，其余不变。
+
+\section{模型的评价与推广}
+
+\subsection{优点}
+\begin{enumerate}
+  \item 模型精确求解，结论不依赖启发式算法的偶然性。
+  \item 结论中的每个数值都可以对照表 2 手工核对。
+  \item 在合理的需求误差范围内，结论保持稳定。
+\end{enumerate}
+
+\subsection{缺点与改进}
+\begin{enumerate}
+  \item 未考虑站点容量。站点停满时用户会转向下一个站点；加入容量约束后模型成为带容量的 $p$-中位问题。
+  \item 未考虑坡度。用户倾向于避开上坡，高处站点的需求会被高估。
+  \item 未考虑车辆调度成本，而该成本随站点数量增加。
+\end{enumerate}
+
+\section*{AI工具使用声明}
+本论文没有使用 AI 工具。
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\newpage
+\appendix
+\section{支撑材料清单}
+\begin{itemize}
+  \item \texttt{greedy.py}：贪心算法的源程序
+  \item \texttt{zones.csv}：各小区的需求和步行距离
+\end{itemize}
+
+\section{程序代码}
+\begin{verbatim}
+# 贪心算法：每次在收益最大的小区增设一个站点
+def greedy(w, d, p):
+    stations = []
+    nearest = [float("inf")] * len(w)
+    for _ in range(p):
+        best = min(range(len(w)), key=lambda j: sum(
+            w[i] * min(nearest[i], d[i][j]) for i in range(len(w))))
+        stations.append(best)
+        nearest = [min(nearest[i], d[i][best]) for i in range(len(w))]
+    return stations
+\end{verbatim}
+
+\end{document}

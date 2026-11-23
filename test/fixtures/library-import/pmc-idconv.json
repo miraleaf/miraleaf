@@ -1,0 +1,1 @@
+{"status":"ok","response-date":"2026-11-22 07:35:30","request":{"warnings":["query param `email` is missing."],"format":"json","ids":["PMC7745181"],"tool":"miraleaf","echo":"ids=PMC7745181&format=json&tool=miraleaf","versions":"no","showaiid":"no","idtype":"pmcid"},"records":[{"doi":"10.1056/NEJMoa2034577","pmcid":"PMC7745181","pmid":33301246,"requested-id":"PMC7745181"}]}

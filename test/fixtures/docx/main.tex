@@ -1,0 +1,149 @@
+% Fixture of the Word export (test/docx.test.mjs): every construct the exporter converts, once.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs,multirow}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage{algorithm,algpseudocode}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\method}{\textsc{Brindle}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\DeclareMathOperator{\argmin}{arg\,min}
+
+\title{A Fixture for the Word Export:\\ Every Construct Once}
+\author{Ada Example\thanks{Corresponding author.} \and Ben Sample}
+\date{March 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document exists to be converted. It has headings, lists, formulas,
+a table, figures, footnotes, citations and cross-references, so that the
+exporter can be checked against what \LaTeX{} itself prints.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Plain words with \textbf{bold words}, \textit{italic words}, \emph{emphasised words},
+\textsc{Small Caps}, \texttt{mono\_spaced}, H\textsubscript{2}O, x\textsuperscript{2},
+\textcolor{red}{red words}, a link \url{https://example.org/a_b} and
+\href{https://example.org}{a named link}. Accents: Erd\H{o}s, Schr\"odinger,
+Fran\c{c}ois, na\"{\i}ve, \'Etude, \v{S}koda, stra\ss e. Quotes ``double'' and
+`single', dashes 1--2 and yes---no, 50\% of \$5 \& more\ldots{}
+A footnote\footnote{The footnote has $x^2$ and \emph{emphasis}.} follows, and
+\method{} lives in $\R^n$ with $\alpha + \beta \le \gamma$ and \verb|a_b{c}|.
+
+Citations: one~\cite{knuth1984}, several~\citep{lamport1994,knuth1984,he2016},
+textual \citet{he2016}, and with a page~\citep[p.~3]{lamport1994}.
+See \Cref{sec:method}, \cref{fig:panels,fig:single}, \autoref{tab:results},
+Equation~\eqref{eq:loss}, Theorem~\ref{thm:main}, Algorithm~\ref{alg:train},
+\cref{eq:second} and panel~\ref{fig:panel-b}.
+
+\subsection{Lists}
+
+\begin{itemize}
+  \item first bullet with $a^2 + b^2 = c^2$;
+  \item second bullet, which has a nested list:
+  \begin{enumerate}
+    \item nested one;
+    \item nested two.
+  \end{enumerate}
+  \item third bullet.
+\end{itemize}
+
+\begin{enumerate}
+  \item step one;
+  \item step two.
+\end{enumerate}
+
+\begin{description}
+  \item[Term] its description;
+  \item[Other] another description.
+\end{description}
+
+\input{sections/method}
+
+\section{Experiments}
+\label{sec:experiments}
+
+\begin{table}[t]
+  \centering
+  \caption{Accuracy by method; best in \textbf{bold}.}
+  \label{tab:results}
+  \begin{tabular}{l|cc r}
+    \toprule
+    \multirow{2}{*}{Method} & \multicolumn{2}{c}{Accuracy} & Cost \\
+    \cmidrule(lr){2-3}
+     & top-1 & top-5 & (ms) \\
+    \midrule
+    Baseline & 61.2 & 83.0 & 12 \\
+    \method{} & \textbf{68.4} & $\mathbf{89.1}$ & 12 \\
+    $\alpha = 0.5$ & 66.0 & 87.5 & 9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.5\linewidth]{fig/single}
+  \caption{A single picture, half a line wide.}
+  \label{fig:single}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}{0.45\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig/single.png}
+    \caption{left panel}
+    \label{fig:panel-a}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.45\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig/photo.jpg}
+    \caption{right panel}
+    \label{fig:panel-b}
+  \end{subfigure}
+  \caption{Two panels side by side.}
+  \label{fig:panels}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \draw (0,0) rectangle (2,1);
+    \node at (1,0.5) {box};
+  \end{tikzpicture}
+  \caption{A drawing made by \LaTeX{} itself.}
+  \label{fig:drawn}
+\end{figure}
+
+\Cref{fig:drawn} is drawn, and \cref{fig:panel-a} is a panel.
+
+\appendix
+\section{More material}
+\label{sec:extra}
+
+An equation in the appendix,
+\begin{equation}
+  E = mc^2 ,
+  \label{eq:energy}
+\end{equation}
+is \eqref{eq:energy} of Appendix~\ref{sec:extra}.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

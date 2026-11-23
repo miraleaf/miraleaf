@@ -1,0 +1,60 @@
+% Personal statement / statement of purpose for a graduate application.
+% Programmes set their own limit (often 500 to 1000 words, or two pages): check yours.
+% The note above each paragraph says what that paragraph is for.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt}
+
+\begin{document}
+
+\noindent{\large \textbf{Statement of Purpose}} \hfill Ada Example\\
+MSc in Machine Learning, Example University \hfill Entry: autumn 2027
+
+% 1. What you want to study and the moment it became concrete. Start with the work, not with childhood.
+In the final year of my bachelor's degree I spent four months trying to make a
+small vision transformer recognise a new class from one labelled image. The
+model reached 61.2\% on 5-way 1-shot classification and stayed there whatever I
+changed in the classifier. It only moved, to 68.4\%, when I changed how the
+features were learned. That result is why I am applying to the MSc in Machine
+Learning at Example University: I want to understand what makes a
+representation transferable, and to learn the theory I was missing while I ran
+those experiments.
+
+% 2. Preparation: for each item, what you did yourself and what came out of it.
+My preparation is in three parts. In coursework I took linear algebra,
+probability, optimisation and two machine learning courses at Sample Institute
+of Technology, and finished in the top 5\% of my cohort. In research, I worked
+for a year in Dr Ben Sample's group, where I wrote the pretraining code, ran
+every experiment and drafted the paper we submitted to a workshop; the code and
+the record of each run are public. In engineering, a summer at Example Labs
+taught me to write code that other people depend on: I rebuilt a data pipeline
+and cut preprocessing time from six hours to forty minutes.
+
+% 3. What you cannot do yet. A limit you name yourself is more convincing than a list of strengths.
+The project also showed me what I cannot do yet. I could measure that masked
+pretraining helped, but I could not say why it helped more on some classes than
+on others, and my attempt at an explanation did not survive a second dataset. I
+need a stronger grounding in statistical learning theory and in experimental
+design than my degree gave me.
+
+% 4. Why this programme: courses, people and practices you can name, tied to the gap above.
+Example University is where I would like to get it. The course on Statistical
+Learning Theory and the Representation Learning seminar cover the gap I have
+described. Professor Carol Placeholder's work on transfer under distribution
+shift is closest to the questions I want to ask, and her group's practice of
+releasing every evaluation protocol matches how I already work. For the
+dissertation I would like to study how the choice of pretraining objective
+changes which classes a few-shot model gets wrong.
+
+% 5. What comes after, and what you bring. One short paragraph.
+After the degree I intend to apply for a PhD in representation learning. In the
+longer run I want to work on models that can be adapted with little data where
+labels are expensive, as in medical imaging. The MSc is the step that would make
+me ready for that work, and I would bring to the cohort a habit of careful,
+reproducible experiments.
+
+\end{document}

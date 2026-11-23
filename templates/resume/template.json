@@ -1,0 +1,8 @@
+{
+  "group": "career",
+  "order": 1,
+  "name": { "zh": "求职简历", "en": "Résumé" },
+  "about": { "zh": "一页单栏简历，便于招聘系统解析", "en": "One page, one column: the layout applicant-tracking systems read reliably" },
+  "reader": "hiring",
+  "limits": { "pages": 1 }
+}

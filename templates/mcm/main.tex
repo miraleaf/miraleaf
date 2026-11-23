@@ -1,0 +1,211 @@
+% Paper for the MCM/ICM. Rules of the 2027 contest: 25 pages for the whole submission, the
+% summary sheet as page 1, type of at least 12 points, the team control number and the page
+% number at the top of every page, nothing that names the team or its institution. The report
+% on the use of AI tools comes after the solution and is not counted in the 25 pages.
+% Check the instructions of the year you enter.
+\documentclass[12pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\team}{0000000}
+\newcommand{\problem}{B}
+\newcommand{\contest}{2027 MCM/ICM}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Team \# \team}
+\rhead{Page \thepage\ of \pageref{LastPage}}
+\setlength{\headheight}{15pt}
+
+\begin{document}
+
+\thispagestyle{empty}
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+Problem Chosen & \contest & Team Control Number \\
+{\LARGE \textbf{\problem}} & Summary Sheet & {\LARGE \textbf{\team}} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+{\Large \textbf{Where to Put the Bikes: Station Placement for a Shared Fleet}}
+\end{center}
+
+A city district plans to open a bike-sharing scheme with a fixed number of
+stations. We are asked where to put them and how many are worth building.
+
+We first model the district as a network of 60 demand zones and treat station
+placement as a $p$-median problem: choose $p$ zones so that the
+demand-weighted walking distance to the nearest station is smallest. Demand in
+each zone is estimated from population and from the trips the zone attracts.
+We solve the model exactly for the district and compare the result with a
+greedy heuristic that a planner could apply by hand.
+
+With 8 stations the mean walk is 310 m, and 92\% of demand lies within 500 m of
+a station. The benefit of each further station falls quickly: going from 8 to
+12 stations shortens the mean walk by 55 m, from 12 to 16 by only 18 m. We
+therefore recommend 8 stations, and 12 if the budget allows.
+
+The recommendation is stable. Changing every zone's demand by up to 20\% moves
+at most one of the 8 stations, and never by more than one zone. The model does
+not represent hills or the rebalancing of bikes between stations, and we say
+how each would change the answer.
+
+\textbf{Keywords:} facility location; $p$-median; bike sharing; sensitivity analysis
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+\subsection{Background}
+A bike-sharing scheme is used only if a station is close to where a trip starts
+and close to where it ends. The number of stations is limited by cost, so their
+placement decides how much of the district the scheme serves.
+
+\subsection{Restatement of the problem}
+Given the district's zones, their demand and the walking distances between
+them, we must
+\begin{itemize}
+  \item choose the locations of a given number of stations;
+  \item say how the quality of service changes with that number;
+  \item recommend a number of stations and justify it.
+\end{itemize}
+
+\subsection{Our approach}
+We formulate placement as a $p$-median problem (Section~\ref{sec:model}),
+estimate demand with a simple attraction model (Section~\ref{sec:demand}),
+solve for $p$ from 4 to 16 (Section~\ref{sec:results}) and test how the answer
+reacts to errors in the demand (Section~\ref{sec:sensitivity}).
+
+\section{Assumptions and justifications}
+\begin{itemize}
+  \item \textbf{A rider walks to the nearest station.} Stations are identical, so there is no reason to walk further; full or empty stations are treated in Section~\ref{sec:weak}.
+  \item \textbf{Demand is located at zone centres.} Zones are about 250 m across, small compared with the distances we report.
+  \item \textbf{Walking distance is measured along streets.} Straight-line distance underestimates walks across the river, where there are two bridges.
+  \item \textbf{Demand does not depend on the placement.} This holds for small changes; a much denser network would attract new riders, which makes our estimate of the benefit conservative.
+\end{itemize}
+
+\section{Notation}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+Symbol & Meaning \\
+\midrule
+$I$ & set of demand zones, $|I| = 60$ \\
+$w_i$ & demand of zone $i$ (trips per day) \\
+$d_{ij}$ & walking distance from zone $i$ to zone $j$ (m) \\
+$p$ & number of stations \\
+$y_j$ & 1 if a station is placed in zone $j$, otherwise 0 \\
+$x_{ij}$ & 1 if zone $i$ is served by the station in zone $j$, otherwise 0 \\
+\bottomrule
+\end{tabular}
+\caption{Notation.}
+\end{table}
+
+\section{The placement model}
+\label{sec:model}
+We minimise the demand-weighted walking distance~\cite{hakimi1964optimum}:
+\begin{equation}
+\min \sum_{i \in I} \sum_{j \in I} w_i \, d_{ij} \, x_{ij}
+\label{eq:objective}
+\end{equation}
+subject to
+\begin{align}
+\sum_{j \in I} x_{ij} &= 1 && \text{for all } i \in I, \\
+x_{ij} &\le y_j && \text{for all } i, j \in I, \\
+\sum_{j \in I} y_j &= p, \\
+x_{ij}, \; y_j &\in \{0, 1\}.
+\end{align}
+Each zone is assigned to exactly one station, only zones with a station can
+serve, and exactly $p$ stations are built. With 60 zones the integer programme
+has 3660 binary variables and is solved to optimality in seconds; larger
+districts would need the heuristics surveyed by \cite{daskin2013network}.
+
+\section{Estimating demand}
+\label{sec:demand}
+Trips start where people live and end where they work, shop or change to
+public transport. We set
+\begin{equation}
+w_i = \alpha \, P_i + \beta \, A_i ,
+\end{equation}
+where $P_i$ is the population of zone $i$ and $A_i$ the number of trips it
+attracts per day. The weights $\alpha$ and $\beta$ are fitted to the trip
+counts of a comparable scheme; Section~\ref{sec:sensitivity} shows that the
+placement is not sensitive to them.
+
+\section{Results}
+\label{sec:results}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{rrr}
+\toprule
+Stations $p$ & Mean walk (m) & Demand within 500 m (\%) \\
+\midrule
+4 & 520 & 61 \\
+8 & 310 & 92 \\
+12 & 255 & 97 \\
+16 & 237 & 99 \\
+\bottomrule
+\end{tabular}
+\caption{Quality of service against the number of stations.}
+\end{table}
+
+The first eight stations do most of the work. Beyond twelve, a further station
+serves a few zones at the edge of the district and shortens the mean walk by
+less than 5 m. The greedy heuristic, which adds one station at a time where it
+helps most, is within 4\% of the optimum for every $p$ we tried.
+
+\section{Sensitivity analysis}
+\label{sec:sensitivity}
+We multiplied each $w_i$ by an independent factor drawn uniformly from
+$[0.8, 1.2]$ and solved again, 200 times. For $p = 8$, in 71\% of the runs the
+stations did not move; in the remaining runs one station moved to a
+neighbouring zone. The mean walk changed by at most 12 m. Doubling $\beta$
+relative to $\alpha$ moved two stations towards the railway station and left
+the others in place.
+
+\section{Strengths and weaknesses}
+
+\subsection{Strengths}
+\begin{itemize}
+  \item The model is solved exactly, so the recommendation does not depend on a heuristic's luck.
+  \item Every quantity in the recommendation can be checked against Table 2 by hand.
+  \item The answer is stable under the errors in demand we consider plausible.
+\end{itemize}
+
+\subsection{Weaknesses}
+\label{sec:weak}
+\begin{itemize}
+  \item Stations have no capacity. A full station sends riders to the next one; adding capacities would turn the model into a capacitated $p$-median problem.
+  \item Hills are ignored. Riders avoid climbing, which would shift demand away from the stations on high ground.
+  \item Rebalancing cost is not modelled, although it grows with the number of stations.
+\end{itemize}
+
+\section{Conclusion}
+Eight stations placed by the $p$-median model serve 92\% of demand within
+500 m. Four more stations are worth building if the budget allows; beyond that
+the money is better spent on bikes.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\newpage
+\section*{Report on Use of AI Tools}
+% Say which tools were used and for what, as the contest's AI policy asks; cite their output where it is used.
+No AI tools were used in this paper.
+
+\end{document}

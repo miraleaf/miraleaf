@@ -1,0 +1,65 @@
+% Academic CV. The Publications section is generated from publications.bib, in the
+% order of that file: add an entry there and it appears here. To list a library
+% collection instead, mount it in the project and write \bibliography{library}.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=0.9in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\titleformat{\section}{\large\bfseries}{}{0pt}{}[\titlerule]
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\setlist[itemize]{leftmargin=1.4em, itemsep=1pt, topsep=2pt, parsep=0pt}
+\renewcommand{\refname}{Publications}
+
+\begin{document}
+
+\begin{center}
+{\LARGE \textbf{Ada Example}}\\[4pt]
+Department of Computer Science, Sample Institute of Technology\\
+\href{mailto:ada@example.org}{ada@example.org} \textbullet{} \href{https://example.org/ada}{example.org/ada} \textbullet{} ORCID 0000-0000-0000-0000
+\end{center}
+
+\section*{Research interests}
+Representation learning with little labelled data; evaluation methodology; reproducible experiments.
+
+\section*{Education}
+\textbf{BSc in Computer Science}, Sample Institute of Technology \hfill 2022 -- 2026\\
+First-class honours, top 5\% of cohort. Thesis: \emph{Masked patch pretraining for few-shot recognition} (advisor: Dr Ben Sample).
+
+\section*{Research experience}
+\textbf{Undergraduate researcher}, Sample Lab, Sample Institute of Technology \hfill Sep 2025 -- Jun 2026
+\begin{itemize}
+  \item Designed and ran a study of masked patch pretraining for 5-way 1-shot classification; accuracy rose from 61.2\% to 68.4\%.
+  \item Wrote the pretraining and evaluation code and released it with the record of every run.
+  \item Drafted the workshop paper and presented the poster.
+\end{itemize}
+
+\textbf{Research intern}, Example Labs \hfill Jun 2025 -- Aug 2025
+\begin{itemize}
+  \item Rebuilt an image preprocessing pipeline used by three teams; run time fell from six hours to forty minutes.
+\end{itemize}
+
+\nocite{*}
+\bibliographystyle{unsrt}
+\bibliography{publications}
+
+\section*{Awards}
+Dean's List, Sample Institute of Technology \hfill 2023, 2024, 2025\\
+Best Poster, Workshop on Sample-Efficient Learning \hfill 2026
+
+\section*{Teaching}
+\textbf{Teaching assistant}, Introduction to Machine Learning \hfill Spring 2026\\
+Led a weekly problem class for 30 students and marked coursework.
+
+\section*{Skills}
+\textbf{Programming:} Python, PyTorch, C++, SQL \hfill \textbf{Languages:} English (fluent), French (B2)
+
+\section*{Referees}
+Dr Ben Sample, Sample Institute of Technology, \href{mailto:ben@example.org}{ben@example.org}\\
+Prof.\ Carol Placeholder, Example University, \href{mailto:carol@example.org}{carol@example.org}
+
+\end{document}

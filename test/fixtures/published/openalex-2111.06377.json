@@ -1,0 +1,45 @@
+{
+ "id": "https://openalex.org/W4226002507",
+ "doi": "https://doi.org/10.1109/cvpr52688.2022.01553",
+ "title": "Masked Autoencoders Are Scalable Vision Learners",
+ "publication_year": 2022,
+ "type": "conference-paper",
+ "biblio": {
+  "volume": null,
+  "issue": null,
+  "first_page": "15979",
+  "last_page": "15988"
+ },
+ "locations": [
+  {
+   "doi": "https://doi.org/10.1109/cvpr52688.2022.01553",
+   "landing_page_url": "https://doi.org/10.1109/cvpr52688.2022.01553",
+   "version": "publishedVersion",
+   "raw_source_name": "2022 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)",
+   "source": {
+    "display_name": "IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings - IEEE Computer Society Conference on Computer Vision and Pattern Recognition/Proceedings",
+    "type": "conference"
+   }
+  },
+  {
+   "doi": null,
+   "landing_page_url": "http://arxiv.org/abs/2111.06377",
+   "version": "submittedVersion",
+   "raw_source_name": null,
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  },
+  {
+   "doi": "https://doi.org/10.48550/arxiv.2111.06377",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.2111.06377",
+   "version": null,
+   "raw_source_name": null,
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  }
+ ]
+}

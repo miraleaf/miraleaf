@@ -1,0 +1,37 @@
+# Miraleaf overlay for the DeepSeek Harness `sdk-minimal` profile.
+#
+# The agent runs on the Miraleaf server, possibly for many tenants, so it
+# gets no shell and no filesystem: its only capabilities are the project
+# tools Miraleaf serves over MCP with a per-session grant. The MCP URL and
+# grant arrive through the environment of the dsh subprocess.
+
+- id: persistent-bash
+  disabled: true
+
+- id: terminal-bash
+  disabled: true
+
+- id: terminal-pwsh
+  disabled: true
+
+- id: tool-fs
+  config:
+    read: false
+    readImage: false
+    write: false
+    edit: false
+
+- id: tool-working-directory
+  disabled: true
+
+- insert:
+    - id: mcp-miraleaf
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: miraleaf
+        transport: streamable-http
+        url: !!js process.env.MIRALEAF_MCP_URL
+        headers:
+          Authorization: !!js '`Bearer ${process.env.MIRALEAF_MCP_TOKEN}`'
+        toolCallTimeoutMs: 300000
+        failOnStartupError: true

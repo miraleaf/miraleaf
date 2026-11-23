@@ -1,0 +1,8 @@
+{
+  "group": "application",
+  "order": 1,
+  "name": { "zh": "个人陈述", "en": "Personal statement" },
+  "about": { "zh": "留学申请的个人陈述（SoP），一到两页", "en": "Statement of purpose for a graduate application, one to two pages" },
+  "reader": "admissions",
+  "limits": { "words": 1000, "pages": 2 }
+}

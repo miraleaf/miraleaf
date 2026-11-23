@@ -1,0 +1,8 @@
+%T Example crop trials
+%A Example, A. B.
+%I Exampleton : Example Agricultural Experiment Station
+%D 1891
+%K Example crops -- Yields
+%K Example crops -- Varieties
+%K Example crops -- Field experiments
+

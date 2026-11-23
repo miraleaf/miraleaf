@@ -1,0 +1,78 @@
+% CV with the sections of the Europass CV (europass.europa.eu): personal information,
+% work experience, education and training, language skills with the CEFR
+% self-assessment grid, digital skills. Dates are written month/year, newest first.
+% This is a plain LaTeX layout of those sections, not the official Europass design.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=0.9in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\titleformat{\section}{\large\bfseries}{}{0pt}{}[\titlerule]
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\setlist[itemize]{leftmargin=1.4em, itemsep=1pt, topsep=2pt, parsep=0pt}
+
+\begin{document}
+
+{\LARGE \textbf{Ada Example}}
+
+\textbf{Nationality:} Irish \textbullet{} \textbf{Date of birth:} 01/01/2000\\
+\textbf{Phone:} (+49) 000 0000000 \textbullet{} \textbf{Email:} \href{mailto:ada@example.org}{ada@example.org} \textbullet{} \textbf{Website:} \href{https://example.org/ada}{example.org/ada}\\
+\textbf{Address:} Sample Street 1, 10115 Berlin, Germany
+
+\section*{About me}
+Software engineer with two years of experience in payment systems and a master's degree in computer science. I am looking for a backend role in a public-sector digital service.
+
+\section*{Work experience}
+{\small 09/2024 -- Current \textbullet{} Berlin, Germany}\\
+\textbf{Software Engineer}, Example Corp
+\begin{itemize}
+  \item Cut checkout latency (p95) from 840 ms to 310 ms by moving fraud scoring to an asynchronous queue.
+  \item Led the migration of 14 services to a shared deployment pipeline.
+\end{itemize}
+
+{\small 06/2023 -- 09/2023 \textbullet{} Munich, Germany}\\
+\textbf{Software Engineering Intern}, Sample Systems
+\begin{itemize}
+  \item Rebuilt an image preprocessing pipeline used by three teams; run time fell from six hours to forty minutes.
+\end{itemize}
+
+\section*{Education and training}
+{\small 10/2022 -- 09/2024 \textbullet{} Example City, Germany}\\
+\textbf{Master of Science in Computer Science}, Example University\\
+Level in EQF: 7. Final grade: 1.3. Thesis: \emph{Masked patch pretraining for few-shot recognition}.
+
+{\small 10/2018 -- 09/2022 \textbullet{} Sample Town, Ireland}\\
+\textbf{Bachelor of Science in Computer Science}, Sample Institute of Technology\\
+Level in EQF: 6.
+
+\section*{Language skills}
+\textbf{Mother tongue(s):} English
+
+\textbf{Other language(s):}
+
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+ & \multicolumn{2}{c}{Understanding} & \multicolumn{2}{c}{Speaking} & Writing \\
+ & Listening & Reading & Spoken production & Spoken interaction & \\
+\midrule
+German & C1 & C1 & B2 & C1 & B2 \\
+French & B1 & B2 & B1 & B1 & A2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+{\footnotesize Levels: A1 and A2, basic user; B1 and B2, independent user; C1 and C2, proficient user (Common European Framework of Reference for Languages).}
+
+\section*{Digital skills}
+Python, Go, SQL \textbullet{} PostgreSQL, Kafka \textbullet{} Kubernetes, AWS \textbullet{} Git, continuous integration
+
+\section*{Driving licence}
+B
+
+\end{document}

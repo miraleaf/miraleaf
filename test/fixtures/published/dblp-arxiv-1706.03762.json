@@ -1,0 +1,93 @@
+{
+ "head": {
+  "vars": [
+   "pub",
+   "title",
+   "venue",
+   "year",
+   "pages",
+   "type",
+   "doi",
+   "page",
+   "authors"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "pub": {
+     "type": "uri",
+     "value": "https://dblp.org/rec/conf/nips/VaswaniSPUJGKP17"
+    },
+    "title": {
+     "type": "literal",
+     "value": "Attention is All you Need."
+    },
+    "venue": {
+     "type": "literal",
+     "value": "NIPS"
+    },
+    "year": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
+     "type": "literal",
+     "value": "2017"
+    },
+    "pages": {
+     "type": "literal",
+     "value": "5998-6008"
+    },
+    "type": {
+     "type": "uri",
+     "value": "https://dblp.org/rdf/schema#Inproceedings"
+    },
+    "page": {
+     "type": "uri",
+     "value": "https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html"
+    },
+    "authors": {
+     "type": "literal",
+     "value": "Ashish Vaswani|Lukasz Kaiser|Aidan N. Gomez|Noam Shazeer|Jakob Uszkoreit|Llion Jones|Niki Parmar|Illia Polosukhin"
+    }
+   },
+   {
+    "pub": {
+     "type": "uri",
+     "value": "https://dblp.org/rec/journals/corr/VaswaniSPUJGKP17"
+    },
+    "title": {
+     "type": "literal",
+     "value": "Attention Is All You Need."
+    },
+    "venue": {
+     "type": "literal",
+     "value": "CoRR"
+    },
+    "year": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
+     "type": "literal",
+     "value": "2017"
+    },
+    "type": {
+     "type": "uri",
+     "value": "https://dblp.org/rdf/schema#Informal"
+    },
+    "doi": {
+     "type": "uri",
+     "value": "https://doi.org/10.48550/ARXIV.1706.03762"
+    },
+    "page": {
+     "type": "uri",
+     "value": "https://doi.org/10.48550/ARXIV.1706.03762"
+    },
+    "authors": {
+     "type": "literal",
+     "value": "Llion Jones|Noam Shazeer|Lukasz Kaiser|Niki Parmar|Jakob Uszkoreit|Aidan N. Gomez|Illia Polosukhin|Ashish Vaswani"
+    }
+   }
+  ]
+ },
+ "meta": {
+  "query-time-ms": 577,
+  "result-size-total": 2
+ }
+}

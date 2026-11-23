@@ -1,0 +1,7 @@
+{
+  "group": "application",
+  "order": 3,
+  "name": { "zh": "学术简历", "en": "Academic CV" },
+  "about": { "zh": "学术简历，论文列表由 .bib 文件生成", "en": "Academic CV with the publication list generated from a .bib file" },
+  "reader": "admissions"
+}

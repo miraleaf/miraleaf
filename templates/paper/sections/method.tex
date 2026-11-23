@@ -1,0 +1,13 @@
+\section{Method}
+\label{sec:method}
+
+An image is split into $N$ patches $x_1,\dots,x_N$. We mask a random subset
+$M$ with $|M| = \rho N$ and train an encoder $f_\theta$ and a light decoder
+$g_\phi$ to reconstruct the masked patches:
+\begin{equation}
+  \mathcal{L}(\theta,\phi) = \frac{1}{|M|}\sum_{i \in M} \lVert g_\phi(f_\theta(x_{\setminus M}))_i - x_i \rVert_2^2 .
+  \label{eq:loss}
+\end{equation}
+We use a masking ratio of $\rho = 0.75$ as in~\cite{he2022mae}. After
+pretraining, the decoder is discarded and a prototype classifier is fitted on
+the support set.

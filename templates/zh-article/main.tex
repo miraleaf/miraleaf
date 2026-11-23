@@ -1,0 +1,100 @@
+% !TEX program = xelatex
+\documentclass[a4paper]{ctexart}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{gbt7714}
+\usepackage[hidelinks]{hyperref}
+
+\title{掩码图像建模在小样本识别中的应用：\\ Miraleaf 中文示例论文}
+\author{示例作者\thanks{通信作者。本文为模板示例，文中数据均为虚构。} \and 样例合作者}
+\date{2027 年 6 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本示例项目展示 Miraleaf 对中文论文的支持：中文排版、页脚脚注、图表与公式编号，以及按
+GB/T 7714—2015 著录的参考文献。我们用掩码图像块重建的方式预训练一个小型视觉
+Transformer，并在 5 类 1 样本分类任务上评估。预训练把准确率从 61.2\% 提高到
+68.4\%，且不增加推理开销。文中所有数字均为示例而虚构。
+\end{abstract}
+
+\noindent\textbf{关键词：}自监督学习；掩码图像建模；小样本识别
+
+\section{引言}
+\label{sec:intro}
+
+深度学习在视觉、语音和自然语言处理中取得了广泛成功~\cite{lecun2015deep,zhou2016ml}。
+自监督预训练已经成为获得可迁移视觉特征的常用方法：先在无标注数据上学习表示，再用少量
+标注样本完成下游任务。小样本识别是检验表示质量的天然场景，每类只有一个标注样本时，
+结果几乎完全取决于特征本身\footnote{这里的“小样本”指每类 1 到 5 个标注样本的设定，
+与只减少训练轮数的“低资源”设定不同。}。
+
+本文有意选择一个很小的实验设定，使每个实验都能在单块 GPU 上复现。主要工作如下：
+\begin{itemize}
+  \item 给出一个 6 层视觉 Transformer~\cite{vaswani2017attention} 的掩码预训练方案；
+  \item 在 5 类 1 样本分类上评估该方案，结果见第~\ref{sec:exp} 节；
+  \item 参考文献按国家标准~\cite{gbt7714} 著录，便于直接投稿中文期刊。
+\end{itemize}
+
+\section{方法}
+\label{sec:method}
+
+把一幅图像切分为 $N$ 个图像块 $x_1,\dots,x_N$，随机遮住其中的子集 $M$，$|M| = \rho N$，
+训练编码器 $f_\theta$ 和轻量解码器 $g_\phi$ 重建被遮住的图像块：
+\begin{equation}
+  \mathcal{L}(\theta,\phi) = \frac{1}{|M|}\sum_{i \in M} \lVert g_\phi(f_\theta(x_{\setminus M}))_i - x_i \rVert_2^2 .
+  \label{eq:loss}
+\end{equation}
+这一目标与自编码器降维的思想一脉相承~\cite{hinton2006reducing}。预训练结束后丢弃解码器，
+在支持集上拟合原型分类器，其统计学习基础可参见文献~\cite{lihang2019statistical}。
+整体流程如图~\ref{fig:pipeline} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \draw (0,0) rectangle (2.6,1);
+    \node at (1.3,0.5) {遮住图像块};
+    \draw[->] (2.6,0.5) -- (3.6,0.5);
+    \draw (3.6,0) rectangle (6.2,1);
+    \node at (4.9,0.5) {编码与重建};
+    \draw[->] (6.2,0.5) -- (7.2,0.5);
+    \draw (7.2,0) rectangle (9.8,1);
+    \node at (8.5,0.5) {原型分类};
+  \end{tikzpicture}
+  \caption{方法的三个步骤。}
+  \label{fig:pipeline}
+\end{figure}
+
+\section{实验}
+\label{sec:exp}
+
+我们在无标注划分上预训练 200 轮，并在 600 个 5 类 1 样本任务上评估。
+表~\ref{tab:main} 给出主要结果：掩码预训练把 1 样本准确率从 61.2\% 提高到 68.4\%，
+提升 7.2 个百分点\footnote{准确率为 600 个任务上的平均值。}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{评估划分上的 5 类 1 样本准确率。}
+  \label{tab:main}
+  \begin{tabular}{lcc}
+    \toprule
+    方法 & 1 样本准确率（\%） & 参数量（M） \\
+    \midrule
+    有监督基线 & 61.2 & 5.4 \\
+    掩码预训练（本文） & 68.4 & 5.4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{结论}
+
+掩码预训练在不增加推理开销的前提下提高了小样本识别的准确率。更系统的介绍可参阅
+教材~\cite{qiu2020nndl}。
+
+\bibliographystyle{gbt7714-numerical}
+\bibliography{refs}
+\end{document}

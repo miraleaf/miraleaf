@@ -1,0 +1,11 @@
+\chapter{相关工作}
+\label{ch:related}
+
+\section{视觉 Transformer}
+视觉 Transformer 把图像切分为图像块，并作为序列处理\cite{dosovitskiy2021vit}。与卷积网络相比，它对图像的先验假设更少，因而更依赖数据或预训练。
+
+\section{自监督预训练}
+常用的目标有两类。掩码自编码器遮住大部分图像块并加以重建\cite{he2022mae}；自蒸馏方法让网络对同一图像的不同视图给出与其滑动平均副本一致的输出\cite{caron2021dino}。
+
+\section{小样本分类}
+基于度量的方法在学到的特征空间中，按查询样本到各类原型的距离分类\cite{snell2017prototypical}。文献\cite{chen2019closer}表明，训练充分的基线方法与更复杂的方法效果相当，这也是本文关注表示本身的原因。

@@ -1,0 +1,43 @@
+\documentclass[11pt,a4paper,oneside]{book}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage[backend=biber,style=authoryear]{biblatex}
+\addbibresource{refs.bib}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{proposition}{Proposition}[chapter]
+
+\title{Reading in the Margins:\\ A Miraleaf Sample Thesis}
+\author{Ada Example}
+\date{June 2027}
+
+\begin{document}
+\frontmatter
+\maketitle
+
+\chapter*{Abstract}
+This sample thesis shows how Miraleaf handles a long document: chapters kept
+in files of their own, a table of contents, footnotes at the foot of the page,
+and figures, tables and equations that are numbered within their chapter. Its
+subject is a small one. Readers of early printed books wrote in the margins,
+and those notes tell us how the books were used. We describe a way of counting
+such notes and apply it to an invented sample of sixty copies. Every number in
+this thesis is made up for the purpose of the example.
+
+\tableofcontents
+
+\mainmatter
+\include{chapters/introduction}
+\include{chapters/method}
+\include{chapters/results}
+
+\appendix
+\include{chapters/sample}
+
+\backmatter
+\printbibliography
+\end{document}

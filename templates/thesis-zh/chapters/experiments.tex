@@ -1,0 +1,38 @@
+\chapter{实验}
+\label{ch:experiments}
+
+\section{实验设置}
+在无标注数据上预训练 200 轮，在 600 个 5-way 1-shot 任务上评估。
+
+\section{主要结果}
+表~\ref{tab:main} 给出主要结果。在参数量相同的情况下，掩码预训练使 1-shot 准确率从 61.2\% 提高到 68.4\%，提升 7.2 个百分点。
+
+\begin{table}[h]
+  \centering
+  \caption{评估集上的 5-way 1-shot 准确率}
+  \label{tab:main}
+  \begin{tabular}{lcc}
+    \toprule
+    方法 & 1-shot 准确率（\%） & 参数量（M） \\
+    \midrule
+    有监督基线 & 61.2 & 5.4 \\
+    掩码预训练 & 68.4 & 5.4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{掩码比例的影响}
+表~\ref{tab:ratio} 表明，掩码比例为 0.75 时准确率最高，偏大或偏小都会下降：遮得太少，任务过于简单，学不到有用的特征；遮得太多，可供重建的信息不足。
+
+\begin{table}[h]
+  \centering
+  \caption{准确率随掩码比例的变化}
+  \label{tab:ratio}
+  \begin{tabular}{lcccc}
+    \toprule
+    掩码比例 $\rho$ & 0.25 & 0.50 & 0.75 & 0.90 \\
+    \midrule
+    1-shot 准确率（\%） & 63.0 & 66.1 & 68.4 & 65.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

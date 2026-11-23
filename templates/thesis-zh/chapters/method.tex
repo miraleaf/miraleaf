@@ -1,0 +1,13 @@
+\chapter{方法}
+\label{ch:method}
+
+\section{掩码图像块预训练}
+将图像切分为 $N$ 个图像块 $x_1,\dots,x_N$，随机遮住其中的子集 $M$，$|M| = \rho N$，训练编码器 $f_\theta$ 和轻量解码器 $g_\phi$ 重建被遮住的图像块：
+\begin{equation}
+  \mathcal{L}(\theta,\phi) = \frac{1}{|M|}\sum_{i \in M} \lVert g_\phi(f_\theta(x_{\setminus M}))_i - x_i \rVert_2^2 .
+  \label{eq:loss}
+\end{equation}
+掩码比例 $\rho$ 是方法的主要设置。本文参照文献\cite{he2022mae}取 $\rho = 0.75$，并在第~\ref{ch:experiments}~章中改变其取值。
+
+\section{小样本分类器}
+预训练结束后丢弃解码器。对每个任务，取各类支持样本特征的均值作为该类的原型，查询样本归入最近的原型所在的类别。

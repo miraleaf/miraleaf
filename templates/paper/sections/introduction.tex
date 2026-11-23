@@ -1,0 +1,16 @@
+\section{Introduction}
+\label{sec:intro}
+
+Self-supervised pretraining has become the default way to obtain transferable
+visual features~\cite{he2022mae,caron2021dino}. Few-shot recognition is a
+natural test bed: with one labelled example per class, the quality of the
+representation dominates the result.
+
+We study a deliberately small setting so that every experiment can be
+reproduced on one GPU. Our contributions are:
+\begin{itemize}
+  \item a masked patch pretraining recipe for a 6-layer vision transformer;
+  \item an evaluation on 5-way 1-shot classification, reported in
+        Section~\ref{sec:experiments};
+  \item a fully linked record of runs, code and data, exported as PROV-O.
+\end{itemize}

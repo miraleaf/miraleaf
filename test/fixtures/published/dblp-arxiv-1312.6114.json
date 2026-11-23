@@ -1,0 +1,58 @@
+{
+ "head": {
+  "vars": [
+   "pub",
+   "title",
+   "venue",
+   "year",
+   "pages",
+   "type",
+   "doi",
+   "page",
+   "authors"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "pub": {
+     "type": "uri",
+     "value": "https://dblp.org/rec/journals/corr/KingmaW13"
+    },
+    "title": {
+     "type": "literal",
+     "value": "Auto-Encoding Variational Bayes."
+    },
+    "venue": {
+     "type": "literal",
+     "value": "ICLR"
+    },
+    "year": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
+     "type": "literal",
+     "value": "2014"
+    },
+    "type": {
+     "type": "uri",
+     "value": "https://dblp.org/rdf/schema#Inproceedings"
+    },
+    "doi": {
+     "type": "uri",
+     "value": "https://doi.org/10.48550/ARXIV.1312.6114"
+    },
+    "page": {
+     "type": "uri",
+     "value": "https://doi.org/10.48550/ARXIV.1312.6114"
+    },
+    "authors": {
+     "type": "literal",
+     "value": "Max Welling|Diederik P. Kingma"
+    }
+   }
+  ]
+ },
+ "meta": {
+  "query-time-ms": 491,
+  "result-size-total": 1
+ }
+}

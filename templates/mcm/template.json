@@ -1,0 +1,16 @@
+{
+  "group": "contest",
+  "order": 1,
+  "name": {
+    "zh": "美赛论文",
+    "en": "MCM/ICM paper"
+  },
+  "about": {
+    "zh": "美国大学生数学建模竞赛论文，首页为摘要页",
+    "en": "Paper for the MCM/ICM, with the summary sheet as its first page"
+  },
+  "reader": "contest",
+  "limits": {
+    "pages": 25
+  }
+}

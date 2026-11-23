@@ -1,0 +1,45 @@
+{
+ "id": "https://openalex.org/W1522301498",
+ "doi": "https://doi.org/10.48550/arxiv.1412.6980",
+ "title": "Adam: A Method for Stochastic Optimization",
+ "publication_year": 2014,
+ "type": "preprint",
+ "biblio": {
+  "volume": null,
+  "issue": null,
+  "first_page": null,
+  "last_page": null
+ },
+ "locations": [
+  {
+   "doi": null,
+   "landing_page_url": "http://arxiv.org/abs/1412.6980",
+   "version": "submittedVersion",
+   "raw_source_name": null,
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  },
+  {
+   "doi": null,
+   "landing_page_url": "https://dare.uva.nl/personal/pure/en/publications/adam-a-method-for-stochastic-optimization(a20791d3-1aff-464a-8544-268383c33a75).html",
+   "version": "submittedVersion",
+   "raw_source_name": "ICLR 2015: accepted papers - Main Conference - Poster Presentations",
+   "source": {
+    "display_name": "Data Archiving and Networked Services (DANS)",
+    "type": "repository"
+   }
+  },
+  {
+   "doi": "https://doi.org/10.48550/arxiv.1412.6980",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.1412.6980",
+   "version": null,
+   "raw_source_name": null,
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  }
+ ]
+}

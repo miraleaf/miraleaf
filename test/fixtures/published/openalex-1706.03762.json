@@ -1,0 +1,55 @@
+{
+ "id": "https://openalex.org/W2626778328",
+ "doi": "https://doi.org/10.48550/arxiv.1706.03762",
+ "title": "Attention Is All You Need",
+ "publication_year": 2017,
+ "type": "conference-paper",
+ "biblio": {
+  "volume": "30",
+  "issue": null,
+  "first_page": "5998",
+  "last_page": "6008"
+ },
+ "locations": [
+  {
+   "doi": null,
+   "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html",
+   "version": "publishedVersion",
+   "raw_source_name": "Advances in Neural Information Processing Systems 30",
+   "source": {
+    "display_name": "neural information processing systems",
+    "type": "conference"
+   }
+  },
+  {
+   "doi": null,
+   "landing_page_url": "http://arxiv.org/abs/1706.03762",
+   "version": "submittedVersion",
+   "raw_source_name": null,
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  },
+  {
+   "doi": "https://doi.org/10.48550/arxiv.1706.03762",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.1706.03762",
+   "version": null,
+   "raw_source_name": null,
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  },
+  {
+   "doi": null,
+   "landing_page_url": "https://arxiv.org/pdf/1706.03762v5",
+   "version": null,
+   "raw_source_name": "arXiv (Cornell University)",
+   "source": {
+    "display_name": "arXiv (Cornell University)",
+    "type": "repository"
+   }
+  }
+ ]
+}

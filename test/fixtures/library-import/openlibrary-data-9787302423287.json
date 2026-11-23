@@ -1,0 +1,18 @@
+{
+ "ISBN:9787302423287": {
+  "url": "http://openlibrary.org/books/OL51727123M/Machine_Learning_(Chinese_Edition)",
+  "key": "/books/OL51727123M",
+  "title": "Machine Learning (Chinese Edition)",
+  "identifiers": {
+   "isbn_10": [
+    "7302423288"
+   ],
+   "isbn_13": [
+    "9787302423287"
+   ],
+   "openlibrary": [
+    "OL51727123M"
+   ]
+  }
+ }
+}

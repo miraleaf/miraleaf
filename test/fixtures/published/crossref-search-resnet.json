@@ -1,0 +1,178 @@
+{
+ "status": "ok",
+ "message": {
+  "items": [
+   {
+    "DOI": "10.1109/cvpr.2016.90",
+    "title": [
+     "Deep Residual Learning for Image Recognition"
+    ],
+    "author": [
+     {
+      "given": "Kaiming",
+      "family": "He"
+     },
+     {
+      "given": "Xiangyu",
+      "family": "Zhang"
+     },
+     {
+      "given": "Shaoqing",
+      "family": "Ren"
+     },
+     {
+      "given": "Jian",
+      "family": "Sun"
+     }
+    ],
+    "container-title": [
+     "2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2016,
+       6
+      ]
+     ]
+    },
+    "type": "proceedings-article"
+   },
+   {
+    "DOI": "10.22541/au.170666177.72403547/v1",
+    "title": [
+     "Multiple butterflies recognition based on deep residual learning and image analyze"
+    ],
+    "author": [
+     {
+      "given": "Tianyu",
+      "family": "Xi"
+     },
+     {
+      "given": "Jiangning",
+      "family": "Wang"
+     },
+     {
+      "given": "Yan",
+      "family": "Han"
+     },
+     {
+      "given": "Congtian",
+      "family": "Lin"
+     },
+     {
+      "given": "Liqiang",
+      "family": "Ji"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2024,
+       1,
+       31
+      ]
+     ]
+    },
+    "type": "posted-content"
+   },
+   {
+    "DOI": "10.3390/app12188972",
+    "title": [
+     "Deep Residual Learning for Image Recognition: A Survey"
+    ],
+    "author": [
+     {
+      "given": "Muhammad",
+      "family": "Shafiq"
+     },
+     {
+      "given": "Zhaoquan",
+      "family": "Gu"
+     }
+    ],
+    "container-title": [
+     "Applied Sciences"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2022,
+       9,
+       7
+      ]
+     ]
+    },
+    "type": "journal-article"
+   },
+   {
+    "DOI": "10.5220/0011270400003277",
+    "title": [
+     "RRConvNet: Recursive-residual Network for Real-life Character Image Recognition"
+    ],
+    "author": [
+     {
+      "given": "Tadele",
+      "family": "Mengiste"
+     },
+     {
+      "given": "Birhanu",
+      "family": "Belay"
+     },
+     {
+      "given": "Bezawork",
+      "family": "Tilahun"
+     },
+     {
+      "given": "Tsiyon",
+      "family": "Worku"
+     },
+     {
+      "given": "Tesfa",
+      "family": "Tegegne"
+     }
+    ],
+    "container-title": [
+     "Proceedings of the 3rd International Conference on Deep Learning Theory and Applications"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2022
+      ]
+     ]
+    },
+    "type": "proceedings-article"
+   },
+   {
+    "DOI": "10.1109/cvidl58838.2023.10167244",
+    "title": [
+     "EEG-based Drowsiness and Alertness Recognition Using Feature Fusion and Deep Residual Networks"
+    ],
+    "author": [
+     {
+      "given": "Wei",
+      "family": "Lu"
+     },
+     {
+      "given": "Wenjian",
+      "family": "Liu"
+     }
+    ],
+    "container-title": [
+     "2023 4th International Conference on Computer Vision, Image and Deep Learning (CVIDL)"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2023,
+       5,
+       12
+      ]
+     ]
+    },
+    "type": "proceedings-article"
+   }
+  ]
+ }
+}

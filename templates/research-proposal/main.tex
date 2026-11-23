@@ -1,0 +1,112 @@
+% Research proposal for a PhD or research master's application.
+% Length is set by the programme or funder (often 1500 to 3000 words): check yours.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\title{Which Classes Does Pretraining Help?\\ Objectives and Errors in Few-Shot Recognition}
+\author{Ada Example\\ Proposal for a PhD in Machine Learning, Example University\\ Proposed supervisor: Prof.\ Carol Placeholder}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Self-supervised pretraining improves few-shot recognition on average, but the
+average hides which classes gain and which do not. This project asks how the
+pretraining objective shapes the errors of a few-shot classifier. It compares
+reconstruction and self-distillation objectives class by class, tests the
+findings on a second domain, and turns them into a diagnostic that predicts,
+before any labels are collected, where a pretrained model will fail.
+\end{abstract}
+
+\section{Background and motivation}
+Vision transformers~\citep{dosovitskiy2021vit} pretrained without labels, by
+reconstructing masked patches~\citep{he2022mae} or by
+self-distillation~\citep{caron2021dino}, are now the usual starting point for
+recognition with few labelled examples. Few-shot methods themselves fall into
+two families: those that compare a query with class prototypes in a learned
+metric space~\citep{vinyals2016matching,snell2017prototypical} and those that
+learn an initialisation that adapts in a few gradient
+steps~\citep{finn2017maml}. \citet{chen2019closer} showed that a carefully
+trained baseline with fine-tuning is competitive with both, which points at the
+representation, rather than the adaptation rule, as the place to look.
+
+In my bachelor's project a small vision transformer improved from 61.2\% to
+68.4\% on 5-way 1-shot classification after masked patch pretraining. The gain
+was uneven: some classes improved by more than fifteen points and others not at
+all. Reported accuracies are averages over episodes, so this unevenness is
+invisible in the literature I have read. A practitioner who has to decide
+whether a pretrained model is safe to use on a new set of classes has no way to
+tell in advance.
+
+\section{Research questions}
+\begin{enumerate}
+  \item Do reconstruction and self-distillation objectives help the same classes, or different ones?
+  \item Which measurable properties of a class (texture, object scale, similarity to pretraining data) predict the gain?
+  \item Do the answers hold when the domain changes, for example from natural images to medical images?
+  \item Can a diagnostic computed from unlabelled data predict the classes on which a pretrained model will fail?
+\end{enumerate}
+
+\section{Approach}
+
+\subsection{Study 1: per-class effects of the objective}
+I will pretrain the same architecture with each objective on the same data and
+evaluate on a fixed set of episodes, reporting accuracy per class with
+confidence intervals rather than a single mean. The design is paired: every
+episode is evaluated under every objective, so differences between objectives
+are not confounded with the choice of episodes.
+
+\subsection{Study 2: what predicts the gain}
+For each class I will compute descriptors from unlabelled images and fit a
+simple model of the per-class gain. The aim is an explanation that can be wrong:
+the model is fitted on one benchmark and tested, unchanged, on another.
+
+\subsection{Study 3: a second domain and a diagnostic}
+The analysis is repeated on a public medical imaging benchmark. If the same
+descriptors predict the gain there, they are packaged as a diagnostic and
+released with the evaluation protocol.
+
+\subsection{Feasibility and risks}
+Studies 1 and 2 need one GPU and public data; I have run the full pipeline at
+small scale already. The main risk is that no descriptor predicts the gain. That
+would itself be a finding, and Study 3 would then compare objectives across
+domains without the diagnostic.
+
+\section{Work plan}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+Period & Work & Output \\
+\midrule
+Months 1--6 & Reading, baselines, evaluation protocol & Protocol and code \\
+Months 7--15 & Study 1 & Workshop paper \\
+Months 16--24 & Study 2 & Conference paper \\
+Months 25--32 & Study 3 and the diagnostic & Conference paper, software \\
+Months 33--36 & Writing up & Thesis \\
+\bottomrule
+\end{tabular}
+\caption{Timeline for a three-year programme.}
+\end{table}
+
+\section{Expected contributions}
+A per-class account of what two families of pretraining objectives contribute
+to few-shot recognition; an evaluation protocol that reports where a model
+fails and not only how often; and a diagnostic that can be applied before
+labels are collected.
+
+\section{Fit with the host group}
+Professor Placeholder's group studies transfer under distribution shift and
+releases its evaluation protocols, which is the method this project depends on.
+The group's access to medical imaging data makes Study 3 possible.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

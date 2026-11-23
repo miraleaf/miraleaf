@@ -1,0 +1,8 @@
+{
+  "group": "career",
+  "order": 3,
+  "name": { "zh": "求职信", "en": "Cover letter" },
+  "about": { "zh": "一页求职信，每段对应职位的一项要求", "en": "One-page cover letter: each paragraph answers one requirement of the posting" },
+  "reader": "hiring",
+  "limits": { "pages": 1 }
+}

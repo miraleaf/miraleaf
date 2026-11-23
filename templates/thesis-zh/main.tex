@@ -1,0 +1,61 @@
+% !TEX program = xelatex
+% 学位论文（中文）。页边距、字号、封面内容和前置部分的顺序按通行做法设置，
+% 各校要求不同，请按本校的撰写规范修改。
+\documentclass[zihao=-4,a4paper,oneside]{ctexrep}
+\usepackage[top=2.5cm,bottom=2.5cm,left=3cm,right=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{gbt7714}
+\usepackage[hidelinks]{hyperref}
+\bibliographystyle{gbt7714-numerical}
+\linespread{1.5}
+
+\begin{document}
+
+\thispagestyle{empty}
+\begin{center}
+{\Large 示例理工大学}\\[12pt]
+{\LARGE \textbf{硕士学位论文}}
+\end{center}
+
+\begin{center}
+{\Large \textbf{面向小样本识别的掩码图像块预训练}}
+\end{center}
+
+\begin{center}
+\begin{tabular}{ll}
+作者姓名： & 示例 \\
+指导教师： & 样本\ 副教授 \\
+学科专业： & 计算机科学与技术 \\
+所在学院： & 计算机学院 \\
+提交日期： & 2026 年 6 月 \\
+\end{tabular}
+\end{center}
+
+\newpage
+
+\chapter*{摘要}
+只凭一张带标注的图像识别新类别，起决定作用的是特征的质量而不是分类器。本文研究小型视觉 Transformer 的掩码图像块预训练，所有实验都可以在单块 GPU 上重复。预训练使 5-way 1-shot 分类的准确率从 61.2\% 提高到 68.4\%，推理时不增加任何开销。掩码比例取 0.75 时提升最大；不同类别的提升并不均匀，本文记录并讨论了这一现象。
+
+\textbf{关键词：}自监督学习；掩码图像建模；小样本识别；视觉 Transformer
+
+\chapter*{Abstract}
+Recognising a new class from one labelled image depends on the quality of the features more than on the classifier. This thesis studies masked patch pretraining for a small vision transformer in a setting where every experiment can be repeated on one GPU. Pretraining raises 5-way 1-shot accuracy from 61.2\% to 68.4\% at no cost at inference. The gain is largest at a masking ratio of 0.75 and is uneven across classes, which the thesis documents and discusses.
+
+\textbf{Keywords:} self-supervised learning; masked image modelling; few-shot recognition; vision transformer
+
+\tableofcontents
+
+\input{chapters/introduction}
+\input{chapters/related}
+\input{chapters/method}
+\input{chapters/experiments}
+\input{chapters/conclusion}
+
+\bibliography{refs}
+
+\chapter*{致谢}
+感谢导师一年来耐心的追问，感谢实验室的各位同学读过每一稿。
+
+\end{document}

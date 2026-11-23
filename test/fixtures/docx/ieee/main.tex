@@ -1,0 +1,131 @@
+% Second fixture of the Word export (test/docx.test.mjs): what a paper in a class with its own numbering brings —
+% IEEEtran's section numbers, algorithm2e, sub-equations, \intertext, tags, coloured and nested table cells,
+% turned cells, macros with a default argument, lists of figures and tables.
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage[table]{xcolor}
+\usepackage{graphicx}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{booktabs}
+\definecolor{band}{RGB}{220,230,241}
+\newcommand{\vect}[2][n]{\mathbf{#2}_{#1}}
+\newcommand{\pair}[2][0]{(#1, #2)}
+\DeclareMathOperator{\argmax}{arg\,max}
+\DeclareMathOperator*{\Exp}{\mathbb{E}}
+\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
+\SetKwFunction{Pop}{Pop}
+\SetKw{KwBreak}{break}
+\title{Limits of the Word Export}
+\author{\IEEEauthorblockN{Ada Example}\IEEEauthorblockA{Somewhere}}
+\begin{document}
+\maketitle
+\listoffigures
+\listoftables
+
+\section{Introduction}
+Text with $\vect{x}$, $\vect[k]{y}$, $\argmax_x f$, $\Exp_{x} g$, $\abs{z}$, $\abs*{\frac{a}{b}}$ and \pair{b} and \pair[a]{b}.
+
+\subsection{Sub-equations}
+\begin{subequations}\label{eq:sys}
+\begin{align}
+  a &= b + c \label{eq:sys-a} \\
+  d &= e \label{eq:sys-b}
+\end{align}
+\end{subequations}
+See \eqref{eq:sys}, \eqref{eq:sys-a} and \eqref{eq:sys-b}. Then
+\begin{equation}
+  x = y \label{eq:after}
+\end{equation}
+is \eqref{eq:after}.
+
+\subsection{Intertext}
+\begin{align}
+  f(x) &= x^2 \\
+  \intertext{and therefore, for every $x$,}
+  g(x) &= 2x \\
+  \shortintertext{so}
+  h(x) &= 2
+\end{align}
+A tag with a formula:
+\begin{equation}
+  u = v \tag{$\star$}\label{eq:star}
+\end{equation}
+and \eqref{eq:star}; then
+\begin{equation}
+  p = q \tag*{A.1}
+\end{equation}
+Refs to sub: Section~\ref{sub:sub}, \ref{sub:third}.
+
+\section{Tables}
+\begin{table}[t]
+\caption[Coloured cells]{Coloured rows and cells}\label{tab:colour}
+\centering
+\begin{tabular}{l>{\columncolor{yellow}}c r}
+\toprule
+\rowcolor{band} Name & Value & Note \\
+\midrule
+alpha & 1 & \cellcolor{red!20} hot \\
+\rowcolor[gray]{0.9} beta & 2 & cool \\
+\rotatebox{90}{turned} & 3 & \begin{tabular}{@{}c@{}} two \\ lines \end{tabular} \\
+gamma & \begin{tabular}{cc} a & b \\ c & d \end{tabular} & end \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Striped rows}\label{tab:stripes}
+\centering
+\rowcolors{2}{gray!15}{white}
+\begin{tabular}{lr}
+\hline
+Item & Count \\
+\hline
+one & 1 \\
+two & 2 \\
+three & 3 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\fbox{placeholder}
+\caption{A figure for the list}\label{fig:one}
+\end{figure}
+
+\section{Algorithms}
+\begin{algorithm}[t]
+\caption{Greedy search}\label{alg:greedy}
+\KwIn{graph $G = (V, E)$, source $s$}
+\KwOut{distances $d$}
+$d[s] \gets 0$\;
+\ForEach{$v \in V \setminus \{s\}$}{
+  $d[v] \gets \infty$\tcp*{unknown yet}
+}
+\While{$Q$ is not empty}{
+  $u \gets$ \Pop{$Q$}\;
+  \eIf{$u$ is the target}{
+    \Return{$d$}\;
+  }{
+    \For{$v \in N(u)$}{
+      \If{$d[u] + w(u, v) < d[v]$}{
+        $d[v] \gets d[u] + w(u, v)$\;
+      }
+      \lIf{$v = s$}{\KwBreak}
+    }
+  }
+}
+\tcc{nothing found}
+\Repeat{$Q$ is empty}{
+  \Pop{$Q$}\;
+}
+\Return{$\emptyset$}\;
+\end{algorithm}
+
+\subsection{A subsection}\label{sub:sub}
+\subsubsection{Third level}\label{sub:third}
+Refs: Section~\ref{sec:more}, Algorithm~\ref{alg:greedy}, Tables~\ref{tab:colour} and~\ref{tab:stripes}.
+
+\section{More}\label{sec:more}
+End.
+\end{document}

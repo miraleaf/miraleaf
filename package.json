@@ -1,0 +1,65 @@
+{
+  "name": "miraleaf",
+  "version": "0.1.0",
+  "description": "Open-source, self-hostable collaborative LaTeX editor with a DeepSeek Harness research agent and an experiment–code–paper ontology.",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "homepage": "https://lunemira.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miraleaf/miraleaf.git"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "bin": {
+    "miraleaf": "bin/miraleaf.mjs"
+  },
+  "scripts": {
+    "dev": "node bin/dev.mjs",
+    "build": "vite build",
+    "start": "node server.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "test:e2e": "playwright test",
+    "admin": "node bin/miraleaf.mjs",
+    "build:extension": "node extension/build.mjs",
+    "build:safari": "node extension/build.mjs --safari extension/safari"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.18.0",
+    "@codemirror/commands": "^6.10.0",
+    "@codemirror/language": "^6.12.0",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/search": "^6.5.0",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.38.0",
+    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "diff": "^8.0.0",
+    "express": "^5.3.0",
+    "fflate": "^0.8.3",
+    "katex": "^0.16.11",
+    "lib0": "^0.2.114",
+    "lucide-react": "^0.577.0",
+    "pdfjs-dist": "^5.6.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "ws": "^8.23.0",
+    "y-codemirror.next": "^0.3.6",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.0.0",
+    "yauzl": "^3.4.0",
+    "yjs": "^13.6.0",
+    "zod": "^4.6.0"
+  },
+  "optionalDependencies": {
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^8.3.8"
+  }
+}

@@ -1,0 +1,34 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage[hidelinks]{hyperref}
+
+\title{Masked Patch Pretraining for Few-Shot Recognition:\\ A Miraleaf Sample Paper}
+\author{Ada Example \and Ben Sample}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This sample project shows how Miraleaf connects a paper to the experiments
+behind it. We pretrain a small vision transformer with masked patch
+reconstruction and evaluate it on 5-way 1-shot classification. Pretraining
+improves accuracy from 61.2\% to 68.4\% while adding no inference cost.
+Every number in this abstract can be traced, through the project ontology,
+to the run, commit and dataset version that produced it.
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/method}
+\input{sections/experiments}
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,58 @@
+{
+ "head": {
+  "vars": [
+   "pub",
+   "title",
+   "venue",
+   "year",
+   "pages",
+   "type",
+   "doi",
+   "page",
+   "authors"
+  ]
+ },
+ "results": {
+  "bindings": [
+   {
+    "pub": {
+     "type": "uri",
+     "value": "https://dblp.org/rec/journals/corr/SchulmanWDRK17"
+    },
+    "title": {
+     "type": "literal",
+     "value": "Proximal Policy Optimization Algorithms."
+    },
+    "venue": {
+     "type": "literal",
+     "value": "CoRR"
+    },
+    "year": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
+     "type": "literal",
+     "value": "2017"
+    },
+    "type": {
+     "type": "uri",
+     "value": "https://dblp.org/rdf/schema#Informal"
+    },
+    "doi": {
+     "type": "uri",
+     "value": "https://doi.org/10.48550/ARXIV.1707.06347"
+    },
+    "page": {
+     "type": "uri",
+     "value": "https://doi.org/10.48550/ARXIV.1707.06347"
+    },
+    "authors": {
+     "type": "literal",
+     "value": "Prafulla Dhariwal|Filip Wolski|Oleg Klimov|John Schulman|Alec Radford"
+    }
+   }
+  ]
+ },
+ "meta": {
+  "query-time-ms": 497,
+  "result-size-total": 1
+ }
+}
