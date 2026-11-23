@@ -25,8 +25,9 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const SCHEME = 'miraleaf-build'
 const LIBRARY_SCHEME = 'miraleaf-library'
 const DEFAULT_SERVER = 'https://miraleaf.lunemira.com'
-// Up to 0.1.1 the default was the company home page, which is not a Miraleaf server; installs that saved it are moved over.
-const RETIRED_DEFAULTS = new Set(['https://lunemira.com', 'https://www.lunemira.com'])
+// Addresses the app once opened that no longer serve Miraleaf: up to 0.1.1 the company home page, in 0.1.2 the address from
+// before the rename (it now only forwards here). Installs that saved one are moved over.
+const RETIRED_DEFAULTS = new Set(['https://lunemira.com', 'https://www.lunemira.com', 'https://superleaf.lunemira.com'])
 
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
