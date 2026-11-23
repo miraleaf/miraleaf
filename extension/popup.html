@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><img src="icons/icon-32.png" alt=""><span>Miraleaf</span><span class="grow"></span><button id="disconnect" class="link" hidden></button></header>
+  <section id="connect" hidden>
+    <h2 data-t="connectTitle"></h2>
+    <p class="muted" data-t="connectBody"></p>
+    <label><span data-t="server"></span><input id="server" type="url" spellcheck="false"></label>
+    <button id="connect-button" class="primary" data-t="connect"></button>
+  </section>
+  <section id="loading" class="muted" data-t="reading"></section>
+  <form id="form" hidden>
+    <div class="row"><select id="kind"></select><span id="site" class="chip" hidden></span><span class="grow"></span><span id="ids" class="muted small"></span></div>
+    <label><span data-t="title"></span><textarea id="title" rows="2"></textarea></label>
+    <label><span data-t="authors"></span><input id="authors"></label>
+    <blockquote id="quote" hidden></blockquote>
+    <p id="hint" class="muted small" hidden></p>
+    <label><span data-t="tags"></span><input id="tags" placeholder="nlp, agents"></label>
+    <label><span data-t="note"></span><textarea id="note" rows="2"></textarea></label>
+    <label><span data-t="collection"></span><select id="collection"></select></label>
+    <button id="save" class="primary" data-t="save"></button>
+  </form>
+  <section id="done" hidden><p id="done-text"></p><a id="open" target="_blank" data-t="open"></a></section>
+  <p id="error" class="error" hidden></p>
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+:root { --leaf: #3b3fa6; --line: #e2ded3; --ink: #1c1d1a; --ink-3: #8a8b84; --paper: #fbfaf6; --soft: #e8e9f8; font: 13px -apple-system, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif; color: var(--ink); }
+[hidden] { display: none !important; }
+body { width: 360px; margin: 0; background: var(--paper); }
+body.page { width: auto; display: grid; place-items: center; min-height: 100vh; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fff; font-weight: 600; }
+header img { width: 20px; height: 20px; }
+section, form { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+h2 { margin: 0; font-size: 16px; }
+p { margin: 0; line-height: 1.5; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #4a4c46; }
+input, textarea, select { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; color: var(--ink); }
+textarea { resize: vertical; }
+#title { font-size: 14px; font-weight: 600; }
+button { font: inherit; border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; background: #fff; cursor: pointer; }
+button.primary { background: var(--leaf); border-color: var(--leaf); color: #fff; font-weight: 600; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.link { border: 0; background: none; color: var(--ink-3); padding: 0; font-weight: 400; font-size: 12px; }
+.row { display: flex; align-items: center; gap: 6px; }
+.grow { flex: 1; }
+.muted { color: var(--ink-3); }
+.small { font-size: 11px; }
+.chip { font-size: 11px; background: var(--soft); color: var(--leaf); border-radius: 5px; padding: 1px 6px; }
+blockquote { margin: 0; padding: 5px 9px; border-left: 3px solid var(--leaf); background: var(--soft); border-radius: 0 6px 6px 0; max-height: 80px; overflow: auto; font-size: 12px; }
+.error { color: #b23a2e; background: #fbe7e3; margin: 0 14px 12px; padding: 7px 9px; border-radius: 6px; }
+#done-text { font-weight: 600; color: #1d5a2b; }
+#open { color: var(--leaf); }
+.connected { text-align: center; max-width: 420px; padding: 30px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.connected h1 { font-size: 22px; margin: 12px 0; }
