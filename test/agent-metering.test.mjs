@@ -193,3 +193,29 @@ test('dsh backend: one person holds at most maxSessionsPerUser runtimes, so othe
     await close()
   }
 })
+
+test('only signed-in accounts reach the model: no route that calls it answers a visitor or a narrow token', async () => {
+  const llm = await startMockLlm()
+  const app = await boot({ MIRALEAF_AI_BACKEND: 'direct', DEEPSEEK_API_KEY: 'test-key', DEEPSEEK_BASE_URL: llm.url })
+  try {
+    const owner = client(app.base)
+    await owner.register('owner@example.com', 'Owner')
+    const projectId = (await owner.post('/api/projects', { name: 'P', template: 'paper' })).data.id
+    const routes = [
+      `/api/projects/${projectId}/agent/messages`, `/api/projects/${projectId}/reviews`,
+      `/api/projects/${projectId}/comments/none/agent`, `/api/projects/${projectId}/comments/none/replies`,
+      '/api/library/items/none/ask', '/api/library/items/none/extract',
+    ]
+    const body = { text: 'hello', content: '@agent hello', question: 'what?', venue: 'generic' }
+    const visitor = client(app.base)
+    for (const url of routes) assert.equal((await visitor.call('POST', url, body)).status, 401, url)
+    for (const scope of ['agent', 'library', 'ontology']) {
+      const { token } = (await owner.post('/api/tokens', { name: scope, scope, ...(scope === 'library' ? {} : { projectId }) })).data
+      for (const url of routes) assert.ok([401, 403].includes((await visitor.call('POST', url, body, { authorization: `Bearer ${token}` })).status), `${scope} ${url}`)
+    }
+    assert.equal(llm.requests.length, 0)
+  } finally {
+    await app.stop()
+    await llm.close()
+  }
+})

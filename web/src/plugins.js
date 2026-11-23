@@ -8,6 +8,8 @@
  *   AdminUserPlan({ user, reload })               a cell of the admin's user list
  *   extractionLimit({ item, extraction, t })      a note beside "Read with AI" in the library, or
  *                                                 { blocked: element } to show instead of the button
+ *   ProjectAiFunding({ project, me })             in the share dialog: who pays for the project's AI
+ *   AgentFunding({ projectId, busy })             in the agent panel's head, beside the model
  *
  * Its strings go in web/src/plugins/<name>.strings.js (merged by web/src/i18n/index.js).
  */

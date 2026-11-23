@@ -3,6 +3,11 @@ import { Link2, X } from 'lucide-react'
 import { del, get, patch, post } from '../api.js'
 import { useI18n } from '../i18n.js'
 
+import { slot } from '../plugins.js'
+
+// Who pays for the project's AI, where a deployment decides that (web/src/plugins.js).
+const ProjectAiFunding = slot('ProjectAiFunding')
+
 export function ShareDialog({ project, me, onClose }) {
   const { t } = useI18n()
   const [link, setLink] = useState(null)
@@ -65,6 +70,7 @@ export function ShareDialog({ project, me, onClose }) {
           }} />
           <span><span className="strong">{t('sharePdf')}</span><br /><span className="muted">{t('sharePdfHint')}</span></span>
         </label>
+        {ProjectAiFunding && <ProjectAiFunding project={project} me={me} />}
         <h4 className="section-label">{t('members')}</h4>
         <table className="mini-table">
           <tbody>

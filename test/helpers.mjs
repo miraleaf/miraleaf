@@ -49,6 +49,7 @@ export function client(base) {
     get: url => call('GET', url),
     post: (url, body, headers) => call('POST', url, body ?? {}, headers),
     patch: (url, body) => call('PATCH', url, body),
+    put: (url, body) => call('PUT', url, body),
     del: (url, body) => call('DELETE', url, body),
     get cookie() { return cookie },
     get csrf() { return csrf },

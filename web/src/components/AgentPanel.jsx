@@ -4,6 +4,10 @@ import { del, post, relativeTime } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
 import { ConnectAgent } from './ConnectAgent.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
+import { slot } from '../plugins.js'
+
+// A mark while someone else pays for this person's AI here, where a deployment decides that (web/src/plugins.js).
+const AgentFunding = slot('AgentFunding')
 
 function renderText(text) {
   // Minimal markdown: code spans, bold, and line breaks.
@@ -30,6 +34,7 @@ const toolLabel = (name, input) => {
  * user's own agent, connected through the SDK: it is shown as waiting, then as
  * taken by that agent, whose replies arrive like the built-in agent's.
  */
+
 export function AgentPanel({ projectId, state, context, onClearSelection, proposals, canEdit, onJump, onShowComment, presetRef }) {
   const { t, lang } = useI18n()
   const [text, setText] = useState('')
@@ -87,6 +92,7 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
         {outside && !status?.ready
           ? <span className="muted small agent-outside">{t('outsideAgent')}{outside.seen ? ` · ${relativeTime(outside.seen, lang)}` : ''}</span>
           : <span className="muted small">{status?.backend === 'dsh' ? 'DeepSeek Harness' : status?.backend === 'direct' ? 'DeepSeek API' : t('aiUnavailable')} · {status?.model}</span>}
+        {AgentFunding && status?.ready && <AgentFunding projectId={projectId} busy={busy} />}
         <span className="grow" />
         <button className="ghost tiny" title={t('connectAgent')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
         <button className="ghost tiny" title={t('resetChat')} onClick={() => del(`/api/projects/${projectId}/agent`)}><RotateCcw size={13} /></button>
