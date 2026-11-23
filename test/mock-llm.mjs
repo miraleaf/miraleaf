@@ -11,7 +11,8 @@ import http from 'node:http'
  * name (dsh prefixes MCP tools with mcp__miraleaf__), then the final text.
  * A script can also be queued with `POST /__script` for prompts without a
  * marker (used to record clean demo screenshots); `quiet` omits the
- * "Calling …" narration before each tool call.
+ * "Calling …" narration before each tool call. A step may instead fail
+ * (`{"fail":400}` answers with that status) or wait first (`"delay": ms`).
  */
 export async function startMockLlm() {
   const requests = []
@@ -35,6 +36,12 @@ export async function startMockLlm() {
     const request = JSON.parse(body)
     requests.push({ url: req.url, headers: req.headers, body: request })
     const reply = plan(request)
+    if (reply.delay) await new Promise(resolve => setTimeout(resolve, reply.delay))
+    if (reply.fail) {
+      res.writeHead(reply.fail, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'mock failure' } }))
+      return
+    }
     const usage = { input_tokens: 100, output_tokens: 20 }
     if (!request.stream) {
       res.writeHead(200, { 'content-type': 'application/json' })
@@ -74,11 +81,12 @@ export async function startMockLlm() {
     const done = request.messages.slice(promptIndex + 1).flatMap(blocksOf).filter(block => block.type === 'tool_result').length
     const step = script.steps?.[done]
     const available = (request.tools ?? []).map(tool => tool.name)
+    if (step?.fail) return { content: [], stop: 'end_turn', fail: step.fail, delay: step.delay }
     if (step) {
       const name = available.find(candidate => candidate === step.tool || candidate.endsWith(`__${step.tool}`))
       if (!name) return { content: [{ type: 'text', text: `MOCK ERROR: tool ${step.tool} not offered (have: ${available.join(', ')})` }], stop: 'end_turn' }
       const call = { type: 'tool_use', id: `toolu_${requests.length}_${done}`, name, input: step.input ?? {} }
-      return { content: script.quiet ? [call] : [{ type: 'text', text: `Calling ${step.tool}.` }, call], stop: 'tool_use' }
+      return { content: script.quiet ? [call] : [{ type: 'text', text: `Calling ${step.tool}.` }, call], stop: 'tool_use', delay: step.delay }
     }
     return { content: [{ type: 'text', text: script.final ?? 'ok' }], stop: 'end_turn' }
   }

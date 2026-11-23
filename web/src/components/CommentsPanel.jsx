@@ -29,7 +29,7 @@ export function CommentsPanel({ projectId, comments, selection, currentFile, onJ
       const sent = await post(`/api/projects/${projectId}/comments/${comment.id}/replies`, { content })
       setReplies(current => ({ ...current, [comment.id]: '' }))
       // 'queued': the server has no model, the thread waits for the user's own agent.
-      if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') setError(t(sent.agent === 'busy' ? 'agentBusyNow' : sent.agent === 'forbidden' ? 'agentEditorsOnly' : 'agentUnavailable'))
+      if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') setError(t(sent.agent === 'busy' ? 'agentBusyNow' : sent.agent === 'forbidden' ? 'agentEditorsOnly' : sent.agent === 'quota' ? 'agentQuota' : 'agentUnavailable'))
     } catch (problem) { setError(problem.message) }
   }
 

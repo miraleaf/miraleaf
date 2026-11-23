@@ -117,6 +117,9 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color:
 .dashboard { width: min(1080px, 94vw); margin: 0 auto; padding: 28px 0 40px; }
 .dashboard.narrow { width: min(820px, 94vw); }
 .dashboard h1 { font-size: 40px; margin: 0; }
+.code-row { display: flex; gap: 8px; }
+.code-row input { flex: 1; min-width: 0; }
+.code-row button { white-space: nowrap; }
 .dashboard-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
 .inline-form { display: flex; gap: 8px; align-items: center; }
 .inline-form input { flex: 1; }

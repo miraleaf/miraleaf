@@ -208,7 +208,7 @@ async function user(argv) {
     sql.run('DELETE FROM sessions WHERE user_id=?', existing.id)
     console.log(`updated ${email}`)
   } else {
-    sql.addUser({ email, name: values.name ?? email.split('@')[0], password: hash, isAdmin: values.admin })
+    sql.addUser({ email, name: values.name ?? email.split('@')[0], password: hash, isAdmin: values.admin, verified: true })
     console.log(`created ${email}${values.admin ? ' (admin)' : ''}`)
   }
   sql.close()

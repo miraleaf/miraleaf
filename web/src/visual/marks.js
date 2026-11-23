@@ -431,7 +431,7 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
         const content = input.value.trim()
         input.value = ''
         const sent = await api('POST', `/api/projects/${projectId}/comments/${id}/replies`, { content }).catch(problem => { input.value = content; box.append(el('div', 'err', problem.message)) })
-        if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') box.append(el('div', 'err', sent.agent === 'busy' ? L('Agent 正在处理上一条请求', 'The agent is still working on the last request') : sent.agent === 'forbidden' ? L('只有编辑者可以叫 Agent', 'Only editors can call the agent') : L('AI 不可用', 'AI is unavailable')))
+        if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') box.append(el('div', 'err', sent.agent === 'busy' ? L('Agent 正在处理上一条请求', 'The agent is still working on the last request') : sent.agent === 'forbidden' ? L('只有编辑者可以叫 Agent', 'Only editors can call the agent') : sent.agent === 'quota' ? L('AI 额度已用完', 'The AI allowance is used up') : L('AI 不可用', 'AI is unavailable')))
       })
       const row = el('div', 'row')
       // Editors settle threads; a reader only one of their own (the server holds to the same rule).
