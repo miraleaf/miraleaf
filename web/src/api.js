@@ -1,0 +1,72 @@
+import { initialLang, localize } from './i18n.js'
+
+let csrf = ''
+
+export function setCsrf(token) { csrf = token || '' }
+
+export class ApiError extends Error {
+  constructor(status, message, code) { super(localize(message, initialLang())); this.status = status; this.code = code }
+}
+
+export async function api(method, url, body, { raw = false, headers = {} } = {}) {
+  const isBlob = body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array
+  const response = await fetch(url, {
+    method,
+    credentials: 'same-origin',
+    headers: {
+      ...(csrf && method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
+      ...(body !== undefined && !isBlob ? { 'content-type': 'application/json' } : {}),
+      ...headers,
+    },
+    body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
+  })
+  if (raw) {
+    if (!response.ok) throw new ApiError(response.status, (await response.json().catch(() => ({}))).error ?? response.statusText)
+    return response
+  }
+  const type = response.headers.get('content-type') ?? ''
+  const data = type.includes('json') ? await response.json() : await response.text()
+  if (!response.ok) throw new ApiError(response.status, data?.error ?? String(data).slice(0, 200), data?.code)
+  if (data?.csrf) setCsrf(data.csrf)
+  return data
+}
+
+export const get = url => api('GET', url)
+export const post = (url, body) => api('POST', url, body ?? {})
+export const patch = (url, body) => api('PATCH', url, body)
+export const put = (url, body) => api('PUT', url, body)
+export const del = (url, body) => api('DELETE', url, body)
+
+export function wsUrl(path) {
+  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`
+}
+
+/** Project event stream with automatic reconnect. */
+export function connectEvents(projectId, onEvent) {
+  let socket
+  let closed = false
+  let delay = 500
+  const open = () => {
+    // The desktop app says so, so the server knows a compile request can be answered.
+    socket = new WebSocket(wsUrl(`/events/${projectId}${typeof window !== 'undefined' && (window.miraleafDesktop ?? window.superleafDesktop) ? '?client=desktop' : ''}`))
+    socket.onopen = () => { delay = 500; onEvent({ type: 'connected' }) }
+    socket.onmessage = message => { try { onEvent(JSON.parse(message.data)) } catch {} }
+    socket.onclose = () => {
+      onEvent({ type: 'disconnected' })
+      if (!closed) setTimeout(open, delay = Math.min(delay * 2, 10_000))
+    }
+  }
+  open()
+  return () => { closed = true; socket?.close() }
+}
+
+export function relativeTime(iso, lang) {
+  if (!iso) return ''
+  const seconds = (Date.now() - Date.parse(iso)) / 1000
+  const format = new Intl.RelativeTimeFormat(lang === 'zh' ? 'zh-CN' : 'en', { numeric: 'auto' })
+  if (seconds < 60) return format.format(-Math.round(seconds), 'second')
+  if (seconds < 3600) return format.format(-Math.round(seconds / 60), 'minute')
+  if (seconds < 86400) return format.format(-Math.round(seconds / 3600), 'hour')
+  if (seconds < 86400 * 30) return format.format(-Math.round(seconds / 86400), 'day')
+  return new Date(iso).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en')
+}

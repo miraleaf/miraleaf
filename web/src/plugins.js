@@ -1,0 +1,16 @@
+/**
+ * What a deployment adds to the app without changing it: the modules in
+ * web/src/plugins/ (none in a plain install; the server side is lib/plugins.mjs).
+ * A plugin exports pieces by name, and the page that has a place for one asks
+ * for it with `slot(name)`:
+ *
+ *   AccountPlan({ account, reload })              the plan card of the Account page, in place of the usage card
+ *   AdminUserPlan({ user, reload })               a cell of the admin's user list
+ *   extractionLimit({ item, extraction, t })      a note beside "Read with AI" in the library, or
+ *                                                 { blocked: element } to show instead of the button
+ *
+ * Its strings go in web/src/plugins/<name>.strings.js (merged by web/src/i18n/index.js).
+ */
+const modules = Object.values(import.meta.glob('./plugins/*.jsx', { eager: true }))
+
+export const slot = name => modules.map(module => module[name]).find(Boolean) ?? null

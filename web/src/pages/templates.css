@@ -1,0 +1,5 @@
+/* The template gallery of the project list: one line of small buttons per group. */
+.template-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: -4px 0 18px; }
+.template-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.template-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); margin-right: 2px; }
+.template-row button.picked { border-color: var(--leaf); color: var(--leaf); }

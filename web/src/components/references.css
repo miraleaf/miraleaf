@@ -1,0 +1,42 @@
+/* The References panel of a project (components/ReferencesPanel.jsx). */
+.refs { display: flex; flex-direction: column; min-height: 0; }
+.refs .panel-head { gap: 6px; }
+.refs-target { max-width: 190px; }
+.refs-settings { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--paper-2); }
+.refs-settings label { flex-direction: row; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2); }
+.refs-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; }
+.refs-collection { min-width: 0; }
+.refs-count { font-size: 10px; font-family: var(--mono); opacity: 0.75; margin-left: 2px; }
+.refs-search { display: flex; align-items: center; gap: 6px; margin: 8px 12px 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
+.refs-search input { border: 0; box-shadow: none !important; flex: 1; padding-left: 0; min-width: 0; }
+.refs-warn { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 8px 12px 0; padding: 5px 8px; border-radius: 6px; background: var(--amber-soft); color: #7a5208; }
+.refs-warn code { font-size: 10.5px; }
+.refs-status { margin: 8px 12px 0; padding: 4px 8px; border-radius: 6px; background: var(--leaf-soft); color: var(--leaf); }
+.refs-list { padding-top: 8px; display: flex; flex-direction: column; gap: 0; }
+.refs-empty { padding: 26px 8px; text-align: center; }
+.refs-item { padding: 9px 2px 9px 8px; border-bottom: 1px solid var(--line); border-left: 2px solid transparent; display: flex; flex-direction: column; gap: 3px; }
+.refs-item.in { border-left-color: var(--leaf); }
+.refs-item.uncited .refs-title { color: var(--ink-2); }
+.refs-title { font-weight: 550; font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.refs-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.refs-meta > .ellipsis { min-width: 0; max-width: 100%; }
+.refs-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-family: var(--mono); padding: 0 5px; border-radius: 4px; background: var(--paper-3); color: var(--ink-2); border: 0; line-height: 16px; white-space: nowrap; }
+.refs-tag.ok { background: var(--leaf-soft); color: var(--leaf); }
+.refs-tag.warn { background: var(--amber-soft); color: var(--amber); font-family: var(--sans); }
+.refs-tag.error { background: var(--red-soft); color: var(--red); font-family: var(--sans); }
+.refs-tag.muted { color: var(--ink-3); font-family: var(--sans); }
+button.refs-tag { cursor: pointer; font-family: var(--mono); }
+.refs-actions { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
+.refs-pages { width: 58px; flex: none; font-family: var(--mono); font-size: 11px; padding: 2px 5px; opacity: 0; transition: opacity 0.1s; }
+.refs-pages.shown, .refs-item:hover .refs-pages, .refs-pages:focus { opacity: 1; }
+.refs-meta button.tiny { flex: none; }
+.refs-note { padding: 3px 7px; border-radius: 5px; background: var(--green-soft); color: #23633a; }
+.refs-note.warn { background: var(--amber-soft); color: #7a5208; }
+.refs-note.error { background: var(--red-soft); color: var(--red); }
+.refs-keyline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.refs-key { font-family: var(--mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.refs-filters { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 0 2px 8px 0; }
+.refs-undefined { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 6px 8px; margin-bottom: 4px; border-radius: 6px; background: var(--red-soft); color: var(--red); }
+.refs-found { color: #23633a; display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.refs-entry { margin: 4px 0 0; padding: 7px 9px; border-radius: 6px; background: var(--paper-2); border: 1px solid var(--line); font-family: var(--mono); font-size: 10.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 190px; overflow: auto; }
+.refs-foot { padding: 5px 12px; border-top: 1px solid var(--line); background: var(--paper-2); flex: none; }

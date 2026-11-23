@@ -1,0 +1,10 @@
+/* Library: the fields a paper's type adds to its form (publisher, place, volume, pages…). */
+
+/* The detail pane scrolls. Nothing in it gives way to make room: the title, its one bare textarea, used to shrink to nothing in a long form. */
+.library-detail > * { flex-shrink: 0; }
+/* Kind, type, site and the two buttons do not fit one line in a narrow pane. */
+.library-detail > .library-detail-head { flex-wrap: wrap; row-gap: 6px; }
+.library-detail-actions { margin-left: auto; }
+.library-detail .library-type { max-width: 150px; }
+.library-type-fields { align-items: flex-end; }
+.library-type-fields label { min-width: 0; }
