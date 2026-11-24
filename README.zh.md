@@ -2,81 +2,136 @@
 
 <h1 align="center">Miraleaf</h1>
 
-<p align="center"><b>开源、可自托管的 LaTeX 协同编辑器：内置 DeepSeek 研究 Agent，用本体图谱把论文、代码和实验连在一起。</b><br>
-<a href="README.md">English</a> · <a href="docs/DESKTOP.md">桌面端</a> · <a href="docs/SELF_HOSTING.md">自托管</a> · <a href="docs/AGENT.md">Agent</a> · <a href="docs/ONTOLOGY.md">本体图谱</a> · <a href="docs/ARCHITECTURE.md">架构</a> · <a href="docs/ROADMAP.md">路线图</a></p>
+<p align="center"><b>在排版好的页面上，一起把论文写完。</b></p>
 
-![Miraleaf 工作台](docs/images/workspace.png)
+<p align="center">开源的 AI 协作 LaTeX 编辑器。和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。</p>
 
-Miraleaf 是一个 LaTeX 论文协同编辑器。你可以 `git clone` 后自己部署，也可以直接使用 **[lunemira.com](https://lunemira.com)** 的托管服务。在实时协同 LaTeX 之上，它多做了两件事：
+<p align="center">
+<a href="https://miraleaf.lunemira.com"><b>在线试用</b></a> ·
+<a href="docs/DESKTOP.md">桌面端</a> ·
+<a href="docs/SELF_HOSTING.md">自己部署</a> ·
+<a href="docs/SDK.md">接入自己的 Agent</a> ·
+<a href="#文档">文档</a> ·
+<a href="README.md">English</a>
+</p>
 
-1. **一个 Agent 贯穿写作心流。** 基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Agent 能看到你正在看的东西——当前文件、选中的段落、最近的编译错误、评论和证据图谱——并通过项目工具工作。它从不偷偷改稿：每一处修改都是红绿 diff 提案，由你逐块接受或拒绝，并以三方合并写入正在协同编辑的文档，不会覆盖合作者的新改动。
-2. **用本体（ontology）整理实验、代码与论文的对应关系。** 论文里的「声明」关联到支撑它的「结果」（表格、图、指标），结果关联到产生它的「运行」，运行再关联到所用的「代码提交」和「数据集版本」。训练脚本一行代码即可登记运行；Miraleaf 会标出没有证据的声明、与实验指标不一致的数字，并能导出 W3C PROV-O JSON-LD。
+<p align="center">
+<a href="#写作">写作</a> · <a href="#ai">AI</a> · <a href="#文献">文献</a> · <a href="#实验">实验</a> · <a href="#投稿">投稿</a> · <a href="#本地与开源">本地与开源</a>
+</p>
 
-![可视化编辑](docs/images/visual.png)
+<a id="写作"></a>
+## 页面就是编辑器
 
-**审稿人角色：** [模拟审稿](docs/REVIEWER.md) —— 三位审稿人与一位领域主席通读全文，把意见批注在原文上、给出评分和按优先级排序的修改计划；方法论内置（[出处](agent/reviewer/methodology.md)），运行时不联网。
+![写作：实时协作、公式和表格就地改、建议模式](docs/images/demo/write.zh.gif)
 
-**新增：** [审稿洞察与本地项目分析](docs/INSIGHTS.md) —— 从 OpenReview 对比相近论文中录用与被拒稿件的审稿意见；授权浏览器（或用 `miraleaf scan`）分析本地实验仓库，把代码、结果文件与论文表述连成图谱，只上传结构摘要，不上传源码。
+- **实时协作。** 合作者的光标和选区就在页面上，所有改动合并进同一份源码。——[架构](docs/ARCHITECTURE.md#collaboration-model)
+- **公式就地改。** 双击公式，改它的 LaTeX，页面上的结果随输入更新。——[在页面上编辑](docs/VISUAL.md#editing-on-the-page)
+- **表格直接改。** 点进单元格就能输入，多选后一键加粗，不用去数 `&` 和 `\\`。——[可视化视图](docs/VISUAL.md)
+- **建议模式。** 切到“建议”，改动不写进文件，而是成为一条建议，由合作者逐处接受。——[评论与修改建议](docs/VISUAL.md#comments-and-proposals-on-the-page)
 
-## 功能
+页面按会议模板排版（AAAI、NeurIPS、ICLR、ICML、ACL、EMNLP、CVPR、ICCV、IEEEtran、acmart、LNCS），也读取项目自带的 `.sty` / `.cls`，版面与 TeX 对照测量——[“接近 PDF”指什么](docs/VISUAL.md#what-close-to-the-pdf-means)。论文、学位论文、简历、个人陈述和信件都可以从[模板库](docs/TEMPLATES.md)开始。
 
-| | |
-|---|---|
-| **实时协同** | Yjs CRDT + WebSocket，实时光标与在线状态，所有者 / 编辑 / 只读三种角色，邀请链接 |
-| **LaTeX** | 在你自己的电脑上由桌面端编译（服务器不跑 TeX；只保存成员共享给项目的最新一份 PDF，可按项目关闭）；`latexmk` 支持 pdfLaTeX / XeLaTeX / LuaLaTeX；结构化错误列表一键跳转；SyncTeX 正反向定位（双击 PDF ↔「定位到 PDF」）；`\ref` `\cite` `\input` 和宏补全 |
-| **文件** | 文件树、拖拽上传、zip 导入导出、图片/PDF 插图、重命名、设置主文件 |
-| **审阅** | 锚定在原文上的评论线程（随编辑自动跟随）；Agent 提案逐块审核，自动核对公式/数值/`\label`/`\ref`/`\cite` 是否被改动 |
-| **历史** | 命名版本 + 自动快照，逐文件 diff，一键恢复，项目动态 |
-| **可视化编辑** | 按 PDF 的版式排版（纸张、单/双栏、字体、缩进、图表大小，都从文档类、模板和 `.sty` 里读），正文直接点击编辑并无损写回；TikZ/算法由 LaTeX 本身渲染——见 [docs/VISUAL.md](docs/VISUAL.md) |
-| **Agent** | DeepSeek Harness 运行时（锁定配置：无 shell、无文件系统），通过 MCP 调用 Miraleaf 工具；未安装时退回直连 DeepSeek API |
-| **本体图谱** | 声明 ⇄ 结果 ⇄ 运行 ⇄ 代码/数据；可复现性检查、数值交叉核对、PROV-O 导出、命令行与 Python 记录器 |
-| **两种运行方式** | 自托管：全部功能、没有任何限制；或使用 lunemira.com 的托管服务 |
+<a id="ai"></a>
+## AI 提修改，你来定
+
+![AI 协作：选中交给 Agent、评论交给 AI、接入你自己的 Agent、投稿前先审一轮](docs/images/demo/ai.zh.gif)
+
+- **选中，交给 Agent。** 修改以差异形式出现，逐条接受或拒绝，公式、数值和引用都会核对。——[研究 Agent](docs/AGENT.md)
+- **评论交给 AI 处理。** 它在评论里回复，并附上一处修改。——[Agent 看到什么](docs/AGENT.md#what-the-agent-sees)
+- **接入你自己的 Agent。** Claude Code、Codex 或任何 MCP 客户端都能接进项目，接手你在面板里提的请求，改动同样是提议；用 [Agent 插件](docs/SDK.md#agent-plugins)教它按你们组的方式工作。——[SDK](docs/SDK.md)
+- **投稿前先审一轮。** 几位 AI 审稿人按会议的审稿表通读全文，给出评分，并指出问题在哪。——[模拟审稿](docs/REVIEWER.md)
+
+<a id="文献"></a>
+## 读过的文献，写的时候就在手边
+
+![文献：一贴就收藏、边读边问、一张表横向比较、边写边引用](docs/images/demo/library.zh.gif)
+
+- **一贴就收藏。** 粘贴 arXiv 编号、DOI 或链接，题录自动补全；网页用[浏览器插件](docs/LIBRARY.md#browser-clipper-extension)收藏，旧库可以从 Zotero 导入。——[添加条目](docs/LIBRARY.md#adding-items)
+- **边读边问。** 在阅读器里高亮、做标注，选中一段让 AI 解释，回答可以存下来。——[阅读](docs/LIBRARY.md#reading)
+- **一张表横向比较。** 每一列是向每篇文献提的一个问题，AI 从全文里抽出答案，并附上原文。——[比较表](docs/LIBRARY.md#the-librarys-ontology-and-the-comparison-table)
+- **边写边引用。** 在页面上输入 `\cite{`，文献库里的条目随即列出；预印本会换成正式发表的版本。——[引用](docs/LIBRARY.md#citing-a-projects-bibliography)
+
+<a id="实验"></a>
+## 每个数字都能追到那次运行
+
+![实验：训练代码里记一笔、声明连到结果、数字对不上会提醒](docs/images/demo/evidence.zh.gif)
+
+- **训练代码里记一笔。** 几行 Python 就把一次运行连同指标、提交和数据版本记进项目。——[从代码记录运行](docs/ONTOLOGY.md#logging-runs-from-code)
+- **声明连到结果。** 论文里的一句话连到表格、运行和提交，谁都能顺着查回去。——[本体图谱](docs/ONTOLOGY.md)
+- **数字对不上会提醒。** 正文里的数字和记录的指标不一致，或者声明没有证据，都会被标出来。——[检查](docs/ONTOLOGY.md#checks)、[本地项目分析](docs/INSIGHTS.md#analysing-a-local-project)
+
+```python
+from miraleaf_logger import log_run   # python/miraleaf_logger.py，只依赖标准库
+
+log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
+        datasets=[("miniImageNet", "v2-2024")])   # 同时记录 git commit 和远程仓库地址
+```
+
+<a id="投稿"></a>
+## 从投稿检查到回复审稿人
+
+![投稿：按期刊要求检查、逐条回复审稿意见、标记稿和回复信、导出 Word](docs/images/demo/submit.zh.gif)
+
+- **按期刊要求检查。** 选好期刊，字数、图表、参考文献逐项核对，超限的一条点一下就定位到原文。——[投稿检查](docs/SUBMISSION.md)
+- **逐条回复审稿意见。** 粘贴决定信，自动拆成一条条意见；每条写回复、关联修改，也可以让 Agent 起草。——[修回](docs/REVISION.md)
+- **标记稿和回复信。** 桌面端生成标出每处改动的标记稿，回复信一键导出。——[标记稿](docs/REVISION.md#the-marked-up-manuscript)
+- **导出 Word。** 在浏览器里直接导出 `.docx`，公式、表格和参考文献仍可编辑。——[导出](docs/EXPORT.md)
+
+<a id="本地与开源"></a>
+## 在你的电脑上编译，数据留在你手里
+
+![本地与开源：在本机编译、PDF 共享给成员、自己部署](docs/images/demo/local.zh.gif)
+
+- **在本机编译。** [桌面端](docs/DESKTOP.md)（macOS、Windows）用你电脑上的 TeX 编译，或一键安装 TinyTeX，缺少的宏包自动补齐；不用排共享队列，服务器不运行 TeX。
+- **PDF 共享给成员。** 编译出的 PDF 上传给项目成员，只用浏览器的合作者也能预览和下载。——[共享 PDF](docs/DESKTOP.md#sharing-the-pdf)
+- **自己部署。** AGPL-3.0 开源，全部功能、没有限制；用 Docker 部署在自己的服务器上，论文和实验数据留在你手里。——[自己部署](docs/SELF_HOSTING.md)
 
 ## 快速开始
 
 ```bash
 git clone https://github.com/miraleaf/miraleaf.git && cd miraleaf
-cp .env.example .env            # 设置 MIRALEAF_PUBLIC_URL 和 DEEPSEEK_API_KEY
+cp .env.example .env            # 填写 MIRALEAF_PUBLIC_URL 和 DEEPSEEK_API_KEY
 docker compose up -d --build
-# 打开 http://localhost:3000，第一个注册的账号自动成为管理员
+open http://localhost:3000      # 第一个注册的账号自动成为管理员
 ```
 
-从源码运行需要 Node.js ≥ 22.13（使用 DeepSeek Harness Agent 需 ≥ 24.9，低版本自动改用直连 API）。服务器不需要 TeX：LaTeX 在每个用户自己的电脑上由[桌面端](docs/DESKTOP.md)（macOS / Windows）编译，它会自动找到已安装的 TeX Live / MacTeX / MiKTeX，或一键安装 TinyTeX。测试需要本机带 `latexmk` 的 TeX Live：
+TLS、反向代理、一条命令部署到已有服务器以及不用 Docker 的安装方式，见 [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)。从源码运行（Node.js ≥ 22.13；使用 DeepSeek Harness Agent 需 ≥ 24.9）：
 
 ```bash
-npm install && npm run build
-DEEPSEEK_API_KEY=sk-... npm start
-npm test                 # API、协同、编译、Agent（模拟模型）、CLI
-npx playwright test      # 双浏览器端到端测试
+npm install
+npm run dev        # API + Vite 开发服务器，热更新
+npm test           # API、协同、编译、Agent（模拟模型）、CLI
+npm run build && npm start
 ```
 
-## 从训练代码登记实验
-
-在「账户 → 访问令牌」中创建 ontology 权限的令牌，然后：
-
-```python
-from miraleaf_logger import log_run   # python/miraleaf_logger.py，只依赖标准库
-
-log_run("mae-vit6-r075", metrics={"acc_1shot": 0.684}, config={"mask_ratio": 0.75},
-        datasets=[("miniImageNet", "v2-2024")],
-        artifacts=[{"title": "Main table", "label": "tab:main", "metrics": {"ours": 68.4}}])
-```
-
-它会自动记录当前 git commit 和远程仓库地址。在编辑器里选中一句话 →「从选区登记声明」→ 关联到结果；或者直接让 Agent「抽取论文中的声明」。之后如果有人改了论文里的数字，图谱会提示它与实验记录不一致。
-
-## 接入 Claude Code、Codex 等外部 Agent
-
-外部 Agent 可以通过 MCP 阅读论文、评论、提出修改，使用权限为 `agent` 的访问令牌（账户 → 访问令牌）：
+## 接入 Claude Code、Codex
 
 ```bash
 claude mcp add --transport http miraleaf https://your-miraleaf/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
 ```
 
-它的修改以“修改建议”的形式出现在页面上，由你逐块接受或拒绝；每次调用都会把改动以 git diff 的形式返回给 Agent。另有单文件的 JavaScript 客户端和命令行（`sdk/miraleaf.mjs`）。详见 [docs/SDK.md](docs/SDK.md)。
+项目里的“连接 Agent”对话框会替你写好这一行。Agent 可以阅读论文、评论、提出修改，修改在页面上由你接受，每次改动都以 git diff 返回给它。另有单文件的 JavaScript 客户端和命令行（`sdk/miraleaf.mjs`）。——[docs/SDK.md](docs/SDK.md)、[帮助页](https://miraleaf.lunemira.com/help/agents)
+
+<a id="文档"></a>
+## 文档
+
+| | |
+|---|---|
+| [可视化视图](docs/VISUAL.md) | 在排版好的页面上编辑，版面与 TeX 对照测量，长文档与中文 |
+| [Agent](docs/AGENT.md) · [SDK](docs/SDK.md) | 内置 Agent 及其后端；外部 Agent 通过 MCP 接入、访问令牌、Agent 插件 |
+| [模拟审稿](docs/REVIEWER.md) | 会议和期刊的模拟同行评审，自定义评审场所和审稿人 |
+| [文献库](docs/LIBRARY.md) | 收藏、阅读、比较和引用文献；浏览器插件；Zotero 导入 |
+| [本体图谱](docs/ONTOLOGY.md) · [洞察](docs/INSIGHTS.md) | 声明 ⇄ 结果 ⇄ 运行 ⇄ 提交；审稿洞察与本地项目分析 |
+| [投稿检查](docs/SUBMISSION.md) · [修回](docs/REVISION.md) · [导出](docs/EXPORT.md) | 期刊检查、审稿回复与标记稿、Word 和 zip 导出 |
+| [模板](docs/TEMPLATES.md) | 模板库：论文、学位论文、简历、个人陈述、信件，以及对应的读者 |
+| [桌面端](docs/DESKTOP.md) | 本机 LaTeX、SyncTeX、TinyTeX、存在本机的文献 PDF |
+| [自己部署](docs/SELF_HOSTING.md) · [架构](docs/ARCHITECTURE.md) · [路线图](docs/ROADMAP.md) | 运行自己的实例；系统如何构成；接下来做什么 |
+
+文档目前为英文。
 
 ## 托管服务
 
-[lunemira.com](https://lunemira.com) 由作者运营 Miraleaf 的托管服务，适合不想自己维护服务器、配置外部 Agent 或安装桌面端的用户。自托管实例拥有本仓库的全部功能，没有任何限制。
+[miraleaf.lunemira.com](https://miraleaf.lunemira.com) 由作者运营 Miraleaf 的托管服务，适合不想自己维护服务器、配置外部 Agent 或安装桌面端的用户。自托管实例拥有本仓库的全部功能，没有任何限制。
 
 ## 许可证
 

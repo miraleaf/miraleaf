@@ -2,39 +2,91 @@
 
 <h1 align="center">Miraleaf</h1>
 
-<p align="center"><b>Open-source, self-hostable collaborative LaTeX editor with a DeepSeek research agent and an experiment ⇄ code ⇄ paper ontology.</b><br>
-<a href="README.zh.md">中文</a> · <a href="docs/DESKTOP.md">Desktop app</a> · <a href="docs/SELF_HOSTING.md">Self-hosting</a> · <a href="docs/AGENT.md">Agent</a> · <a href="docs/SDK.md">SDK</a> · <a href="docs/ONTOLOGY.md">Ontology</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/ROADMAP.md">Roadmap</a></p>
+<p align="center"><b>Write on the laid-out page. Together.</b></p>
 
-![Miraleaf workspace: editor, PDF, and the agent proposing a reviewable edit](docs/images/workspace.png)
+<p align="center">Open-source AI collaborative LaTeX editor. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.</p>
 
-Miraleaf is a collaborative LaTeX editor you can run yourself (`git clone` + `docker compose up`) or use as a hosted service at **[lunemira.com](https://lunemira.com)**. On top of real-time collaborative LaTeX, it adds two things research groups keep asking for:
+<p align="center">
+<a href="https://miraleaf.lunemira.com"><b>Try it online</b></a> ·
+<a href="docs/DESKTOP.md">Desktop app</a> ·
+<a href="docs/SELF_HOSTING.md">Self-hosting</a> ·
+<a href="docs/SDK.md">Your own agent</a> ·
+<a href="#documentation">Docs</a> ·
+<a href="README.zh.md">中文</a>
+</p>
 
-1. **One agent for the whole writing flow.** A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) agent sees what you see — the open file, your selection, the latest compile errors, comments and the evidence graph — and works through project tools. It never edits silently: every change is a red/green proposal that you accept or reject hunk by hunk, merged onto the live document without overwriting your co-authors.
-2. **An ontology that ties the paper to its experiments.** Claims in the text are linked to the artifacts (tables, figures, metrics) that support them, the runs that produced those artifacts, and the code commits and dataset versions those runs used. Training scripts log runs with one call; Miraleaf flags unsupported claims and numbers that disagree with the logged metrics, and exports everything as W3C PROV-O JSON-LD.
+<p align="center">
+<a href="#writing">Writing</a> · <a href="#ai">AI</a> · <a href="#library">Library</a> · <a href="#experiments">Experiments</a> · <a href="#submission">Submission</a> · <a href="#local-and-open">Local and open</a>
+</p>
 
-![Visual editing: PDF-like pages you can type into](docs/images/visual.png)
+<a id="writing"></a>
+## The page is the editor
 
-**Reviewer role:** [simulated peer review](docs/REVIEWER.md) — three reviewers and an area chair read the paper, anchor comments in the text, score it and produce a prioritised revision plan; the methodology is built in ([sources](agent/reviewer/methodology.md)), nothing is looked up at run time.
+![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)
 
-**New:** [Review insights and local project analysis](docs/INSIGHTS.md) — compare what OpenReview reviewers said about accepted and rejected papers close to yours; let the browser (or `miraleaf scan`) analyse your local experiment repo and link code, result files and paper statements into the graph, uploading a structural summary and never the source.
+- **Live collaboration.** Co-authors' carets and selections are on the page, and every edit lands in one shared source. — [Architecture](docs/ARCHITECTURE.md#collaboration-model)
+- **Formulas, in place.** Double-click a formula and edit its LaTeX; the page updates as you type. — [Editing on the page](docs/VISUAL.md#editing-on-the-page)
+- **Tables, directly.** Click a cell and type, or select several and make them bold. No counting `&` and `\\`. — [The Visual view](docs/VISUAL.md)
+- **Suggesting mode.** Your edits become a suggestion that a co-author accepts change by change. — [Comments and proposals](docs/VISUAL.md#comments-and-proposals-on-the-page)
 
-## Features
+Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, EMNLP, CVPR, ICCV, IEEEtran, acmart, LNCS) and your project's `.sty` / `.cls`, measured against TeX — [what "close to the PDF" means](docs/VISUAL.md#what-close-to-the-pdf-means). Start from a paper, thesis, CV or letter in the [template gallery](docs/TEMPLATES.md).
 
-| | |
-|---|---|
-| **Real-time collaboration** | Yjs CRDT over WebSockets, live cursors and presence, owner / editor / viewer roles, invite links |
-| **LaTeX** | compiled on your own computer by the desktop app (the server runs no TeX; it keeps only the latest PDF a member shared with the project, which each project can turn off): `latexmk` with pdfLaTeX / XeLaTeX / LuaLaTeX, structured error list with jump-to-line, SyncTeX both ways (double-click the PDF ↔ "Show in PDF"), autocompletion for `\ref`, `\cite`, `\input` and macros |
-| **Files** | file tree, drag-and-drop upload, zip import/export, images/PDF figures, rename / set main file |
-| **Review** | anchored comment threads that follow the text as it is edited, agent proposals reviewed per hunk with formula / number / `\label` / `\ref` / `\cite` preservation checks |
-| **History** | named versions + automatic snapshots, per-file diffs, restore, activity feed |
-| **Visual editing** | pages laid out like the PDF (paper size, one/two columns, fonts, indents, figure and table sizes read from the class, template and `.sty`), prose edited in place and saved losslessly; TikZ/algorithms rendered by LaTeX itself — see [docs/VISUAL.md](docs/VISUAL.md) |
-| **Agent** | DeepSeek Harness runtime (locked-down profile: no shell, no filesystem) talking to Miraleaf over MCP; falls back to a direct DeepSeek Messages loop |
-| **Ontology** | claims ⇄ artifacts ⇄ runs ⇄ commits/datasets, reproducibility checks, number cross-checks, PROV-O export, CLI + Python logger |
-| **Two ways to run** | self-host with every feature and no limits, or use the hosted service at lunemira.com |
+<a id="ai"></a>
+## AI proposes, you decide
+
+![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)
+
+- **Select, then ask.** Hand a sentence to the agent; the change comes back as a diff you accept or reject, with formulas, numbers and citations checked. — [The research agent](docs/AGENT.md)
+- **Let AI handle a comment.** It replies in the thread and attaches an edit. — [What the agent sees](docs/AGENT.md#what-the-agent-sees)
+- **Bring your own agent.** Connect Claude Code, Codex or any MCP client; it picks up what you ask in the panel, and its edits are proposals too. Teach it your group's way of working with [agent plugins](docs/SDK.md#agent-plugins). — [SDK](docs/SDK.md)
+- **A review before you submit.** AI reviewers read the paper against the venue's form, score it and point at what to fix. — [Reviewer role](docs/REVIEWER.md)
+
+<a id="library"></a>
+## What you read, at hand as you write
+
+![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)
+
+- **Paste to save.** An arXiv id, a DOI or a link fills in the record; clip web pages with the [browser extension](docs/LIBRARY.md#browser-clipper-extension) or import from Zotero. — [Adding items](docs/LIBRARY.md#adding-items)
+- **Read and ask.** Highlight and annotate in the reader; select a passage, let AI explain it, keep the answer. — [Reading](docs/LIBRARY.md#reading)
+- **Compare in one table.** Each column is a question asked of every paper, answered from the full text with its quote. — [The comparison table](docs/LIBRARY.md#the-librarys-ontology-and-the-comparison-table)
+- **Cite as you write.** Type `\cite{` on the page and your library answers; preprints are replaced by their published versions. — [Citing](docs/LIBRARY.md#citing-a-projects-bibliography)
+
+<a id="experiments"></a>
+## Every number points back to its run
+
+![Experiments: log runs from code, link claims to results, mismatches are flagged](docs/images/demo/evidence.en.gif)
+
+- **Log runs from code.** A few lines of Python record a run with its metrics, commit and dataset version. — [Logging runs from code](docs/ONTOLOGY.md#logging-runs-from-code)
+- **Link claims to results.** A sentence links to its table, run and commit, so anyone can trace it back. — [The ontology](docs/ONTOLOGY.md)
+- **Mismatches are flagged.** A number that no longer matches the logged metric, or a claim without evidence, is flagged. — [Checks](docs/ONTOLOGY.md#checks), [local project analysis](docs/INSIGHTS.md#analysing-a-local-project)
+
+```python
+from miraleaf_logger import log_run   # python/miraleaf_logger.py, standard library only
+
+log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
+        datasets=[("miniImageNet", "v2-2024")])   # records git HEAD and the remote too
+```
+
+<a id="submission"></a>
+## From submission checks to the response letter
+
+![Submission: checks against the journal, answers to reviewers, marked manuscript, Word export](docs/images/demo/submit.en.gif)
+
+- **Check against the journal.** Words, figures and references against the journal's limits; click an issue to jump to it. — [Submission checks](docs/SUBMISSION.md)
+- **Answer reviewers point by point.** Paste the decision letter and it is split into points; answer each, link the change, or let the agent draft. — [Revision rounds](docs/REVISION.md)
+- **Marked manuscript and letter.** The desktop app builds a manuscript with every change marked; the response letter exports in one click. — [The marked-up manuscript](docs/REVISION.md#the-marked-up-manuscript)
+- **Export to Word.** A `.docx` made in the browser, with formulas, tables and references still editable. — [Export](docs/EXPORT.md)
+
+<a id="local-and-open"></a>
+## Built on your computer, kept in your hands
+
+![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)
+
+- **Compile on your machine.** The [desktop app](docs/DESKTOP.md) (macOS, Windows) builds with the TeX on your computer, or installs TinyTeX, and fetches missing packages. No shared queue; the server runs no TeX.
+- **Share the PDF.** The compiled PDF is uploaded for project members, so browser-only co-authors can preview and download it. — [Sharing the PDF](docs/DESKTOP.md#sharing-the-pdf)
+- **Host it yourself.** AGPL-3.0, every feature and no limits. Run it with Docker on your own server; your papers and data stay with you. — [Self-hosting](docs/SELF_HOSTING.md)
 
 ## Quick start
-
-### Docker (recommended)
 
 ```bash
 git clone https://github.com/miraleaf/miraleaf.git && cd miraleaf
@@ -43,52 +95,41 @@ docker compose up -d --build
 open http://localhost:3000      # the first account you create becomes admin
 ```
 
-### From source
-
-Requires Node.js ≥ 22.13 (≥ 24.9 for the DeepSeek Harness agent; older Node uses the direct API loop). The server needs no TeX: LaTeX is compiled on each user's computer by the [desktop app](docs/DESKTOP.md) (macOS / Windows), which finds an installed TeX Live / MacTeX / MiKTeX or installs TinyTeX. The tests use a local TeX Live with `latexmk` to exercise that compiler.
+TLS, a reverse proxy, a one-command deploy to an existing server and bare-metal installs are in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md). From source (Node.js ≥ 22.13; ≥ 24.9 for the DeepSeek Harness agent):
 
 ```bash
 npm install
-npm run build
-DEEPSEEK_API_KEY=sk-... npm start          # http://localhost:3000
-npm run dev                                 # API + Vite dev server with hot reload
-npm test                                    # API, collaboration, compile, agent (mock model), CLI
-npx playwright test                         # two-browser end-to-end test
+npm run dev        # API + Vite dev server with hot reload
+npm test           # API, collaboration, compile, agent (mock model), CLI
+npm run build && npm start
 ```
-
-Production deployment (TLS, nginx, systemd, backups) is described in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
-
-## Link experiments to the paper
-
-Create an *ontology* access token (Account → Access tokens), then from your training code:
-
-```python
-from miraleaf_logger import log_run   # python/miraleaf_logger.py, standard library only
-
-log_run(
-    "mae-vit6-r075",
-    metrics={"acc_1shot": 0.684},
-    config={"mask_ratio": 0.75, "epochs": 200},
-    datasets=[("miniImageNet", "v2-2024")],
-    artifacts=[{"title": "Main table", "label": "tab:main", "metrics": {"ours": 68.4}}],
-)  # records git HEAD and the remote automatically
-```
-
-or, from the training repository, `node path/to/Miraleaf/bin/miraleaf.mjs log-run --run-id mae-vit6-r075 --metric acc_1shot=0.684 --dataset miniImageNet@v2-2024` (`npm link` in the Miraleaf checkout makes it `miraleaf log-run`). Select a sentence in the editor and *Register claim*; link it to the artifact (or let the agent do both with “Extract claims”). Change a number in the text and the graph tells you it no longer matches the run. Details: [docs/ONTOLOGY.md](docs/ONTOLOGY.md).
 
 ## Use it from Claude Code or Codex
-
-An outside agent can read the paper, comment and propose edits through MCP, with an access token of scope `agent` (Account → Access tokens):
 
 ```bash
 claude mcp add --transport http miraleaf https://your-miraleaf/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
 ```
 
-Its edits arrive as suggestions you accept or reject on the page, and each call answers the agent with the change as a git diff. There is also a one-file JavaScript client and command line (`sdk/miraleaf.mjs`). Details: [docs/SDK.md](docs/SDK.md).
+The project's *Connect an agent* dialog writes this line for you. The agent reads the paper, comments and proposes edits you accept on the page, and gets each change back as a git diff. There is also a one-file JavaScript client and command line (`sdk/miraleaf.mjs`). — [docs/SDK.md](docs/SDK.md), [help page](https://miraleaf.lunemira.com/help/agents)
+
+<a id="documentation"></a>
+## Documentation
+
+| | |
+|---|---|
+| [Visual view](docs/VISUAL.md) | editing on the laid-out page, layout measured against TeX, long documents and Chinese |
+| [Agent](docs/AGENT.md) · [SDK](docs/SDK.md) | the built-in agent and its backends; outside agents over MCP, tokens, agent plugins |
+| [Reviewer](docs/REVIEWER.md) | simulated peer review for conferences and journals, venues and reviewers of your own |
+| [Library](docs/LIBRARY.md) | saving, reading, comparing and citing papers; the browser clipper; Zotero import |
+| [Ontology](docs/ONTOLOGY.md) · [Insights](docs/INSIGHTS.md) | claims ⇄ results ⇄ runs ⇄ commits; review insights and local project analysis |
+| [Submission](docs/SUBMISSION.md) · [Revision](docs/REVISION.md) · [Export](docs/EXPORT.md) | journal checks, reviewer responses and marked manuscripts, Word and zip export |
+| [Templates](docs/TEMPLATES.md) | the gallery: papers, theses, CVs, statements, letters, and their readers |
+| [Desktop app](docs/DESKTOP.md) | local LaTeX, SyncTeX, TinyTeX, library PDFs on your computer |
+| [Self-hosting](docs/SELF_HOSTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) | running your own instance; how it is built; what comes next |
 
 ## Hosted service
 
-[lunemira.com](https://lunemira.com) runs Miraleaf as a service, run by the author, for people who would rather not keep a server, set up an outside agent or install the desktop app. A self-hosted instance has every feature this repository has, with no limits.
+[miraleaf.lunemira.com](https://miraleaf.lunemira.com) runs Miraleaf as a service, run by the author, for people who would rather not keep a server, set up an outside agent or install the desktop app. A self-hosted instance has every feature this repository has, with no limits.
 
 ## License
 
