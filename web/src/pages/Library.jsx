@@ -508,7 +508,7 @@ function ItemDetail({ item, items, links, collections, aspects, extraction, onUs
 }
 
 function Members({ collection, me, onChange, onLeft }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [members, setMembers] = useState([])
   const [form, setForm] = useState({ email: '', role: 'editor' })
   const [error, setError] = useState('')
@@ -519,7 +519,7 @@ function Members({ collection, me, onChange, onLeft }) {
   async function add(event) {
     event.preventDefault()
     setError('')
-    try { await post(`/api/library/collections/${collection.id}/members`, form); setForm({ ...form, email: '' }); load(); onChange() } catch (problem) { setError(problem.message) }
+    try { await post(`/api/library/collections/${collection.id}/members`, { ...form, language: lang }); setForm({ ...form, email: '' }); load(); onChange() } catch (problem) { setError(problem.message) }
   }
   async function remove(userId) {
     try {

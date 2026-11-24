@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { post } from '../api.js'
+import { get, post } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 
@@ -9,8 +9,18 @@ export function Login({ config, onSignedIn, invite, register }) {
   const [form, setForm] = useState({ email: '', password: '', name: '', code: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // An invitation mailed to an address fills it in, and signing up with that address needs no code: the link went only there.
+  const [invitedEmail, setInvitedEmail] = useState('')
+  useEffect(() => {
+    if (!invite) return
+    get(`/api/invites/${invite}`).then(found => {
+      if (!found.email) return
+      setInvitedEmail(found.email)
+      setForm(current => current.email ? current : { ...current, email: found.email })
+    }).catch(() => {})
+  }, [invite])
   // Where the server sends mail, a sign-up needs the code mailed to the address; it can be asked for again after a minute.
-  const coded = mode === 'register' && config.signupCode
+  const coded = mode === 'register' && config.signupCode && !(invitedEmail && form.email.trim().toLowerCase() === invitedEmail)
   const [wait, setWait] = useState(0)
   const [sentTo, setSentTo] = useState('')
   useEffect(() => {

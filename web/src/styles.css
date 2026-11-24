@@ -410,6 +410,12 @@ blockquote.stale { text-decoration: line-through; opacity: 0.6; }
 .share-dialog .mini-table { margin-top: 0; }
 .share-dialog .mini-table td:first-child { padding-left: 0; }
 .share-dialog .mini-table .role-pill { margin-left: 0; }
+.share-invite input[type=email] { flex: 1; min-width: 0; }
+.share-sent { display: inline-flex; align-items: center; gap: 4px; color: #1d5a2b; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-invites td { white-space: nowrap; }
+.share-invites td.invite-to { width: 100%; max-width: 0; }
+.share-invites td.invite-to > * { vertical-align: middle; }
+.share-invites td.invite-to > span { display: inline-block; max-width: calc(100% - 18px); margin-left: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-members td { white-space: nowrap; }
 .share-members td:first-child { width: 100%; max-width: 0; padding-left: 0; }
 .share-members td:first-child > div { overflow: hidden; text-overflow: ellipsis; }

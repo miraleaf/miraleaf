@@ -547,7 +547,7 @@ export function Project({ projectId, me, config }) {
       {error && <div className="toast error-box" onClick={() => setError('')}>{error}</div>}
       {notice && !error && <div className="toast warn-box notice-toast" role="status" onClick={() => setNotice('')}>{notice}</div>}
       {references && <ProjectLibrary project={{ ...project, id: projectId }} onClose={() => setReferences(false)} />}
-      {share && <ShareDialog project={project} me={me} onClose={() => { setShare(false); loadProject() }} />}
+      {share && <ShareDialog project={project} me={me} config={config} onClose={() => { setShare(false); loadProject() }} />}
     </div>
   )
 }

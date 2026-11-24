@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link2, X } from 'lucide-react'
+import { Check, Link2, Mail, X } from 'lucide-react'
 import { del, get, patch, post } from '../api.js'
 import { useI18n } from '../i18n.js'
 
@@ -8,9 +8,14 @@ import { slot } from '../plugins.js'
 // Who pays for the project's AI, where a deployment decides that (web/src/plugins.js).
 const ProjectAiFunding = slot('ProjectAiFunding')
 
-export function ShareDialog({ project, me, onClose }) {
+export function ShareDialog({ project, me, config, onClose }) {
   const { t, lang } = useI18n()
   const [link, setLink] = useState(null)
+  // Where the server sends mail, an invitation can go to an address; the link is always there to pass on by hand.
+  const mails = Boolean(config?.mail)
+  const [email, setEmail] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const [sending, setSending] = useState(false)
   const [role, setRole] = useState('editor')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
@@ -22,20 +27,47 @@ export function ShareDialog({ project, me, onClose }) {
   useEffect(loadInvites, [project.id, isOwner, project.members.length])
 
   async function invite() {
-    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setCopied(false); loadInvites() } catch (problem) { setError(problem.message) }
+    setError('')
+    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setSentTo(''); setCopied(false); loadInvites() } catch (problem) { setError(problem.message) }
+  }
+
+  async function mailInvite(event) {
+    event.preventDefault()
+    setError('')
+    setSending(true)
+    try {
+      const sent = await post(`/api/projects/${project.id}/invites`, { role, email: email.trim(), language: lang })
+      setSentTo(sent.email)
+      setEmail('')
+      setLink(null)
+      loadInvites()
+    } catch (problem) { setError(problem.message) } finally { setSending(false) }
   }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal share-dialog" onClick={event => event.stopPropagation()}>
         <div className="row between"><h3 className="serif" title={project.name}>{t('share')} · {project.name}</h3><button className="ghost tiny" onClick={onClose}><X size={14} /></button></div>
-        {isOwner && (
-          <div className="row gap-s">
+        {isOwner && mails && (
+          <form className="row gap-s share-invite" onSubmit={mailInvite}>
+            <input type="email" placeholder={t('inviteEmail')} value={email} onChange={event => setEmail(event.target.value)} required />
             <select value={role} onChange={event => setRole(event.target.value)}>
               <option value="editor">{t('editor')}</option>
               <option value="viewer">{t('viewer')}</option>
             </select>
-            <button className="primary" onClick={invite}><Link2 size={14} />{t('createInvite')}</button>
+            <button className="primary" disabled={sending}><Mail size={14} />{t('sendInvite')}</button>
+          </form>
+        )}
+        {isOwner && (
+          <div className="row gap-s">
+            {!mails && (
+              <select value={role} onChange={event => setRole(event.target.value)}>
+                <option value="editor">{t('editor')}</option>
+                <option value="viewer">{t('viewer')}</option>
+              </select>
+            )}
+            <button className={mails ? 'ghost small' : 'primary'} onClick={invite}><Link2 size={14} />{t('createInvite')}</button>
+            {sentTo && <span className="small share-sent"><Check size={13} />{t('inviteSentTo').replace('{email}', sentTo)}</span>}
           </div>
         )}
         {link && (
@@ -47,13 +79,13 @@ export function ShareDialog({ project, me, onClose }) {
         {isOwner && invites.length > 0 && (
           <>
             <h4 className="section-label">{t('inviteLinks')}</h4>
-            <table className="mini-table">
+            <table className="mini-table share-invites">
               <tbody>
                 {invites.map(open => (
-                  <tr key={open.id}>
+                  <tr key={open.id} title={open.createdBy}>
                     <td><span className={`role-pill ${open.role}`}>{t(open.role)}</span></td>
+                    <td className="invite-to">{open.email ? <><Mail size={12} /><span title={open.email}>{open.email}</span></> : <><Link2 size={12} /><span>{t('inviteLink')}</span></>}</td>
                     <td className="muted">{t('inviteUntil')} {new Date(open.expires).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
-                    <td className="muted">{open.createdBy}</td>
                     <td><button className="ghost tiny danger" title={t('inviteRevoke')} onClick={() => del(`/api/projects/${project.id}/invites/${open.id}`).then(loadInvites, problem => setError(problem.message))}><X size={12} /></button></td>
                   </tr>
                 ))}

@@ -43,12 +43,19 @@ export function wsUrl(path) {
 
 /** Project event stream with automatic reconnect. */
 export function connectEvents(projectId, onEvent) {
+  // The desktop app says so, so the server knows a compile request can be answered.
+  return connectSocket(`/events/${projectId}${typeof window !== 'undefined' && (window.miraleafDesktop ?? window.superleafDesktop) ? '?client=desktop' : ''}`, onEvent)
+}
+
+/** One's own events, for the project list: `projects` when a project was joined, left, renamed or deleted anywhere. */
+export const connectPersonEvents = onEvent => connectSocket('/events/me', onEvent)
+
+function connectSocket(path, onEvent) {
   let socket
   let closed = false
   let delay = 500
   const open = () => {
-    // The desktop app says so, so the server knows a compile request can be answered.
-    socket = new WebSocket(wsUrl(`/events/${projectId}${typeof window !== 'undefined' && (window.miraleafDesktop ?? window.superleafDesktop) ? '?client=desktop' : ''}`))
+    socket = new WebSocket(wsUrl(path))
     socket.onopen = () => { delay = 500; onEvent({ type: 'connected' }) }
     socket.onmessage = message => { try { onEvent(JSON.parse(message.data)) } catch {} }
     socket.onclose = () => {

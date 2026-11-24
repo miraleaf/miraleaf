@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Briefcase, Copy, FileUp, FlaskConical, GraduationCap, LogOut, Plus, Trash2, Trophy, UserRound } from 'lucide-react'
-import { api, del, get, post, relativeTime } from '../api.js'
+import { api, connectPersonEvents, del, get, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import './templates.css'
@@ -43,6 +43,26 @@ export function Dashboard({ me, config, onSignOut }) {
 
   const load = () => get('/api/projects').then(setProjects).catch(problem => setError(problem.message))
   useEffect(() => { load(); get('/api/templates').then(setTemplates).catch(() => {}) }, [])
+  // Projects joined, left, renamed or deleted elsewhere (an invitation accepted in a browser while the desktop app shows
+  // this list, another tab, another member): the server says so on one's own socket, and the list is read again. Also
+  // each time the socket opens (a change between the first read and the socket would be missed otherwise, and so would
+  // one while the computer slept) and when the window comes back.
+  const loadRef = useRef(load)
+  loadRef.current = load
+  useEffect(() => connectPersonEvents(event => {
+    if (event.type === 'projects' || event.type === 'connected') loadRef.current()
+  }), [])
+  useEffect(() => {
+    let last = Date.now()
+    const again = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 1000) return
+      last = Date.now()
+      loadRef.current()
+    }
+    window.addEventListener('focus', again)
+    document.addEventListener('visibilitychange', again)
+    return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again) }
+  }, [])
   // The blank project has its own button; the rest are offered by group.
   const groups = Object.keys(GROUPS).map(group => [group, templates.filter(template => template.group === group && template.key !== 'blank')]).filter(([, items]) => items.length)
 

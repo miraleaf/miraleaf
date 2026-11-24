@@ -7,6 +7,7 @@ Miraleaf is one Node.js process (plus DeepSeek Harness subprocesses) with an emb
    │  HTTPS /api/*          JSON REST (session cookie + CSRF header, or Bearer token)
    │  WSS   /collab/:file   y-websocket sync + awareness, one Y.Doc per text file
    │  WSS   /events/:proj   project event bus (files, comments, proposals, builds, agent stream)
+   │  WSS   /events/me      one's own project list: a project joined, left, renamed or deleted anywhere (browser, desktop app)
    ▼
  server.mjs ─ lib/server.mjs (wiring)
    ├─ lib/app.mjs          Express routes, auth guards, role checks, static UI

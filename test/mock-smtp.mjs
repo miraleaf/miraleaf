@@ -64,16 +64,22 @@ export async function startMockSmtp() {
   }
 }
 
-/** Headers and the decoded text of a single-part message (what the server sends). */
+/** Headers and the decoded text of a message: one part, or text and HTML alternatives (`html` then holds the second). */
 function parse(raw) {
   const split = raw.indexOf('\r\n\r\n')
   const head = raw.slice(0, split).replace(/\r\n[ \t]+/g, ' ')
   let body = raw.slice(split + 4)
   const headers = Object.fromEntries(head.split('\r\n').map(line => [line.slice(0, line.indexOf(':')).toLowerCase(), line.slice(line.indexOf(':') + 1).trim()]))
+  const boundary = (headers['content-type'] ?? '').match(/^multipart\/[^;]+;.*boundary="?([^";]+)"?/i)?.[1]
+  if (boundary) {
+    const parts = body.split(`--${boundary}`).slice(1, -1).map(part => parse(part.replace(/^\r\n/, '')))
+    const of = type => parts.find(part => (part.headers['content-type'] ?? '').toLowerCase().startsWith(type))?.text
+    return { headers, subject: decodeWords(headers.subject ?? ''), text: of('text/plain') ?? '', html: of('text/html') ?? '' }
+  }
   const encoding = (headers['content-transfer-encoding'] ?? '').toLowerCase()
   if (encoding === 'base64') body = Buffer.from(body.replace(/\s+/g, ''), 'base64').toString('utf8')
   else if (encoding === 'quoted-printable') body = Buffer.from(body.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))), 'latin1').toString('utf8')
-  return { headers, subject: decodeWords(headers.subject ?? ''), text: body }
+  return { headers, subject: decodeWords(headers.subject ?? ''), text: body.replace(/\r\n$/, '') }
 }
 
 /** RFC 2047 encoded words (`=?UTF-8?B?…?=`, `=?UTF-8?Q?…?=`). */
