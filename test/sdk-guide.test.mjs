@@ -13,7 +13,7 @@ import { LOCAL_TOOL_NAMES, Miraleaf } from '../sdk/miraleaf.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const sdkFile = path.join(root, 'sdk/miraleaf.mjs')
-const NAMES = ['polish', 'comments', 'cite', 'review', 'revise', 'submit', 'library', 'read', 'requests']
+const NAMES = ['polish', 'comments', 'cite', 'review', 'revise', 'submit', 'library', 'read', 'requests', 'verify', 'results']
 
 test('playbooks: one file each, and they name only tools and arguments that exist', () => {
   assert.deepEqual(playbooks.map(entry => entry.name), NAMES)
@@ -29,7 +29,7 @@ test('playbooks: one file each, and they name only tools and arguments that exis
     assert.ok(named.length >= 3, entry.name)
     for (const name of named) assert.ok(known.has(name), `${entry.name}.md names \`${name}\`, which is neither a tool nor an argument of one`)
     // A playbook that sends the agent to another one names one that exists.
-    for (const [, other] of entry.body.matchAll(/`(polish|comments|cite|review|revise|submit|library|read|requests)`/g)) assert.ok(NAMES.includes(other))
+    for (const [, other] of entry.body.matchAll(/`(polish|comments|cite|review|revise|submit|library|read|requests|verify|results)`/g)) assert.ok(NAMES.includes(other))
     assert.ok([...entry.body.matchAll(/`([a-z]+(?:_[a-z]+)+)/g)].some(match => tools.has(match[1])), `${entry.name} names a tool`)
   }
 })
@@ -71,7 +71,7 @@ test('guide: over HTTP, as MCP prompts, through the stdio server and the command
 
     // The first call most agents make says where the playbooks are; the built-in agent has its own prompt and is not told.
     const overview = await miraleaf.project().overview()
-    assert.match(overview.playbooks, /guide tool \(topics: polish, comments, cite, review, revise, submit, library, read, requests\)/)
+    assert.match(overview.playbooks, /guide tool \(topics: polish, comments, cite, review, revise, submit, library, read, requests, verify, results\)/)
     const ctx = { projectId, user, services: app.services, context: () => null, thread: () => null }
     assert.equal(JSON.parse((await callBuiltin('project_overview', {}, ctx)).text).playbooks, undefined)
     // Nor is it offered the guide: without plugins of the person's there is nothing in it that its prompt does not say.

@@ -9,9 +9,10 @@ import desktop from './desktop.js'
 import references from './references.js'
 import agents from './agents.js'
 import email from './email.js'
+import research from './research.js'
 
 // Strings of plugins (web/src/plugins/*.strings.js, web/src/plugins.js); none in a plain install.
 const pluginStrings = Object.values(import.meta.glob('../plugins/*.strings.js', { eager: true, import: 'default' }))
 
 /** Dictionaries kept next to their feature instead of in web/src/i18n.js. */
-export const featureStrings = [submit, checks, revision, exportStrings, libraryImport, visual, reviewerJournal, desktop, references, agents, email, ...pluginStrings]
+export const featureStrings = [submit, checks, revision, exportStrings, libraryImport, visual, reviewerJournal, desktop, references, agents, email, research, ...pluginStrings]

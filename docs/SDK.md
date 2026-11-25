@@ -31,7 +31,22 @@ A token never has more than its owner's role: a viewer's token reads and comment
 
 In the app: the plug at the top of a project's Agent panel opens *Connect an agent* (`web/src/components/ConnectAgent.jsx`). It makes an `agent` token bound to that project, gives what to paste for Claude Code, Codex or any MCP client (and, with *PDFs on this computer* ticked, the form that runs the one-file client), and shows the token as connected once the agent has called with it. The page people are sent to is `/help/agents` (`web/src/pages/Help.jsx`, text in `web/src/help/agents.js`, both languages, readable signed out): how to connect, what to say, where the results are, what to do when something fails. Its *Community* links come from `MIRALEAF_WEBSITE_URL` and `MIRALEAF_DISCORD_URL` (an empty value hides one).
 
-By hand, the same thing:
+### Without a token: OAuth
+
+An agent can also connect by the address alone (`lib/oauth.mjs`). The MCP endpoint answers an unauthenticated call with 401 and `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/api/sdk/projects/<id>/mcp"` (RFC 9728); the client reads the metadata there and at `/.well-known/oauth-authorization-server`, registers itself (`POST /oauth/register`, RFC 7591; public clients only, redirects to `http://localhost`, `127.0.0.1`, `[::1]` or `https`), and sends the person to `/oauth/authorize`, the consent page of the app (`web/src/pages/OAuthConsent.jsx`): who asks, what it may do (`agent` by default, or `full`), for which project (the one the address names, else one they choose or all). Allowing sends the browser back to the client with a code, which it exchanges at `POST /oauth/token` with its PKCE verifier (S256; a code works once, for ten minutes). What the client gets is an ordinary access token of the person's, named after the client, listed under Account → Access tokens and revoked there; it does not expire, so there is no refresh token.
+
+```bash
+claude mcp add --transport http miraleaf https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp
+# then /mcp in Claude Code → miraleaf → Authenticate
+codex mcp add miraleaf --url https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp
+codex mcp login miraleaf
+```
+
+The *Connect an agent* dialog shows these before a token is made. Tested with the MCP SDK's own client (what MCP clients such as Claude Code build on): discovery, registration, consent, exchange, the tools listed with the token (`test/oauth.test.mjs`). Not run: the browser step inside Claude Code's and Codex's own `/mcp` and `login` commands.
+
+For scripts and agents started from a terminal, the one-file client does the same and keeps the result: `node miraleaf.mjs connect https://miraleaf.lunemira.com [--project <id>] [--full] [--agent claude|codex]` opens the consent page in the browser, waits for the answer on `127.0.0.1`, and saves address, token and project in `~/.miraleaf/config.json` (mode 600; `MIRALEAF_CONFIG` names another file), which the client reads when `MIRALEAF_URL` and `MIRALEAF_TOKEN` are not set; `--agent` then installs the plugin for that agent. `node miraleaf.mjs doctor` checks what stands between the computer and the server — Node, the address, OAuth offered, the token (wrong or revoked), the project, the MCP endpoint (tools listed), the PDF folder and reader, and whether `claude mcp list` / `codex mcp list` have the server — and prints the fix for each failure.
+
+### By hand, with a token
 
 Claude Code (checked with 2.1.316: `claude mcp list` reports the server connected):
 
@@ -158,6 +173,13 @@ With Codex (`gpt-6-luna`, one run, `e2e/scratch/codex-plugin.mjs`): a plugin who
 | `ontology_overview`, `ontology_context`, `ontology_search` | the experiment–code–paper graph | viewer |
 | `ontology_add_claim`, `ontology_add_node`, `ontology_link` | add to the graph | editor |
 | `review_insights`, `openreview_paper`, `reviewer_methodology` | what the built-in agent consults when polishing for submission | viewer |
+| `identify_agent` | say which model the agent is (and the tool that runs it, when its client does not tell): kept with the token, it goes into the project's record of AI use; answers without a project too | viewer |
+| `bib_audit` | every entry of the project's .bib files held to where its paper is recorded (DOI at Crossref, arXiv id at arXiv, else the title on arXiv, Crossref, DBLP, OpenReview): verified, mismatch (fields named, an entry rewritten from the record offered as `fix`), hijacked, not-found, unverifiable, confirmed; about 40 s a call, `remaining` says what is left (docs/LIBRARY.md) | viewer |
+| `citation_contexts`, `citation_record` | every citation with the sentence that makes it and the library item of each cited work; a verdict on whether the work supports the sentence, with the passage it rests on checked against the pages that were read; a doubt becomes a comment for the authors (docs/LIBRARY.md) | viewer to read, editor to record |
+| `ontology_log_run` | runs of an experiment loop into the experiment graph: as objects, or `log`, a whole results.tsv / CSV / JSON Lines file (docs/ONTOLOGY.md) | editor |
+| `claim_check` | what an agent found holding a claim to its runs and metrics (consistent, inconsistent, unbacked); a person confirms it | editor |
+| `put_file` | offer a whole file the caller's code made (a figure as `data_base64`, a generated table as `text`), new or in place of one, from a `run`; a person accepts it; `accept_proposal` / `reject_proposal` and `list_proposals` handle these offers too | editor |
+| `ai_use_statement` | what agents did in the project, by agent, kind of work and section, and a draft of the AI-use statement (`style` venue, guide or journal) | viewer |
 
 Library tools (the caller's own library; they also answer without a project, at `/api/sdk/tools/…`):
 
@@ -177,7 +199,15 @@ Library tools (the caller's own library; they also answer without a project, at 
 | `library_aspects`, `library_apply_extraction` | what a collection asks of every source, and filing the answers with checked quotes |
 | `library_remove` | delete an item (`full` token) |
 
+`cite` takes `support` as well: the passage of the cited work the sentence rests on (`quote`, `page`, and the `text` of the pages read, which the quote is checked against), kept as that citation's check.
+
 A caller only sees the tools it may use: `accept_proposal` is not listed to an `agent` token, `propose_edit` not to a viewer. The built-in agent gets the same list as an `agent` token, less the tools that need the caller's own computer (`library_set_references`, `library_aspects`, `library_apply_extraction`), that play a review the server runs itself, or that work through the request queue.
+
+## The record of AI use
+
+Whatever an agent writes through these tools — a proposal, a comment, a review comment, a file offered, a citation's or a claim's check — is filed under the agent that did it (`lib/agent/identity.mjs`, table `ai_use`, `lib/aiuse.mjs`): the built-in agent with its backend and model, an outside one with the name of its token, the client and version it named itself as when it connected (MCP `initialize`; the one-file client sends `x-miraleaf-client`, from `MIRALEAF_AGENT` or what Claude Code and Codex set for the commands they run), and the model it said it is (`identify_agent`; the official rules ask for it once per session). People's decisions are recorded with it: what was accepted (words written anew, in which section) and rejected. Proposals and comments show the agent by that name ("Claude Code 2.1.316 (claude-opus-5-5)").
+
+From the record come the *AI use* card of Submit → Export and `ai_use_statement`: per agent what was proposed, accepted and rejected, and a draft of the statement in three forms — `venue` (the paragraph conference and journal policies ask for), `guide` (the Chinese guideline on AIGC in academic publishing, 指南3.0: tool and version, time of use, parts, purpose) and `journal` (Chinese journals: tool, purpose, scope). The draft comes with notes for the authors: only what happened in Miraleaf is recorded, a model an agent did not name is missing, proposals made before the record began (a database from before it) are counted under an unnamed agent. The Submit checks warn when AI suggestions were accepted and the paper has no AI-use statement (docs/SUBMISSION.md). The record is a tool for disclosure, not proof of who wrote what: text pasted in from elsewhere is a person's edit to it.
 
 ## The answer to an edit
 
@@ -342,7 +372,9 @@ const { citations, mostCitedOutside } = await library.network()
 
 Also on the library: `collections()`, `item(id)`, `createCollection(name)`, `copy(id, collectionId)`, `annotate(id, { page, text, note })`, `aspects()`, `applyExtraction()`, `local.import(file)`, `local.text(item)`, `local.pdf(item)`; on a project: `startReview()`, `reviewComment()`, `submitReview()`, `review()`, and for what was asked in the app `requests({ wait })`, `nextRequest({ timeoutMs })`, `takeRequest(id)`, `replyRequest(id, text, { progress })`, `finishRequest(id, { text, failed })`.
 
-Also: `overview()`, `userContext()`, `createFile(path, content, { rationale })`, `reject(id, { hunk })`, `compile()`, `lookupReference({ query | arxiv | doi })`, `tools()`, and `call(name, args)` for any tool by name. A refusal is a `MiraleafError` with the server's message and HTTP `status`. Defaults come from `MIRALEAF_URL`, `MIRALEAF_TOKEN` and `MIRALEAF_PROJECT`.
+Also: `overview()`, `userContext()`, `createFile(path, content, { rationale })`, `reject(id, { hunk })`, `compile()`, `lookupReference({ query | arxiv | doi })`, `tools()`, and `call(name, args)` for any tool by name. A refusal is a `MiraleafError` with the server's message and HTTP `status`. Defaults come from `MIRALEAF_URL`, `MIRALEAF_TOKEN` and `MIRALEAF_PROJECT`, else from what `connect` saved.
+
+For the references, the numbers and the record: `bibAudit({ keys, again })`, `citations({ path, key, uncheckedOnly })`, `recordCitation({ path, key, verdict, quote, page, pages, note })`, `logRuns({ runs } | { log: { text, name } })`, `claimCheck(claimId, outcome, note)`, `putFile(path, { data | text, run, rationale })`, `aiUse({ style, language })`, and on the client `identify(model)`. Outside the class: `connect(url, { project, scope })` (OAuth from a terminal, `authorize(url)` to open the page some other way) and `doctor({ url, token, project })`.
 
 ## Command line
 
@@ -371,6 +403,15 @@ node miraleaf.mjs library network                           # who cites whom, wh
 node miraleaf.mjs library published <item-id> --apply       # a preprint becomes its published paper
 node miraleaf.mjs cite <item-id> --in sections/intro.tex --after "as shown" --pages 33-35
 node miraleaf.mjs library tag <item-id> --add few-shot
+
+node miraleaf.mjs connect https://miraleaf.lunemira.com      # approve in the browser; saved in ~/.miraleaf/config.json
+node miraleaf.mjs doctor                                     # what is wrong, with the fix
+node miraleaf.mjs audit                                      # every .bib entry against its record
+node miraleaf.mjs citations --unchecked                      # citations and their sentences, not checked yet
+node miraleaf.mjs log-runs results.tsv                       # a loop's log into the experiment graph
+node miraleaf.mjs put plots/ratio.png figures/ratio.png --run results#2 -m "Regenerated"
+node miraleaf.mjs ai-use --style guide                       # the AI-use statement, drafted from the record
+node miraleaf.mjs identify claude-opus-5-5                   # which model you are, for that record
 ```
 
 `edit`, `new`, `cite`, `proposals`, `diff`, `accept` and `reject` print the git diff on standard output and the details on standard error, so `node miraleaf.mjs diff | git apply` brings pending changes into a local copy. `--json` prints the whole answer as JSON instead. A failure is one line on standard error and exit status 1.

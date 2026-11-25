@@ -410,7 +410,8 @@ function bibliography(analysis, texts) {
  * `files`: the project's files ({ path, size }); `images`: project path →
  * imageInfo for the figure files; `texts`: path → text of every text file.
  */
-export function checkSubmission({ analysis, profile: given, files = [], images = {}, texts = {}, engine = 'pdflatex', pages = null }) {
+// `ai`: what the project's AI-use record holds ({ accepted, events }; lib/aiuse.mjs), or null where nothing is recorded.
+export function checkSubmission({ analysis, profile: given, files = [], images = {}, texts = {}, engine = 'pdflatex', pages = null, ai = null, extra = [] }) {
   const profile = normalizeProfile(given)
   const counts = submissionCounts(analysis, texts)
   // `pages`: { count, stale } of the last compiled PDF, `stale` when the project changed after it; null when there is none.
@@ -452,6 +453,14 @@ export function checkSubmission({ analysis, profile: given, files = [], images =
     const label = both(STATEMENTS[key].zh, STATEMENTS[key].en)
     if (found) push(`statement.${key}`, 'ok', label, both('已有', 'Present'), found)
     else push(`statement.${key}`, 'error', label, both('缺少这一声明', 'Statement missing'))
+  }
+
+  // AI use: suggestions from agents were accepted into the paper, and it does not say so.
+  if (ai?.accepted && !profile.statements.includes('aiUse')) {
+    const found = analysis.statements.find(statement => statement.kind === 'aiUse')
+    const label = both(STATEMENTS.aiUse.zh, STATEMENTS.aiUse.en)
+    if (found) push('statement.aiUse', 'ok', label, both('已有', 'Present'), found)
+    else push('statement.aiUse', 'warn', label, both(`接受过 ${ai.accepted} 条 AI 修改，正文没有 AI 使用声明`, `${ai.accepted} AI suggestion${ai.accepted > 1 ? 's were' : ' was'} accepted; the paper has no AI-use statement`))
   }
 
   // Structured abstract.
@@ -568,6 +577,8 @@ export function checkSubmission({ analysis, profile: given, files = [], images =
   for (const marker of analysis.markers.slice(0, 30)) push(`marker.${marker.path}.${marker.line}.${marker.kind}`, 'warn', markerLabel[marker.kind], both(marker.text, marker.text), marker)
   if (analysis.markers.length > 30) push('marker.more', 'warn', markerLabel.todo, both(`另有 ${analysis.markers.length - 30} 处`, `${analysis.markers.length - 30} more`))
 
+  // Checks the server keeps outside the text (the bibliography audit, citation checks): passed in as findings already made.
+  for (const finding of extra) findings.push(finding)
   findings.sort((a, b) => ORDER[a.level] - ORDER[b.level])
   return { counts, findings }
 }

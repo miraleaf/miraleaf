@@ -1,0 +1,141 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
+import { boot, client } from './helpers.mjs'
+
+/**
+ * OAuth on the MCP endpoint (lib/oauth.mjs): an agent that knows only the
+ * address is told where the metadata is, registers itself, sends the person to
+ * the consent page, and gets an ordinary access token back — driven here by
+ * the MCP SDK's own client, as an MCP client such as Claude Code does it, and
+ * by the one-file SDK's `connect`.
+ */
+
+/** What an MCP client keeps between the steps, and the browser step done by the signed-in person. */
+function provider(redirectUrl, approve) {
+  const kept = {}
+  return {
+    kept,
+    get redirectUrl() { return redirectUrl },
+    get clientMetadata() { return { client_name: 'Claude Code', redirect_uris: [redirectUrl], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' } },
+    clientInformation: () => kept.client,
+    saveClientInformation: info => { kept.client = info },
+    tokens: () => kept.tokens,
+    saveTokens: tokens => { kept.tokens = tokens },
+    saveCodeVerifier: verifier => { kept.verifier = verifier },
+    codeVerifier: () => kept.verifier,
+    redirectToAuthorization: async url => { kept.code = await approve(url) },
+  }
+}
+
+test('OAuth: discovery, registration, consent, token — as an MCP client and as the SDK does it', { timeout: 60_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const alice = client(app.base)
+  await alice.register('alice-oauth@example.com', 'Alice')
+  const { data: { id: projectId } } = await alice.post('/api/projects', { name: 'Paper', template: 'blank' })
+  const endpoint = `${app.base}/api/sdk/projects/${projectId}/mcp`
+
+  /** The person in their browser: the consent page reads the request, they allow it, the browser goes to the redirect. */
+  const approve = async (url, choice = {}) => {
+    const params = Object.fromEntries(new URL(url).searchParams)
+    const { status, data } = await alice.get(`/api/oauth/authorize?${new URLSearchParams(params)}`)
+    assert.equal(status, 200, JSON.stringify(data))
+    const decided = await alice.post('/api/oauth/authorize', { ...params, approve: true, chosen_scope: 'agent', ...choice })
+    return new URL(decided.data.redirect).searchParams.get('code')
+  }
+
+  await t.test('the endpoint says where to authorise; the metadata names the server', async () => {
+    const refused = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    assert.equal(refused.status, 401)
+    assert.equal(refused.headers.get('www-authenticate'), `Bearer resource_metadata="${app.base}/.well-known/oauth-protected-resource/api/sdk/projects/${projectId}/mcp"`)
+    const resource = await (await fetch(`${app.base}/.well-known/oauth-protected-resource/api/sdk/projects/${projectId}/mcp`)).json()
+    assert.deepEqual([resource.resource, resource.authorization_servers], [endpoint, [app.base]])
+    const server = await (await fetch(`${app.base}/.well-known/oauth-authorization-server`)).json()
+    assert.deepEqual([server.issuer, server.code_challenge_methods_supported, server.token_endpoint_auth_methods_supported], [app.base, ['S256'], ['none']])
+    assert.equal((await fetch(`${app.base}/.well-known/oauth-protected-resource/elsewhere`)).status, 404)
+  })
+
+  await t.test('an MCP client connects with nothing but the address', async () => {
+    const redirect = 'http://localhost:43123/callback'
+    const auth = provider(redirect, approve)
+    const first = new Client({ name: 'claude-code', version: '2.1.316' })
+    await assert.rejects(first.connect(new StreamableHTTPClientTransport(new URL(endpoint), { authProvider: auth })), error => error instanceof UnauthorizedError)
+    assert.ok(auth.kept.client?.client_id && auth.kept.code)
+    const transport = new StreamableHTTPClientTransport(new URL(endpoint), { authProvider: auth })
+    await transport.finishAuth(auth.kept.code)
+    assert.match(auth.kept.tokens.access_token, /^ml_/)
+    const mcp = new Client({ name: 'claude-code', version: '2.1.316' })
+    await mcp.connect(transport)
+    const tools = (await mcp.listTools()).tools.map(tool => tool.name)
+    assert.ok(tools.includes('propose_edit') && !tools.includes('accept_proposal'), 'an agent token by default')
+    await mcp.close()
+    // The token is the person's, named after the client, bound to the project the address named, and listed for revoking.
+    const listed = (await alice.get('/api/tokens')).data.find(token => token.name === 'Claude Code')
+    assert.deepEqual([listed.scope, listed.projectId], ['agent', projectId])
+    await alice.del(`/api/tokens/${listed.id}`)
+    assert.equal((await fetch(`${app.base}/api/sdk`, { headers: { authorization: `Bearer ${auth.kept.tokens.access_token}` } })).status, 401)
+  })
+
+  await t.test('what is refused: other redirects, a wrong verifier, a code used twice, a refusal', async () => {
+    const register = body => fetch(`${app.base}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    assert.equal((await register({ client_name: 'x', redirect_uris: ['http://evil.example/callback'] })).status, 400)
+    const made = await (await register({ client_name: 'Codex', redirect_uris: ['http://127.0.0.1:5555/cb'] })).json()
+    const verifier = 'v'.repeat(64)
+    const params = { response_type: 'code', client_id: made.client_id, redirect_uri: 'http://127.0.0.1:5555/cb', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: 's1' }
+    // A redirect the client did not register is not sent anything.
+    assert.equal((await alice.get(`/api/oauth/authorize?${new URLSearchParams({ ...params, redirect_uri: 'http://127.0.0.1:5555/other' })}`)).status, 400)
+    // Signed out, the consent route answers nothing.
+    assert.equal((await fetch(`${app.base}/api/oauth/authorize?${new URLSearchParams(params)}`)).status, 401)
+    const token = body => fetch(`${app.base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) })
+    const code = new URL((await alice.post('/api/oauth/authorize', { ...params, approve: true })).data.redirect).searchParams.get('code')
+    const wrong = await token({ grant_type: 'authorization_code', code, redirect_uri: params.redirect_uri, client_id: made.client_id, code_verifier: 'w'.repeat(64) })
+    assert.deepEqual([wrong.status, (await wrong.json()).error], [400, 'invalid_grant'])
+    // The code was used by that attempt: the right verifier comes too late.
+    assert.equal((await token({ grant_type: 'authorization_code', code, redirect_uri: params.redirect_uri, client_id: made.client_id, code_verifier: verifier })).status, 400)
+    const fresh = new URL((await alice.post('/api/oauth/authorize', { ...params, approve: true, chosen_scope: 'full' })).data.redirect).searchParams.get('code')
+    const granted = await (await token({ grant_type: 'authorization_code', code: fresh, redirect_uri: params.redirect_uri, client_id: made.client_id, code_verifier: verifier })).json()
+    assert.deepEqual([granted.token_type, granted.scope], ['Bearer', 'full'])
+    const denied = new URL((await alice.post('/api/oauth/authorize', { ...params, approve: false })).data.redirect)
+    assert.deepEqual([denied.searchParams.get('error'), denied.searchParams.get('state'), denied.searchParams.get('code')], ['access_denied', 's1', null])
+  })
+
+  await t.test('the SDK: connect saves the token, doctor finds everything in order', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-connect-'))
+    const saved = path.join(dir, 'config.json')
+    process.env.MIRALEAF_CONFIG = saved
+    try {
+      const { connect, doctor, Miraleaf } = await import(`../sdk/miraleaf.mjs?connect=${Date.now()}`)
+      const result = await connect(app.base, { project: projectId, name: 'Codex', authorize: async url => {
+        const code = await approve(url)
+        const redirect = new URL(new URL(url).searchParams.get('redirect_uri'))
+        redirect.searchParams.set('code', code)
+        redirect.searchParams.set('state', new URL(url).searchParams.get('state'))
+        await fetch(redirect)
+      } })
+      assert.deepEqual([result.user, result.project, result.scope], ['Alice', projectId, 'agent'])
+      assert.equal(fs.statSync(saved).mode & 0o777, 0o600)
+      const stored = JSON.parse(fs.readFileSync(saved, 'utf8'))
+      assert.deepEqual([stored.url, stored.project], [app.base, projectId])
+      // The client and the doctor read what connect saved.
+      const checks = await doctor({ url: stored.url, token: stored.token, project: stored.project })
+      assert.ok(['node', 'server', 'oauth', 'token', 'project', 'mcp'].every(name => checks.find(check => check.name === name)?.ok), JSON.stringify(checks.filter(check => !check.ok)))
+      assert.match(checks.find(check => check.name === 'mcp').found, /\d+ tools/)
+      assert.equal((await new Miraleaf({ url: stored.url, token: stored.token }).whoami()).user.name, 'Alice')
+      // A revoked token is what the doctor says it is.
+      const listed = (await alice.get('/api/tokens')).data.find(token => token.name === 'Codex' && token.projectId === projectId)
+      await alice.del(`/api/tokens/${listed.id}`)
+      const after = await doctor({ url: stored.url, token: stored.token, project: stored.project })
+      assert.match(after.find(check => check.name === 'token').fix, /revoked/)
+    } finally {
+      delete process.env.MIRALEAF_CONFIG
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Bot, CornerDownLeft, Hourglass, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
-import { del, post, relativeTime } from '../api.js'
+import { del, get, post, relativeTime } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
 import { ConnectAgent } from './ConnectAgent.jsx'
 import { AgentPlugins } from './AgentPlugins.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
+import { FileOfferCard } from './FileOfferCard.jsx'
 import { slot } from '../plugins.js'
 
 // A mark while someone else pays for this person's AI here, where a deployment decides that (web/src/plugins.js).
@@ -169,11 +170,15 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
 export function ReviewPanel({ projectId, proposals, canEdit, onJump, onShowComment }) {
   const { t } = useI18n()
   const open = proposals.filter(proposal => proposal.status === 'open')
+  // Whole files agents offered (a figure their code made): read again whenever the proposals change.
+  const [offers, setOffers] = useState([])
+  useEffect(() => { get(`/api/projects/${projectId}/file-proposals`).then(setOffers).catch(() => setOffers([])) }, [projectId, proposals])
   return (
     <div className="panel">
-      <div className="panel-head"><span className="strong">{t('review')}</span><span className="badge">{open.length}</span></div>
+      <div className="panel-head"><span className="strong">{t('review')}</span><span className="badge">{open.length + offers.length}</span></div>
       <div className="panel-scroll">
-        {!open.length && <p className="muted small pad">{t('noProposals')}</p>}
+        {!open.length && !offers.length && <p className="muted small pad">{t('noProposals')}</p>}
+        {offers.map(offer => <FileOfferCard key={offer.id} projectId={projectId} offer={offer} canEdit={canEdit} />)}
         {open.map(proposal => <ReviewCard key={proposal.id} projectId={projectId} proposal={proposal} canEdit={canEdit} onJump={onJump} onShowComment={onShowComment} />)}
       </div>
     </div>

@@ -67,7 +67,7 @@ test('one tool layer: what an outside agent, a full token and the built-in agent
   assert.ok(builtinSchemas({ review: {} }).some(tool => tool.name === 'review_comment'))
   // Without a project: the library, and nothing that writes into a paper.
   const alone = names({ projectId: null, role: 'viewer', scope: 'agent' })
-  assert.ok(alone.every(name => name.startsWith('library_') || name === 'guide') && alone.includes('library_search') && !alone.includes('cite'))
+  assert.ok(alone.every(name => name.startsWith('library_') || name === 'guide' || name === 'identify_agent') && alone.includes('library_search') && !alone.includes('cite'))
   // A viewer of the project still manages their own library.
   const viewer = names({ projectId: 'p', role: 'viewer', scope: 'agent' })
   assert.ok(viewer.includes('library_add') && !viewer.includes('cite') && !viewer.includes('review_start'))
@@ -159,7 +159,7 @@ test('SDK library: search, classify, link and cite in one place', { timeout: 60_
     await assert.rejects(library.item(copied.id), error => error.status === 404)
     // The library answers without a project; citing needs one.
     assert.equal((await fetch(`${app.base}/api/sdk/tools/cite`, { method: 'POST', headers: { authorization: `Bearer ${agentToken}`, 'content-type': 'application/json' }, body: '{}' })).status, 400)
-    assert.ok((await (await fetch(`${app.base}/api/sdk/tools`, { headers: { authorization: `Bearer ${agentToken}` } })).json()).every(tool => tool.name.startsWith('library_') || tool.name === 'guide'))
+    assert.ok((await (await fetch(`${app.base}/api/sdk/tools`, { headers: { authorization: `Bearer ${agentToken}` } })).json()).every(tool => tool.name.startsWith('library_') || tool.name === 'guide' || tool.name === 'identify_agent' || name === 'identify_agent'))
 
     /* Citing. The paper already cites one of them under its own key: that key is used, nothing is proposed. */
     const refs = await text('refs.bib')

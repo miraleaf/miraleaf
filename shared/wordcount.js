@@ -63,6 +63,7 @@ export const STATEMENTS = {
   funding: { zh: '基金 / 资助', en: 'Funding', pattern: /^funding\b|\bfunding (sources?|statement|information|acknowledge?ments?)|financial (support|disclosure)|grant (support|information)|基金(项目|资助|支持)|资助(项目|信息|来源|声明)|项目资助|经费(来源|支持)/i },
   ethics: { zh: '伦理声明', en: 'Ethics', pattern: /ethic(s|al) (statement|approval|declarations?|considerations?|review|compliance)|^ethics\b|institutional review board|\birb (approval|statement)|informed consent|consent to participate|compliance with ethical standards|伦理(学)?(声明|审查|审批|批准|委员会)|知情同意/i },
   acknowledgements: { zh: '致谢', en: 'Acknowledgements', pattern: /^acknowledge?ments?\b|^acknowledge?ments? and|^acks?$|致\s*谢|鸣\s*谢/i },
+  aiUse: { zh: 'AI 使用声明', en: 'AI use', pattern: /(use|usage|disclosure|declaration|statement) (of|on) (generative )?(ai|artificial intelligence|llms?|large language models?|ai[- ]assisted tech)|(generative )?\bai\b[- ](use|usage|disclosure|assistance|statement)|\bllms? (use|usage|disclosure)|(人工智能|生成式人工智能|\bAI\b|AIGC|大语言模型|大模型)\s*(工具)?\s*(使用|应用)?\s*(说明|声明|情况)/i },
 }
 
 /** Headings that only hold statements ("Declarations" with sub-headings). */
@@ -74,6 +75,7 @@ const STATEMENT_NAMES = {
   funding: 'funding', authorcontributions: 'authorContributions', contributions: 'authorContributions', authorcontribution: 'authorContributions',
   dataavailability: 'dataAvailability', codeavailability: 'codeAvailability', conflictsofinterest: 'competingInterests', competinginterests: 'competingInterests', conflictofinterest: 'competingInterests',
   institutionalreview: 'ethics', informedconsent: 'ethics', ethics: 'ethics',
+  aiuse: 'aiUse', aidisclosure: 'aiUse', llmusage: 'aiUse', aistatement: 'aiUse',
 }
 
 /** The statements a title names, e.g. "Data and code availability" → both. */

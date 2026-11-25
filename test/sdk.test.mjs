@@ -270,7 +270,7 @@ test('SDK: MCP over HTTP and over stdio, and the command line', { timeout: 60_00
     await short.close()
     const libraryOnly = await connect(`${app.base}/api/sdk/mcp`, unbound)
     const libraryTools = (await libraryOnly.listTools()).tools.map(tool => tool.name)
-    assert.ok(libraryTools.includes('library_search') && libraryTools.every(name => name.startsWith('library_') || name === 'guide'))
+    assert.ok(libraryTools.includes('library_search') && libraryTools.every(name => name.startsWith('library_') || name === 'guide' || name === 'identify_agent'))
     assert.match(text(await libraryOnly.callTool({ name: 'read_file', arguments: { path: 'main.tex' } })), /works on a project/)
     await libraryOnly.close()
     await assert.rejects(connect(`${app.base}/api/sdk/projects/${projectId}/mcp`, 'ml_wrong'))

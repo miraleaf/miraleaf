@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Database, Download, FileBarChart2, FileCode2, FolderSearch, GitCommitHorizontal, Info, Link2, Play, Plus, Quote, Sparkles, Trash2, Unlink } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Database, Download, FileBarChart2, FileCode2, FolderSearch, GitCommitHorizontal, Info, Link2, Play, Plus, Quote, Sparkles, Trash2, Unlink } from 'lucide-react'
 import { del, post } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
 import { LocalScan } from './LocalScan.jsx'
+import { droppedRun } from '@shared/runlog.js'
 
 const kindIcon = { claim: Quote, artifact: FileBarChart2, run: Play, code: FileCode2, commit: GitCommitHorizontal, dataset: Database }
 const kindOrder = ['claim', 'artifact', 'run', 'code', 'commit', 'dataset']
@@ -76,6 +77,8 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
   const [allCode, setAllCode] = useState(false)
+  // Runs an experiment loop threw away (discard, crash) stay in the graph, out of sight unless asked for.
+  const [showDropped, setShowDropped] = useState(false)
   const byId = useMemo(() => new Map((data?.nodes ?? []).map(node => [node.id, node])), [data])
   if (!data) return <div className="panel"><p className="pad muted">…</p></div>
   const { lint } = data
@@ -177,7 +180,11 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
                   <Quote size={13} className="leaf" />
                   <button className="link strong" onClick={() => onJump(claim.location?.file, claim.location?.line)}>{claim.title}</button>
                   {!evidence.length && <span className="role-pill warn">{t('unsupported')}</span>}
+                  {claim.verification?.state === 'confirmed' && <span className="claim-state confirmed" title={`${claim.verification.by} · ${claim.verification.at?.slice(0, 10)}${claim.verification.checked ? ` · ${claim.verification.checked.agent}: ${claim.verification.checked.note}` : ''}`}><BadgeCheck size={10} /> {t('claimConfirmed')}</span>}
+                  {claim.verification?.state === 'agent-checked' && <span className={`claim-state ${claim.verification.outcome === 'consistent' ? '' : 'warn'}`} title={`${claim.verification.agent ?? ''}: ${claim.verification.note}`}>{t('claimChecked')} · {t(`claimOutcome_${claim.verification.outcome}`)}</span>}
                   <span className="grow" />
+                  {canEdit && claim.verification?.state !== 'confirmed' && <button className="tiny" data-confirm={claim.id} title={t('claimConfirm')} onClick={() => act(() => post(`/api/projects/${projectId}/ontology/nodes/${claim.id}/confirm`, { confirmed: true }))}><BadgeCheck size={11} />{t('claimConfirm')}</button>}
+                  {canEdit && claim.verification?.state === 'confirmed' && <button className="tiny ghost" title={t('claimUnconfirm')} onClick={() => act(() => post(`/api/projects/${projectId}/ontology/nodes/${claim.id}/confirm`, { confirmed: false }))}>{t('claimUnconfirm')}</button>}
                   {canEdit && <button className="tiny ghost" title={t('quickEvidence')} onClick={() => onAskAgent(`请核对声明「${claim.title}」（id ${claim.id}）的证据：它引用的数值是否与关联实验一致？还缺哪些运行或代码链接？`)}><Sparkles size={11} /></button>}
                   {canEdit && <button className="tiny ghost danger" onClick={() => act(() => del(`/api/projects/${projectId}/ontology/nodes/${claim.id}`))}><Trash2 size={11} /></button>}
                 </div>
@@ -211,9 +218,12 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
                 </div>
               </div>
             ))}
-            {others.map(([kind, nodes]) => nodes.length > 0 && (
+            {others.map(([kind, all]) => all.length > 0 && (() => {
+              const dropped = kind === 'run' ? all.filter(node => droppedRun(node.status)).length : 0
+              const nodes = kind === 'run' && !showDropped ? all.filter(node => !droppedRun(node.status)) : all
+              return (
               <div key={kind}>
-                <h4 className="section-label">{t(kindLabel[kind])} ({nodes.length})</h4>
+                <h4 className="section-label">{t(kindLabel[kind])} ({nodes.length}){dropped > 0 && <button className="link small" onClick={() => setShowDropped(value => !value)} title={t('claimHideDropped')}> {showDropped ? '−' : '+'}{dropped} {t('claimDropped')}</button>}</h4>
                 {(kind === 'code' && !allCode ? nodes.filter(node => node.role !== 'library').slice(0, 30) : nodes).map(node => (
                   <div key={node.id} className={`node-row ${selected === node.id ? 'selected' : ''}`}>
                     <NodeChip node={node} onClick={() => setSelected(node.id)} />
@@ -236,7 +246,8 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
                 ))}
                 {kind === 'code' && !allCode && nodes.length > nodes.filter(node => node.role !== 'library').slice(0, 30).length && <button className="link small" onClick={() => setAllCode(true)}>{t('showAll')} ({nodes.length})</button>}
               </div>
-            ))}
+              )
+            })())}
             {selected && byId.get(selected) && <pre className="node-detail small">{JSON.stringify(byId.get(selected), (key, value) => ['anchor', 'selection'].includes(key) ? undefined : value, 2)}</pre>}
           </>
         )}
@@ -254,6 +265,9 @@ log_run("run-42", metrics={"acc": 0.684}, config={"lr": 3e-4},
 
 # or the CLI, from your training repo (records git HEAD):
 node Miraleaf/bin/miraleaf.mjs log-run --run-id run-42 --metric acc=0.684
+
+# a loop's whole log (results.tsv, CSV, JSON Lines), one run per row:
+node Miraleaf/bin/miraleaf.mjs log-run --from results.tsv
 
 # analyse the whole repo (same as the “${t('scanLocal')}” button; uploads a summary, not code):
 node Miraleaf/bin/miraleaf.mjs scan . --dry-run`}</pre>

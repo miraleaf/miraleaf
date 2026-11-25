@@ -29,6 +29,14 @@ export function connectSnippets({ agent, pdfs, origin, projectId, token, labels 
     : [{ label: 'URL', code: url }, { label: 'Header', code: `Authorization: Bearer ${token}` }]
 }
 
+/** Connecting by the address alone: the agent asks for a token itself and the person approves it in the browser (OAuth). */
+export function oauthSnippets({ agent, origin, projectId, labels }) {
+  const url = `${origin}/api/sdk/projects/${projectId}/mcp`
+  if (agent === 'claude') return [{ label: labels.terminal, code: `claude mcp add --transport http miraleaf ${url}` }]
+  if (agent === 'codex') return [{ label: labels.terminal, code: `codex mcp add miraleaf --url ${url}\ncodex mcp login miraleaf` }]
+  return [{ label: 'URL (OAuth)', code: url }]
+}
+
 /** Connect an agent of the person's own (Claude Code, Codex, any MCP client) to this project: a token, and what to paste. */
 export function ConnectAgent({ projectId, onClose }) {
   const { t, lang } = useI18n()
@@ -55,7 +63,9 @@ export function ConnectAgent({ projectId, onClose }) {
     } catch (problem) { setError(problem.message) }
   }
 
-  const snippets = fresh ? connectSnippets({ agent, pdfs, origin: location.origin, projectId, token: fresh.token, labels: { terminal: t('agentPasteTerminal') } }) : []
+  // Before a token is made: the address alone, for agents that sign in through the browser (not with local PDFs, which run a command).
+  const snippets = fresh ? connectSnippets({ agent, pdfs, origin: location.origin, projectId, token: fresh.token, labels: { terminal: t('agentPasteTerminal') } })
+    : pdfs ? [] : oauthSnippets({ agent, origin: location.origin, projectId, labels: { terminal: `${t('agentPasteTerminal')} · ${t('agentOAuth')}` } })
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal connect-agent" onClick={event => event.stopPropagation()}>

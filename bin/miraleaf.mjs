@@ -63,12 +63,15 @@ async function logRun(argv) {
       config: { type: 'string', multiple: true },
       dataset: { type: 'string', multiple: true },
       artifact: { type: 'string', multiple: true },
+      from: { type: 'string' },
+      prefix: { type: 'string' },
       'no-git': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h' },
     },
   })
-  if (values.help || !values['run-id']) {
+  if (values.help || (!values['run-id'] && !values.from)) {
     console.log(`Usage: miraleaf log-run --run-id ID [options]
+       miraleaf log-run --from results.tsv [--prefix NAME]
 
   --server URL           Miraleaf URL (or MIRALEAF_URL)
   --project ID           project id (or MIRALEAF_PROJECT)
@@ -77,10 +80,34 @@ async function logRun(argv) {
   --config k=v           repeatable hyper-parameters
   --dataset name@ver     repeatable
   --artifact title=path[#label]   repeatable, e.g. "Main table=results/main.csv#tab:main"
-  --no-git               do not record the current git commit`)
+  --from FILE            a loop's whole log: results.tsv (commit, metric, status, description), any CSV or
+                         TSV with a header row, or JSON Lines — one run per row; logging it again updates
+                         the runs it had and adds the new ones (a row without an id is FILE#line)
+  --prefix NAME          name rows without an id NAME#line instead
+  --no-git               do not record the current git commit (with --from: the repository's address)`)
     process.exit(values.help ? 0 : 1)
   }
   for (const key of ['server', 'project', 'token']) if (!values[key]) throw new Error(`--${key} is required`)
+  if (values.from) {
+    const { parseRunLog } = await import('../shared/runlog.js')
+    const runs = parseRunLog(readFileSync(values.from, 'utf8'), path.basename(values.from), { prefix: values.prefix })
+    if (!runs.length) throw new Error(`no runs in ${values.from}`)
+    // The commits are this repository's: their address goes with them, so the paper links to the code.
+    const repo = values['no-git'] ? undefined : normalizeRemote(git(['config', '--get', 'remote.origin.url']))
+    if (repo) for (const run of runs) if (run.commit) run.commit.repo = repo
+    let logged = 0
+    for (let start = 0; start < runs.length; start += 1000) {
+      const response = await fetch(`${values.server.replace(/\/+$/, '')}/api/projects/${values.project}/ontology/runs`, {
+        method: 'POST', headers: { authorization: `Bearer ${values.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ runs: runs.slice(start, start + 1000) }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`)
+      logged += data.runs.length
+    }
+    const kept = runs.filter(run => !['discard', 'discarded', 'crash', 'crashed', 'fail', 'failed'].includes(run.status)).length
+    console.log(`logged ${logged} run(s) from ${values.from}: ${kept} kept, ${logged - kept} discarded or crashed`)
+    return
+  }
   const metrics = { ...(values.metrics ? JSON.parse(readFileSync(values.metrics, 'utf8')) : {}), ...keyValues(values.metric) }
   const body = {
     runId: values['run-id'], title: values.title, source: values.source, status: values.status,

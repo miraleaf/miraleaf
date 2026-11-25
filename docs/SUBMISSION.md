@@ -49,7 +49,9 @@ On a 340-line two-column conference paper the main text came to 4,217 words agai
 
 A statement is found by the title of a heading (`\section*{Data availability}`), a paragraph title, a bold lead-in at the start of a paragraph (`\textbf{Funding.} …`), a first-page footnote that starts with the title and a colon (`\thanks{基金项目：…}`), or a journal class's own command or environment (`\begin{acks}`, `\funding{…}`, `\conflictsofinterest{…}`, `\dataavailability{…}`, `\authorcontributions{…}`, `\begin{acknowledgments}`). Titles are matched in English and Chinese:
 
-data availability · code availability · competing interests · author contributions · funding · ethics · acknowledgements
+data availability · code availability · competing interests · author contributions · funding · ethics · acknowledgements · AI use
+
+**AI use.** *Use of AI*, *Declaration of generative AI and AI-assisted technologies*, *LLM usage*, *AI 使用声明*, *人工智能使用说明* (and the commands `\aiuse`, `\aidisclosure`). Where agents' suggestions were accepted into the paper (the project's record of AI use, docs/SDK.md) and the paper has no such statement, the checks warn even when the profile does not require one; Submit → Export drafts it from the record (venue, 指南3.0 or Chinese-journal form).
 
 A heading such as *Declarations* that only holds statements makes its sub-headings statements too.
 
@@ -91,6 +93,8 @@ Each finding has a level, a label, a detail and, where it has one, a file and li
 | ok | a rule of the profile that is met |
 
 Without a profile only the checks that hold for any paper run: references, citations, floats, figure files, markers.
+
+**Kept by the server, outside the text.** Findings that come from checks run on demand are added to the report for the text as it is now (`serverFindings` in `lib/agent/external-submission.mjs`): the bibliography audit (an entry whose DOI or arXiv id is another paper's: error; an entry that differs from its record or was not found: warn; the count of those that could not be looked up or changed since: info — docs/LIBRARY.md), citations checked against their sources (an unsupported citation whose comment is not resolved: warn; partly supported: info; the count of each verdict), and a file an agent's code generated that was edited by hand since it was accepted (warn: regenerate it, or confirm the edit).
 
 **Figure resolution.** Pixel sizes and declared densities are read from the headers of PNG, JPEG (JFIF, else EXIF), TIFF, GIF and BMP files; EPS and SVG are vector and pass. A PDF passes as vector too, unless it is plainly one bitmap: one page holding one image of the page's own shape (a screenshot or a scan saved as PDF, a PNG converted for pdfLaTeX). Such a file is held to the resolution with the bitmap's pixels, and the finding says so. Recognised in what macOS (Quartz), Pillow, Ghostscript, pdfTeX and XeTeX write. The printed width comes from the `\includegraphics` options (`width=0.8\linewidth`, `width=8cm`, `height=…`, `scale=…`) and the document's layout (`shared/texdoc.js`: text and column width; `\linewidth` inside a `subfigure` or `minipage` is that box's width; a starred float spans the text width). Without a size option the image prints at its declared density (72 dpi when it declares none). A width the scan cannot read (`\dimexpr…`) is not judged.
 

@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react'
+import { Bot, Check, X } from 'lucide-react'
+import { get, post } from '../api.js'
+import { useI18n } from '../i18n.js'
+
+/**
+ * OAuth consent (lib/oauth.mjs): an agent that connected by address alone asks
+ * for a token; the person chooses what it may do and where, or refuses. The
+ * browser then goes back to the agent with a code (or the refusal).
+ */
+export function OAuthConsent() {
+  const { t } = useI18n()
+  const params = Object.fromEntries(new URLSearchParams(location.search))
+  const [info, setInfo] = useState(null)
+  const [error, setError] = useState('')
+  const [scope, setScope] = useState('agent')
+  const [projectId, setProjectId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    get(`/api/oauth/authorize?${new URLSearchParams(params)}`).then(answer => { setInfo(answer); setScope(answer.scope) }).catch(problem => setError(problem.message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  async function answer(approve) {
+    setBusy(true)
+    try {
+      const { redirect } = await post('/api/oauth/authorize', { ...params, approve, chosen_scope: scope, project_id: projectId || null })
+      setDone(approve)
+      location.assign(redirect)
+    } catch (problem) { setError(problem.message); setBusy(false) }
+  }
+  return (
+    <div className="center-page">
+      <div className="auth-card">
+        <div className="brand-row"><span className="brand-mark" /><span className="brand-name serif">Miraleaf</span></div>
+        {error && <div className="error-box">{error}</div>}
+        {info && !done && (
+          <>
+            <h2 className="serif"><Bot size={18} /> {info.client.name}</h2>
+            <p className="muted">{t('oauthAsks')}</p>
+            <label className="radio-row"><input type="radio" checked={scope === 'agent'} onChange={() => setScope('agent')} /> {t('oauthScope_agent')}</label>
+            <label className="radio-row"><input type="radio" checked={scope === 'full'} onChange={() => setScope('full')} /> {t('oauthScope_full')}</label>
+            {info.project ? <p className="small">{t('oauthProject')}: <strong>{info.project.name}</strong></p> : (
+              <label className="small">{t('oauthProject')}{' '}
+                <select value={projectId} onChange={event => setProjectId(event.target.value)}>
+                  <option value="">{t('oauthAnyProject')}</option>
+                  {info.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select>
+              </label>
+            )}
+            <p className="small muted" title={info.redirect}>{t('oauthReturns')} {info.redirect}</p>
+            <div className="row gap">
+              <button className="primary" disabled={busy} onClick={() => answer(true)}><Check size={14} />{t('oauthAllow')}</button>
+              <button className="ghost" disabled={busy} onClick={() => answer(false)}><X size={14} />{t('oauthDeny')}</button>
+            </div>
+          </>
+        )}
+        {done && <p className="muted">{t('oauthDone')}</p>}
+      </div>
+    </div>
+  )
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, Check, FileArchive, FileText, Info, Loader2 } from 'lucide-react'
 import { useI18n } from '../../i18n.js'
+import { AiUseCard } from './AiUseCard.jsx'
 import './export.css'
 
 /** How many places of one kind of loss are listed before "+n". */
@@ -11,7 +12,7 @@ const SHOWN = 12
  * and the source archive. After a Word export, what did not survive as
  * editable content is listed by kind; a place jumps to its source.
  */
-export function ExportTab({ projectId, project, files, onJump }) {
+export function ExportTab({ projectId, project, files, onJump, refreshKey }) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(null)
@@ -82,6 +83,7 @@ export function ExportTab({ projectId, project, files, onJump }) {
           </ul>
         </>
       )}
+      <AiUseCard projectId={projectId} refreshKey={refreshKey} />
     </div>
   )
 }

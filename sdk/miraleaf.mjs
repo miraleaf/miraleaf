@@ -50,9 +50,19 @@ const env = typeof process === 'undefined' ? {} : { ...process.env }
 // Settings were named SUPERLEAF_* before the rename to Miraleaf; an old name still counts.
 for (const [name, value] of Object.entries(env)) if (name.startsWith('SUPERLEAF_')) env[`MIRALEAF_${name.slice(10)}`] ??= value
 const drop = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined))
+// The agent that runs this file, when it can be told (its name goes into the project's record of AI use): MIRALEAF_AGENT
+// ("codex/0.167"), else what Claude Code and Codex set for the commands they run.
+const runningAgent = () => env.MIRALEAF_AGENT || (env.CLAUDECODE === '1' || env.CLAUDE_CODE_ENTRYPOINT ? 'claude-code' : env.CODEX_SANDBOX ? 'codex' : null)
+
+/** Where `connect` keeps the address, token and project it got (MIRALEAF_CONFIG, else ~/.miraleaf/config.json). */
+export const configFile = () => env.MIRALEAF_CONFIG ? path.resolve(env.MIRALEAF_CONFIG) : path.join(os.homedir(), '.miraleaf', 'config.json')
+function savedConfig() {
+  try { return JSON.parse(readFileSync(configFile(), 'utf8')) ?? {} } catch { return {} }
+}
 
 export class Miraleaf {
-  constructor({ url = env.MIRALEAF_URL, token = env.MIRALEAF_TOKEN, project = env.MIRALEAF_PROJECT, libraryDir, fetch = globalThis.fetch } = {}) {
+  // Without an address and token given or in the environment: what `connect` saved.
+  constructor({ url = env.MIRALEAF_URL ?? (env.MIRALEAF_TOKEN ? undefined : savedConfig().url), token = env.MIRALEAF_TOKEN ?? (env.MIRALEAF_URL ? undefined : savedConfig().token), project = env.MIRALEAF_PROJECT ?? (env.MIRALEAF_URL || env.MIRALEAF_TOKEN ? undefined : savedConfig().project), libraryDir, fetch = globalThis.fetch } = {}) {
     if (!url) throw new MiraleafError('no server address: pass { url } or set MIRALEAF_URL')
     if (!token) throw new MiraleafError('no access token: pass { token } or set MIRALEAF_TOKEN')
     this.url = String(url).replace(/\/+$/, '')
@@ -63,8 +73,12 @@ export class Miraleaf {
   }
 
   get headers() {
-    return { authorization: `Bearer ${this.token}` }
+    const agent = runningAgent()
+    return { authorization: `Bearer ${this.token}`, ...(agent && /^[\w.@-]{1,60}(\/[\w.+-]{1,40})?$/.test(agent) ? { 'x-miraleaf-client': agent } : {}) }
   }
+
+  /** Say which model the agent is (it goes into the authors' record of AI use); `client` and `version` when the server cannot tell. */
+  identify(model, { client, version } = {}) { return this.request('POST', '/api/sdk/tools/identify_agent', drop({ model, client, client_version: version })) }
 
   async request(method, path, body) {
     let response
@@ -221,6 +235,25 @@ export class Project {
       } else if (Date.now() >= until) return null
     }
   }
+
+  /* checking the references, the citations and the numbers */
+  /** Every .bib entry held to where its paper is recorded; call again while `remaining` > 0. */
+  bibAudit({ keys, again } = {}) { return this.call('bib_audit', { keys, again }) }
+  /** Citations with their sentences, the library item of each cited work, and the verdicts so far. */
+  citations({ path, key, uncheckedOnly, limit, offset } = {}) { return this.call('citation_contexts', { path, key, unchecked_only: uncheckedOnly, limit, offset }) }
+  /** Whether a cited work supports its sentence: verdict, the passage (`quote`, `page`) and the pages read (`pages`) it is checked against. */
+  recordCitation({ path, key, line, words, verdict, quote, page, pages, note }) { return this.call('citation_record', { path, key, line, words, verdict, quote, page, pages, note }) }
+  /** Runs of an experiment loop into the experiment graph: `runs` as objects, or `log`: { text, name } of a results.tsv / CSV / JSON Lines file. */
+  logRuns({ runs, log } = {}) { return this.call('ontology_log_run', { runs, log }) }
+  /** What an agent found holding a claim to its evidence: consistent, inconsistent or unbacked. A person confirms. */
+  claimCheck(claimId, outcome, note) { return this.call('claim_check', { claim_id: claimId, outcome, note }) }
+  /**
+   * Offer a whole file the caller's code made: `data` (bytes: a figure) or `text` (a generated table), at `path`, from `run`.
+   * A person accepts it in Miraleaf. Answers with a git diff.
+   */
+  putFile(path, { data, text, run, rationale } = {}) { return this.call('put_file', { path, data_base64: data === undefined ? undefined : Buffer.from(data).toString('base64'), text, run, rationale }) }
+  /** What agents did in this project, and a draft of the AI-use statement (`style`: venue, guide or journal). */
+  aiUse({ style, language } = {}) { return this.call('ai_use_statement', { style, language }) }
 
   /* the rest of the agent's tools */
   compile() { return this.call('compile_project') }
@@ -613,6 +646,125 @@ function snippet(text, at) {
   return `${start > 0 ? '…' : ''}${flat.slice(start, centre + 240).trim()}${centre + 240 < flat.length ? '…' : ''}`
 }
 
+/* -------------------------- connect and doctor -------------------------- */
+
+/**
+ * Connect this computer to a Miraleaf server without copying a token by hand: OAuth with PKCE (lib/oauth.mjs). The
+ * person approves in their browser; the token comes back to a listener on this computer and is saved in configFile().
+ * `authorize(url)`: how the approval page is opened (default: the system's browser, and the address printed).
+ */
+export async function connect(url, { project, scope = 'agent', name = 'Miraleaf SDK', authorize, timeoutMs = 5 * 60_000, save = true, fetch: fetchImpl = globalThis.fetch } = {}) {
+  const { createServer } = await import('node:http')
+  const { randomBytes } = await import('node:crypto')
+  const base = String(url ?? '').replace(/\/+$/, '')
+  if (!/^https?:\/\//.test(base)) throw new MiraleafError('connect: give the server\'s address, https://…')
+  const read = async (response, what) => {
+    const data = await response.json().catch(() => null)
+    if (!response.ok) throw new MiraleafError(`${what}: ${data?.error_description ?? data?.error ?? `HTTP ${response.status}`}`, response.status)
+    return data
+  }
+  const meta = await read(await fetchImpl(`${base}/.well-known/oauth-authorization-server`).catch(error => { throw new MiraleafError(`cannot reach ${base}: ${error.cause?.message ?? error.message}`) }), 'this server does not offer OAuth')
+  const listener = createServer()
+  await new Promise((resolve, reject) => { listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve) })
+  try {
+    const redirect = `http://127.0.0.1:${listener.address().port}/callback`
+    const client = await read(await fetchImpl(meta.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, redirect_uris: [redirect], token_endpoint_auth_method: 'none' }) }), 'registration')
+    const verifier = randomBytes(32).toString('base64url')
+    const state = randomBytes(16).toString('base64url')
+    const resource = project ? `${base}/api/sdk/projects/${project}/mcp` : `${base}/api/sdk/mcp`
+    const address = new URL(meta.authorization_endpoint)
+    for (const [key, value] of Object.entries({ response_type: 'code', client_id: client.client_id, redirect_uri: redirect, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state, scope, resource })) address.searchParams.set(key, value)
+    const answered = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new MiraleafError('connect: no answer from the browser in time')), timeoutMs)
+      listener.on('request', (req, res) => {
+        const got = new URL(req.url, redirect)
+        if (got.pathname !== '/callback') { res.writeHead(404).end(); return }
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8"><title>Miraleaf</title><p style="font:15px system-ui;margin:3em">Miraleaf: you can close this tab and go back to the terminal.</p>')
+        clearTimeout(timer)
+        if (got.searchParams.get('state') !== state) reject(new MiraleafError('connect: the answer does not match this request'))
+        else if (got.searchParams.get('error')) reject(new MiraleafError(`connect: ${got.searchParams.get('error') === 'access_denied' ? 'refused in the browser' : got.searchParams.get('error')}`))
+        else resolve(got.searchParams.get('code'))
+      })
+    })
+    await (authorize ?? openBrowser)(address.toString())
+    const code = await answered
+    const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: client.client_id, code_verifier: verifier, resource })
+    const { access_token: token, scope: granted } = await read(await fetchImpl(meta.token_endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body }), 'token')
+    const who = await new Miraleaf({ url: base, token, project, fetch: fetchImpl }).whoami()
+    const saved = { url: base, token, ...(who.projectId || project ? { project: who.projectId ?? project } : {}) }
+    if (save) {
+      await fs.mkdir(path.dirname(configFile()), { recursive: true, mode: 0o700 })
+      await fs.writeFile(configFile(), `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 })
+    }
+    return { ...saved, scope: granted, user: who.user.name, saved: save ? configFile() : null }
+  } finally { listener.close() }
+}
+
+async function openBrowser(address) {
+  console.error(`Approve in your browser:\n  ${address}`)
+  const { execFile } = await import('node:child_process')
+  const [command, args] = process.platform === 'darwin' ? ['open', [address]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', address]] : ['xdg-open', [address]]
+  await new Promise(resolve => execFile(command, args, () => resolve()))
+}
+
+/**
+ * What stands between this computer and working with Miraleaf: each check with ok, what was found, and the fix.
+ * Asks the server (address, token, project, MCP endpoint, OAuth) and looks here (Node, the PDF folder and reader,
+ * Claude Code and Codex).
+ */
+export async function doctor({ url, token, project, fetch: fetchImpl = globalThis.fetch } = {}) {
+  const checks = []
+  const add = (name, ok, found, fix) => checks.push({ name, ok, found, ...(ok ? {} : { fix }) })
+  const major = Number(process.versions.node.split('.')[0])
+  add('node', major >= 18, `Node ${process.versions.node}`, 'install Node 18 or later')
+  const saved = savedConfig()
+  url ??= env.MIRALEAF_URL ?? saved.url
+  token ??= env.MIRALEAF_TOKEN ?? saved.token
+  project ??= env.MIRALEAF_PROJECT ?? saved.project
+  if (!url) { add('address', false, 'none', `set MIRALEAF_URL, or run: miraleaf.mjs connect https://<server>`); return checks }
+  const base = String(url).replace(/\/+$/, '')
+  let health = null
+  try { health = await (await fetchImpl(`${base}/healthz`, { signal: AbortSignal.timeout(10_000) })).json() } catch (error) { add('server', false, `${base}: ${error.cause?.code ?? error.message}`, 'check the address, the network or the proxy') ; return checks }
+  add('server', Boolean(health?.ok), `${base} (Miraleaf ${health?.version ?? '?'})`, 'this address does not answer as a Miraleaf server')
+  let oauth = false
+  try { oauth = (await fetchImpl(`${base}/.well-known/oauth-authorization-server`)).ok } catch { /* reported below */ }
+  add('oauth', true, oauth ? 'offered: agents can connect by address alone' : 'not offered by this server (use a token)')
+  if (!token) { add('token', false, 'none', oauth ? 'run: miraleaf.mjs connect ' + base : 'create one under Account → Access tokens (scope agent) and set MIRALEAF_TOKEN'); return checks }
+  const client = new Miraleaf({ url: base, token, project, fetch: fetchImpl })
+  let who = null
+  try { who = await client.whoami() } catch (error) {
+    add('token', false, error.message, error.status === 401 ? 'the token is wrong or was revoked: make a new one, or run connect again' : error.status === 403 ? 'the token\'s scope is not agent or full' : 'see the message')
+    return checks
+  }
+  add('token', true, `${who.user.name} · scope ${who.scope}${who.projectId ? ` · bound to project ${who.projectId}` : ''}`)
+  const projectId = project ?? who.projectId
+  if (projectId) {
+    const mine = await client.projects().catch(() => [])
+    const found = mine.find(entry => entry.id === projectId)
+    add('project', Boolean(found), found ? `${found.name} (${found.role})` : projectId, 'the token cannot reach this project: check MIRALEAF_PROJECT, or that you are still a member')
+  } else add('project', true, 'none set: the library\'s tools only, or give --project')
+  try {
+    const endpoint = projectId ? `${base}/api/sdk/projects/${projectId}/mcp` : `${base}/api/sdk/mcp`
+    const post = async message => (await fetchImpl(endpoint, { method: 'POST', headers: { ...client.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(message) })).json()
+    const init = await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'miraleaf-doctor', version: '1' } } })
+    const tools = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+    const count = tools.result?.tools?.length ?? 0
+    add('mcp', count > 0, `${endpoint}: ${count} tools, instructions ${init.result?.instructions?.length ?? 0} characters`, 'the MCP endpoint did not list tools: see the server\'s log')
+  } catch (error) { add('mcp', false, error.message, 'the MCP endpoint cannot be reached') }
+  const reader = await pdfExtractor().catch(() => null)
+  const folder = libraryFolder()
+  add('pdfs', true, `${existsSync(folder) ? folder : `${folder} (not there yet)`} · reader: ${reader?.name ?? 'none (install pdfjs-dist next to this file, or poppler\'s pdftotext)'}`)
+  const { execFile } = await import('node:child_process')
+  const run = (command, args) => new Promise(resolve => execFile(command, args, { timeout: 15_000, encoding: 'utf8' }, (error, stdout, stderr) => resolve(error?.code === 'ENOENT' ? null : `${stdout}${stderr}`)))
+  for (const [agent, args] of [['claude', ['mcp', 'list']], ['codex', ['mcp', 'list']]]) {
+    const listed = await run(agent, args)
+    if (listed === null) continue
+    const line = listed.split('\n').find(text => /miraleaf/i.test(text))
+    add(agent, Boolean(line), line ? line.trim().slice(0, 160) : 'no miraleaf server', `run: miraleaf.mjs plugin install ${agent === 'claude' ? 'claude' : 'codex'}`)
+  }
+  return checks
+}
+
 /* ------------------------------ stdio MCP ------------------------------ */
 
 /** How long one local tool call may read PDFs before answering with what is left to do (MCP clients time calls out). */
@@ -802,6 +954,22 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
                                       write into the user's agent panel while you work on it
   done <requestId> [--text TEXT] [--failed]
                                       close it: TEXT is your answer there (--failed: why it was not done)
+  audit [key…] [--again]              every .bib entry held to where its paper is recorded (Crossref, arXiv,
+                                      DBLP, OpenReview): verified, mismatch (with a fix), hijacked, not-found
+                                      — not proof of fabrication —, unverifiable (confirm by hand in Miraleaf)
+  citations [--in PATH] [--unchecked] citations with their sentences, the library item of each cited work,
+                                      and whether each was checked against its source
+  put <local file> <path> [--run ID] [-m WHY]
+                                      offer a file your code made (a figure, a generated table) at <path>:
+                                      a person accepts it in Miraleaf; --run: the run that made it
+  log-runs <file> [--prefix NAME]     a loop's log (results.tsv, CSV, JSON Lines) into the experiment graph
+  ai-use [--style venue|guide|journal] [--language zh]
+                                      what agents did here, and a draft of the AI-use statement
+  identify <model>                    say which model you are (for the authors' record of AI use)
+  connect <https://server> [--project ID] [--full] [--agent claude|codex] [--pdfs]
+                                      approve this computer in your browser (OAuth): the token is saved in
+                                      ~/.miraleaf/config.json; --agent then installs the plugin for that agent
+  doctor                              what stands between this computer and Miraleaf, with the fix for each
   call <tool> [JSON]                  any tool by name
   plugin list                         the plugins your agents are given: official, this server's, yours, the project's
   plugin resolve                      what is in force: each playbook, venue, reviewer and rule, and where it came from
@@ -866,12 +1034,28 @@ export async function main(argv) {
       collection: { type: 'string' }, tag: { type: 'string', multiple: true }, add: { type: 'string', multiple: true }, remove: { type: 'string', multiple: true },
       note: { type: 'string' }, kind: { type: 'string' }, concept: { type: 'string' }, type: { type: 'string' }, pages: { type: 'string' }, limit: { type: 'string' },
       'no-fulltext': { type: 'boolean' }, in: { type: 'string' }, after: { type: 'string' }, with: { type: 'string' },
-      name: { type: 'string' }, dir: { type: 'string' }, pdfs: { type: 'boolean' }, print: { type: 'boolean' }, 'to-project': { type: 'boolean' },
+      name: { type: 'string' }, dir: { type: 'string' }, pdfs: { type: 'boolean' }, print: { type: 'boolean' }, 'to-project': { type: 'boolean' }, prefix: { type: 'string' },
       wait: { type: 'string' }, progress: { type: 'boolean' }, failed: { type: 'boolean' }, apply: { type: 'boolean' },
+      again: { type: 'boolean' }, unchecked: { type: 'boolean' }, run: { type: 'string' }, style: { type: 'string' }, language: { type: 'string' },
+      full: { type: 'boolean' }, agent: { type: 'string' },
     },
   })
   const [command, ...args] = positionals
   if (values.help || !command) { console.log(USAGE); return }
+  // These two work before there is a token.
+  if (command === 'connect') {
+    const result = await connect(args[0] ?? values.url, { project: values.project, scope: values.full ? 'full' : 'agent', name: values.agent === 'codex' ? 'Codex' : values.agent === 'claude' ? 'Claude Code' : 'Miraleaf SDK' })
+    console.log(`Connected as ${result.user} (scope ${result.scope})${result.project ? `, project ${result.project}` : ''}; saved in ${result.saved}`)
+    if (values.agent) console.log(JSON.stringify(await installAgentPlugin(new Miraleaf({ url: result.url, token: result.token, project: result.project }), values.agent, { pdfs: values.pdfs, project: result.project }), null, 1))
+    return
+  }
+  if (command === 'doctor') {
+    const checks = await doctor({ url: values.url, token: values.token, project: values.project })
+    if (values.json) { console.log(JSON.stringify(checks, null, 1)); return }
+    for (const check of checks) console.log(`${check.ok ? '✓' : '✗'} ${check.name.padEnd(8)} ${check.found}${check.fix ? `\n    → ${check.fix}` : ''}`)
+    if (checks.some(check => !check.ok)) process.exitCode = 1
+    return
+  }
   const need = (value, what) => { if (value === undefined || value === '') throw new MiraleafError(`${command}: ${what} is required (see --help)`); return value }
   const client = new Miraleaf(drop({ url: values.url, token: values.token, project: values.project }))
   const paper = client.project()
@@ -947,6 +1131,28 @@ export async function main(argv) {
   } else if (command === 'mcp') await serveMcp(client, values.project ?? client.defaultProject)
   else if (command === 'guide') console.log(await client.guide(args[0]))
   else if (command === 'cite') change(await paper.cite(args.length ? args : need(undefined, 'an item id'), { path: values.in, after: values.after, command: values.with, pages: values.pages }))
+  else if (command === 'audit') {
+    let result = await paper.bibAudit({ keys: args.length ? args : undefined, again: values.again })
+    // Long bibliographies take more than one call.
+    while (result.remaining > 0) { console.error(`${result.remaining} entries left to look up…`); result = await paper.bibAudit({ keys: args.length ? args : undefined }) }
+    if (values.json) return json(result)
+    console.log(Object.entries(result.counts).map(([status, count]) => `${status}: ${count}`).join(', '))
+    for (const entry of result.entries) console.log(`${entry.status.padEnd(12)} ${entry.key} (${entry.file}:${entry.line})${entry.reason ? ` — ${entry.reason}` : ''}${entry.fields ? ` — ${entry.fields.map(field => `${field.field}: “${field.entry}” → “${field.record}”`).join('; ')}` : ''}`)
+  } else if (command === 'citations') json(await paper.citations({ path: values.in, uncheckedOnly: values.unchecked, limit: values.limit ? Number(values.limit) : undefined }))
+  else if (command === 'put') {
+    const local = need(args[0], 'a local file')
+    const bytes = readFileSync(local)
+    const textual = /\.(tex|bib|txt|csv|tsv|dat|md|json|svg|tikz|pgf)$/i.test(need(args[1], 'the path in the project'))
+    change(await paper.putFile(args[1], textual ? { text: bytes.toString('utf8'), run: values.run, rationale: values.message } : { data: bytes, run: values.run, rationale: values.message }))
+  } else if (command === 'log-runs') {
+    const file = need(args[0], 'a log file')
+    json(await paper.logRuns({ log: drop({ text: readFileSync(file, 'utf8'), name: path.basename(file), prefix: values.prefix }) }))
+  } else if (command === 'ai-use') {
+    const result = await paper.aiUse({ style: values.style, language: values.language })
+    if (values.json) return json(result)
+    console.log(result.draft || '(nothing recorded)')
+    for (const note of result.notes ?? []) console.error(`note: ${note}`)
+  } else if (command === 'identify') json(await client.identify(need(args.join(' '), 'a model name')))
   else if (command === 'library') await libraryCommand(client.library, args, values, { json, need })
   else if (command === 'plugin') await pluginCommand(client, args, values, { json, need })
   else throw new MiraleafError(`unknown command ${command} (see --help)`)
@@ -1140,7 +1346,7 @@ async function libraryCommand(library, [sub, ...args], values, { json, need }) {
 }
 
 /** The commands above, for a wrapper that forwards to main(). */
-export const COMMANDS = ['whoami', 'projects', 'tools', 'overview', 'read', 'search', 'edit', 'new', 'proposals', 'diff', 'versions', 'accept', 'reject', 'comments', 'comment', 'reply', 'cite', 'requests', 'take', 'answer', 'done', 'library', 'plugin', 'call', 'guide', 'mcp']
+export const COMMANDS = ['whoami', 'projects', 'tools', 'overview', 'read', 'search', 'edit', 'new', 'proposals', 'diff', 'versions', 'accept', 'reject', 'comments', 'comment', 'reply', 'cite', 'requests', 'take', 'answer', 'done', 'audit', 'citations', 'put', 'log-runs', 'ai-use', 'identify', 'connect', 'doctor', 'library', 'plugin', 'call', 'guide', 'mcp']
 
 const invoked = () => {
   try { return typeof process !== 'undefined' && Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url) } catch { return false }

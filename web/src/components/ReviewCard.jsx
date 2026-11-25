@@ -50,7 +50,7 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
     <div className={`review-card ${compact ? 'compact' : ''}`}>
       <div className="review-head">
         <button className="link strong" onClick={() => onJump?.(proposal.path, (proposal.hunks[0]?.oldStart ?? 0) + 1, proposal)}><FileText size={14} />{proposal.path}</button>
-        <span className="muted small">{proposal.source === 'agent' ? 'Agent' : proposal.authorName ?? proposal.source}</span>
+        <span className="muted small" title={proposal.source === 'agent' ? proposal.authorName : undefined}>{proposal.source === 'agent' ? proposal.agentLabel ?? 'Agent' : proposal.authorName ?? proposal.source}</span>
         {proposal.commentId && onShowComment && <button className="link small" title={t('answersComment')} onClick={() => onShowComment(proposal.commentId)}><MessageSquare size={12} />{t('answersComment')}</button>}
         <span className="grow" />
         {canEdit && proposal.status === 'open' && (

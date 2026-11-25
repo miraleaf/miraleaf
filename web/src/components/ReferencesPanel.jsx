@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, BookMarked, Check, FileDown, Library as LibraryIcon, Link2, Loader2, Quote, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { AlertTriangle, BookMarked, Check, FileDown, Library as LibraryIcon, Link2, Loader2, Quote, RefreshCw, Search, Settings2, ShieldCheck, X } from 'lucide-react'
 import { get, post, put } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
@@ -44,6 +44,17 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
 
   const loadBib = useCallback(() => get(`/api/projects/${projectId}/bibliography`).then(setBib).catch(problem => setError(problem.message)), [projectId])
   useEffect(() => { loadBib() }, [loadBib, refreshKey])
+  // The audit of every entry against where its paper is recorded (lib/bibaudit.mjs): asked again while it runs.
+  const [audit, setAudit] = useState(null)
+  const loadAudit = useCallback(() => get(`/api/projects/${projectId}/bibliography/audit`).then(setAudit).catch(() => setAudit(null)), [projectId])
+  useEffect(() => { loadAudit() }, [loadAudit, refreshKey])
+  useEffect(() => {
+    if (!audit?.running) return
+    const timer = setTimeout(loadAudit, 2000)
+    return () => clearTimeout(timer)
+  }, [audit, loadAudit])
+  const audited = useMemo(() => new Map((audit?.entries ?? []).map(entry => [`${entry.file}:${entry.key}`, entry])), [audit])
+  const auditCall = async (path, body) => { try { setAudit(await post(`/api/projects/${projectId}/bibliography/audit${path}`, body)) } catch (problem) { setError(problem.message) } }
   useEffect(() => {
     get('/api/library').then(data => {
       setCollections(data.collections)
@@ -237,6 +248,10 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
               <span className="grow" />
               {canEdit && counts.preprint > 0 && <button className="tiny" disabled={Object.values(busy).some(Boolean)} onClick={checkAll}><RefreshCw size={11} />{t('refsCheckAll')}</button>}
               {canEdit && replaceable.length > 1 && <button className="tiny primary" onClick={async () => { for (const [key] of replaceable) await check(key, true) }}>{t('refsReplaceAll')} {replaceable.length}</button>}
+              {canEdit && bib.entries.length > 0 && (
+                <button className="tiny" data-audit="run" disabled={audit?.running} title={audit?.lastRun ? `${Object.entries(audit.counts ?? {}).map(([status, count]) => `${t(`audit_${status}`)} ${count}`).join(' · ')}` : ''}
+                  onClick={() => auditCall('', { again: false })}>{audit?.running ? <Loader2 size={11} className="spin" /> : <ShieldCheck size={11} />}{audit?.running ? t('auditRunning') : t('auditRun')}</button>
+              )}
             </div>
           )}
           {bib?.undefined.length > 0 && filter === 'all' && (
@@ -257,6 +272,21 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
                   {canEdit && <button className="ghost tiny" title={`\\${command}{${entry.key}}`} onMouseDown={event => event.preventDefault()} onClick={() => say(t(({ armed: 'refsArmed', copied: 'refsCopied' })[onCite(citeCommand(entry.key, { command, target: bib.target }))] ?? 'refsInserted'))}><Quote size={12} /></button>}
                 </div>
                 <div className="refs-title" title={entry.title}>{entry.title || '—'}</div>
+                {(() => {
+                  const result = audited.get(`${entry.file}:${entry.key}`)
+                  if (!result || result.status === 'unchecked') return null
+                  const why = result.reason ?? result.fields?.map(field => `${field.field}: ${field.entry} → ${field.record}`).join('\n') ?? ''
+                  return (
+                    <div className="refs-actions" data-audit-status={result.status}>
+                      <span className={`audit-badge ${result.status}`} title={why}>{t(`audit_${result.status}`)}</span>
+                      {result.fields?.length > 0 && <span className="small muted ellipsis" title={why}>{result.fields.map(field => field.field).join(', ')}</span>}
+                      <span className="grow" />
+                      {canEdit && result.fix && <button className="tiny primary" onClick={() => auditCall('/fix', { key: entry.key })}>{t('auditFix')}</button>}
+                      {canEdit && ['not-found', 'unverifiable', 'mismatch'].includes(result.status) && <button className="tiny ghost" onClick={() => auditCall('/confirm', { key: entry.key })}><Check size={11} />{t('auditConfirm')}</button>}
+                      {canEdit && result.status === 'confirmed' && <button className="tiny ghost" onClick={() => auditCall('/confirm', { key: entry.key, confirmed: false })}>{t('auditUnconfirm')}</button>}
+                    </div>
+                  )
+                })()}
                 <div className="refs-meta small muted">
                   <span className="ellipsis">{[people(entry.authors, entry.authorCount), entry.venue, entry.venue.endsWith(entry.year) ? '' : entry.year].filter(Boolean).join(' · ')}</span>
                   {entry.missing.map(field => <span key={field} className="refs-tag error">{t('libLacks')} {t(`refsField_${field}`)}</span>)}

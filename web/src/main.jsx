@@ -18,6 +18,7 @@ import { Project } from './pages/Project.jsx'
 import { ConnectClipper, Library } from './pages/Library.jsx'
 import { Reader } from './pages/Reader.jsx'
 import { Help } from './pages/Help.jsx'
+import { OAuthConsent } from './pages/OAuthConsent.jsx'
 
 export function navigate(path) {
   history.pushState(null, '', path)
@@ -71,6 +72,8 @@ function App() {
   else if (!me) page = <Login key={path === '/signup' ? 'signup' : 'login'} config={config} onSignedIn={signedIn} register={path === '/signup'} invite={path.startsWith('/invite/') ? path.split('/')[2] : null} />
   else if (path.startsWith('/project/')) page = <Project key={path.split('/')[2]} projectId={path.split('/')[2]} me={me} config={config} />
   else if (path.startsWith('/invite/')) page = <Invite token={path.split('/')[2]} />
+  // An agent that connected by address alone asks for a token (lib/oauth.mjs).
+  else if (path === '/oauth/authorize') page = <OAuthConsent />
   else if (path === '/library/connect') page = <ConnectClipper me={me} config={config} />
   else if (path.startsWith('/library/read/')) page = <Reader key={path.split('/')[3]} itemId={path.split('/')[3]} me={me} config={config} />
   else if (path.startsWith('/library')) page = <Library me={me} config={config} />

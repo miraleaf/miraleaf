@@ -28,7 +28,10 @@ Miraleaf 0.1 covers the day-to-day loop of a research group: write together, com
 | Long documents, Chinese | ✓ Visual view: chapters and parts, footnotes at the page foot, biblatex citations, CJK typesetting, GB/T 7714 reference lists (docs/VISUAL.md) |
 | Admin panel | basic (users, disable) |
 | AI agent with project tools | ✓ DeepSeek Harness over MCP |
-| Experiment / code / paper ontology | ✓ with PROV-O export and checks |
+| Experiment / code / paper ontology | ✓ with PROV-O export and checks; an experiment loop's log (results.tsv, CSV, JSON Lines) in at once; claims checked by agents and confirmed by people (docs/ONTOLOGY.md) |
+| Reference audit, citation support | ✓ every .bib entry held to its record (Crossref, arXiv, DBLP, OpenReview); cited works checked against the sentences citing them by an agent that reads them (docs/LIBRARY.md) |
+| AI-use disclosure | ✓ a record of what each agent did and what was accepted; the statement drafted from it for venues, the Chinese guideline and Chinese journals (docs/SDK.md) |
+| Outside agents | ✓ MCP, HTTP, command line; OAuth on the MCP endpoint; `connect` and `doctor` in the one-file client; agent plugins (docs/SDK.md) |
 | Reference library, browser clipper | ✓ papers, blogs, X and 小红书 posts saved from Chrome / Safari; collections shared as metadata; PDFs only on the desktop (synced folder or WebDAV); reader with shared highlights and AI help; concept graph; projects cite through library.bib (docs/LIBRARY.md) |
 
 ## Next
@@ -37,7 +40,7 @@ Miraleaf 0.1 covers the day-to-day loop of a research group: write together, com
 2. **Suggesting mode, next steps**: a reviewer role (comment and suggest, not edit), editing on top of one's own open suggestion, suggestions shown as marks in the source editor.
 3. **Visual view**: TeX-like float placement, footnotes split across pages and per-column in two-column text, more template presets.
 4. **Git sync** of a project with a repository branch, and linking `commit` nodes to file permalinks automatically.
-5. **Experiment-tracker connectors** (W&B, MLflow) as MCP servers the agent can query directly.
-6. **SMTP** for invites and password resets; OAuth (GitHub, ORCID) sign-in.
+5. **Experiment trackers** (W&B, MLflow): their own MCP servers give an agent the runs, which it logs with `ontology_log_run` (the `results` playbook); a connector of Miraleaf's own only if that proves too loose.
+6. **Password resets** by mail (sign-up codes and invitations are mailed already); signing in with GitHub or ORCID.
 7. **Compile workers** behind a queue for the hosted service; per-project TeX Live images.
 8. **Per-keystroke history** from Yjs snapshots.

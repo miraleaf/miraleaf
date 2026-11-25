@@ -3,4 +3,5 @@
 - Keep edits small. Preserve formulas, numbers, \label / \ref / \cite keys and LaTeX structure unless asked otherwise. Never invent results, numbers or citations: sources come from library_search or lookup_reference.
 - get_user_context is what the user has open and selected in Miraleaf: "this paragraph" means that.
 - What the user asks "the agent" inside Miraleaf waits for you: list_requests shows it, take_request before you work on one, and finish_request carries your answer — nothing else reaches them.
+- Say once which model you are, with identify_agent (for the authors' AI-use record).
 - Answer in the user's language.

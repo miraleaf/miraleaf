@@ -1,0 +1,30 @@
+/** UI strings of what research agents need on the paper's side: the AI-use record, the reference audit, citation and claim checks, files offered, and OAuth consent. */
+export default {
+  zh: {
+    // AI use
+    aiUse: 'AI 使用', aiUseNone: '还没有 AI 使用记录', aiUseAccepted: '接受', aiUseRejected: '拒绝', aiUseWords: '字', aiUseComments: '评论',
+    aiUseStyle_venue: '会议 / 期刊', aiUseStyle_guide: '指南 3.0', aiUseStyle_journal: '中文期刊', aiUseCopy: '复制声明', aiUseCopied: '已复制',
+    // reference audit
+    auditRun: '核对', auditRunning: '核对中…', auditAgain: '重新核对', auditConfirm: '确认无误', auditUnconfirm: '取消确认', auditFix: '用记录替换',
+    audit_verified: '已核实', audit_mismatch: '与记录不符', audit_hijacked: '标识符属于他文', 'audit_not-found': '查不到', audit_unverifiable: '无法自动核对', audit_confirmed: '已人工确认', audit_unchecked: '未核对',
+    // files offered
+    fileOffer: '文件', fileNew: '新文件', fileReplaces: '替换现有文件', fileRun: '运行', fileAccept: '接受', fileReject: '拒绝', fileCurrent: '现在', fileOffered: '提议',
+    // claims
+    claimConfirm: '确认', claimConfirmed: '已确认', claimChecked: 'Agent 已核查', claimUnconfirm: '撤销确认', claimHideDropped: '隐藏丢弃的运行', claimDropped: '丢弃 / 崩溃',
+    claimOutcome_consistent: '一致', claimOutcome_inconsistent: '不一致', claimOutcome_unbacked: '无证据',
+    // OAuth
+    oauthTitle: '授权 Agent', oauthAsks: '想访问你的 Miraleaf', oauthScope_agent: '阅读、评论、提议修改（修改要你接受）', oauthScope_full: '也能接受和拒绝修改',
+    oauthProject: '项目', oauthAnyProject: '所有项目', oauthAllow: '允许', oauthDeny: '拒绝', oauthReturns: '完成后回到', oauthDone: '已授权，可以关闭这个页面', agentOAuth: '浏览器授权，无需令牌',
+  },
+  en: {
+    aiUse: 'AI use', aiUseNone: 'No AI use recorded yet', aiUseAccepted: 'accepted', aiUseRejected: 'rejected', aiUseWords: 'words', aiUseComments: 'comments',
+    aiUseStyle_venue: 'Venue', aiUseStyle_guide: 'Guide 3.0', aiUseStyle_journal: 'CN journal', aiUseCopy: 'Copy statement', aiUseCopied: 'Copied',
+    auditRun: 'Audit', auditRunning: 'Auditing…', auditAgain: 'Audit again', auditConfirm: 'Confirm', auditUnconfirm: 'Unconfirm', auditFix: 'Use record',
+    audit_verified: 'Verified', audit_mismatch: 'Differs from record', audit_hijacked: 'Identifier is another paper\'s', 'audit_not-found': 'Not found', audit_unverifiable: 'Cannot be looked up', audit_confirmed: 'Confirmed by hand', audit_unchecked: 'Not checked',
+    fileOffer: 'File', fileNew: 'New file', fileReplaces: 'Replaces the file', fileRun: 'Run', fileAccept: 'Accept', fileReject: 'Reject', fileCurrent: 'Now', fileOffered: 'Offered',
+    claimConfirm: 'Confirm', claimConfirmed: 'Confirmed', claimChecked: 'Checked by agent', claimUnconfirm: 'Unconfirm', claimHideDropped: 'Hide discarded runs', claimDropped: 'discarded / crashed',
+    claimOutcome_consistent: 'consistent', claimOutcome_inconsistent: 'inconsistent', claimOutcome_unbacked: 'unbacked',
+    oauthTitle: 'Authorise an agent', oauthAsks: 'wants to reach your Miraleaf', oauthScope_agent: 'Read, comment, propose edits (you accept them)', oauthScope_full: 'Also accept and reject edits',
+    oauthProject: 'Project', oauthAnyProject: 'All projects', oauthAllow: 'Allow', oauthDeny: 'Deny', oauthReturns: 'Returns to', oauthDone: 'Authorised: you can close this page', agentOAuth: 'sign in in the browser, no token',
+  },
+}
