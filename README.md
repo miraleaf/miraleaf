@@ -1,4 +1,10 @@
-<a href="https://miraleaf.lunemira.com"><img src="docs/images/demo/hero.en.png" width="100%" alt="Miraleaf — open-source AI collaborative LaTeX editor. Write on the laid-out page. Together. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source."></a>
+<p align="center"><img src="web/public/favicon.svg" width="64" alt="Miraleaf"></p>
+
+<h1 align="center">Miraleaf</h1>
+
+<p align="center"><b>Write on the laid-out page. Together.</b></p>
+
+<p align="center">Open-source AI collaborative LaTeX editor. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.</p>
 
 <p align="center">
 <a href="https://miraleaf.lunemira.com"><b>Try it online</b></a> ·

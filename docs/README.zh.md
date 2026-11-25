@@ -1,4 +1,10 @@
-<a href="https://miraleaf.lunemira.com"><img src="images/demo/hero.zh.png" width="100%" alt="Miraleaf——开源的 AI 协作 LaTeX 编辑器。在排版好的页面上，一起把论文写完。和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。"></a>
+<p align="center"><img src="../web/public/favicon.svg" width="64" alt="Miraleaf"></p>
+
+<h1 align="center">Miraleaf</h1>
+
+<p align="center"><b>在排版好的页面上，一起把论文写完。</b></p>
+
+<p align="center">开源的 AI 协作 LaTeX 编辑器。和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。</p>
 
 <p align="center">
 <a href="https://miraleaf.lunemira.com"><b>在线试用</b></a> ·
