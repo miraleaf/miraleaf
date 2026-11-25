@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-<a href="#writing">Writing</a> · <a href="#ai">AI</a> · <a href="#library">Library</a> · <a href="#experiments">Experiments</a> · <a href="#submission">Submission</a> · <a href="#local-and-open">Local and open</a>
+<a href="#writing">Writing</a> · <a href="#ai">AI</a> · <a href="#library">Library</a> · <a href="#experiments">Experiments</a> · <a href="#verify">Verify</a> · <a href="#submission">Submission</a> · <a href="#local-and-open">Local and open</a>
 </p>
 
 <a id="writing"></a>
@@ -38,7 +38,7 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 
 - **Select, then ask.** Hand a sentence to the agent; the change comes back as a diff you accept or reject, with formulas, numbers and citations checked. — [The research agent](docs/AGENT.md)
 - **Let AI handle a comment.** It replies in the thread and attaches an edit. — [What the agent sees](docs/AGENT.md#what-the-agent-sees)
-- **Bring your own agent.** Connect Claude Code, Codex or any MCP client; it picks up what you ask in the panel, and its edits are proposals too. Teach it your group's way of working with [agent plugins](docs/SDK.md#agent-plugins). — [SDK](docs/SDK.md)
+- **Bring your own agent.** Connect Claude Code, Codex or any MCP client — with nothing but the address, approved in your browser (OAuth), or with a token; it picks up what you ask in the panel, and its edits are proposals too. Teach it your group's way of working with [agent plugins](docs/SDK.md#agent-plugins). — [SDK](docs/SDK.md)
 - **A review before you submit.** AI reviewers read the paper against the venue's form, score it and point at what to fix. — [Reviewer role](docs/REVIEWER.md)
 
 <a id="library"></a>
@@ -65,6 +65,22 @@ from miraleaf_logger import log_run   # python/miraleaf_logger.py, standard libr
 
 log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
         datasets=[("miniImageNet", "v2-2024")])   # records git HEAD and the remote too
+```
+
+<a id="verify"></a>
+## Every reference and every number holds up
+
+![Verify: audit the references, citations against sources, numbers confirmed by you, AI use on the record](docs/images/demo/verify.en.gif)
+
+- **Audit the references.** Every `.bib` entry, whoever wrote it, is looked up where its paper is recorded (Crossref, arXiv, DBLP, OpenReview); a wrong year or author is replaced from the record, an identifier that belongs to another paper is an error, and what cannot be found is flagged for you to confirm. — [The audit](docs/LIBRARY.md#the-audit-every-entry-held-to-its-record)
+- **Citations against sources.** Your agent reads the cited paper and files the passage the sentence rests on, checked against the pages it read; a citation that does not hold becomes a comment for the authors. — [Citations checked](docs/LIBRARY.md#citations-checked-against-their-sources)
+- **Numbers, confirmed by you.** An experiment loop's whole log (`results.tsv`, CSV, JSON Lines) goes in with one command; the agent checks every number of a claim against its runs, and only a person confirms it. Figures and tables your code made are offered as files you accept. — [Claims checked and confirmed](docs/ONTOLOGY.md#claims-checked-and-confirmed)
+- **AI use on the record.** Every edit, comment and check an agent makes is filed under that agent (tool, version, model) with what you accepted; the AI-use statement venues and journals ask for is drafted from it. — [The record of AI use](docs/SDK.md#the-record-of-ai-use)
+
+```bash
+node miraleaf.mjs log-runs results.tsv         # in a checkout: miraleaf log-run --from results.tsv
+node miraleaf.mjs audit                        # every .bib entry against its record
+node miraleaf.mjs ai-use --style venue         # the AI-use statement, drafted from the record
 ```
 
 <a id="submission"></a>

@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import katex from 'katex'
-import { ArrowLeft, Bold, BookOpen, Check, ChevronDown, CircleAlert, Database, Download, FileDiff, FileText, FolderArchive, GitCommitHorizontal, Globe, Italic, Link2, List, Lock, Mail, Play, Plug, Plus, Puzzle, Quote, Rss, Sparkles, StickyNote, Table2, TriangleAlert, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Bold, BookOpen, Bot, Check, ChevronDown, CircleAlert, Copy, Database, Download, FileDiff, FileText, FolderArchive, GitCommitHorizontal, Globe, Italic, Link2, List, Lock, Mail, Play, Plug, Plus, Puzzle, Quote, Rss, ShieldCheck, Sparkles, StickyNote, Table2, TriangleAlert, Users, Wrench } from 'lucide-react'
 import { CELL_TO, CITE_ITEMS, EQ_ADD, EQ_BASE, MAYA_FROM, REVIEW_RATINGS, SUG_FROM, WINDOWS } from './scenes.js'
 
 /**
@@ -355,6 +355,14 @@ function SubmitBody({ s, text, t, at }) {
           <p className="lp-files big"><i className="primary" data-t="ex-word"><FileText size={13} />{t('exportWord')}</i><i><FolderArchive size={13} />{ui.sourceZip}</i></p>
           {s.ex === 'busy' && <Dots />}
           {s.ex === 'done' && <p className="lp-exported"><Check size={13} /><span><b>{t('exportDone')}</b>few-shot-transfer.docx · 82 KB</span></p>}
+          {s.aiu && (
+            <div className="lp-aiuse">
+              <p className="lp-aiuse-head"><Bot size={13} /><b>{ui.aiTitle}</b><i className="lp-copy" data-t="ai-copy">{s.copied ? <Check size={12} /> : <Copy size={12} />}{ui.copy}</i></p>
+              <p className="lp-aiuse-agent">{ui.aiAgent}</p>
+              <p className="lp-seg small">{ui.aiStyles.map((label, index) => <i key={label} className={index === 0 ? 'on' : ''}>{label}</i>)}</p>
+              <p className="lp-aiuse-draft">{s.stmt}{s.stmt && s.stmt !== ui.stmt && <span className="lp-caret you" />}</p>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -387,7 +395,7 @@ function Docx({ text }) {
 
 /* ---------- the workspace ---------- */
 
-const PANEL_LABEL = { agent: 'agent', comments: 'comments', reviewer: 'insights', graph: 'graph', submit: 'submit' }
+const PANEL_LABEL = { agent: 'agent', comments: 'comments', reviewer: 'insights', graph: 'graph', submit: 'submit', refs: 'refs', cites: 'comments' }
 const OUTLINE = [['Abstract'], ['1 Introduction'], ['2 Related work'], ['3 Method'], ['3.1 Masking', 'sub'], ['3.2 Objective', 'sub'], ['4 Experiments'], ['4.1 Ablations', 'sub'], ['5 Conclusion']]
 
 function Workspace({ s, text, t, at, page = 'method', tabs = ['agent', 'comments', 'reviewer'], float = false, mode = false, over = null }) {
@@ -418,12 +426,92 @@ function Workspace({ s, text, t, at, page = 'method', tabs = ['agent', 'comments
           </p>
           {s.panel === 'reviewer' && <ReviewerBody s={s} text={text} />}
           {s.panel === 'comments' && <CommentsBody s={s} text={text} t={t} />}
-          {s.panel === 'graph' && <GraphBody s={s} text={text} t={t} />}
+          {s.panel === 'graph' && (s.claim === undefined ? <GraphBody s={s} text={text} t={t} /> : <ClaimsBody s={s} text={text} t={t} />)}
+          {s.panel === 'refs' && <RefsBody s={s} text={text} t={t} />}
+          {s.panel === 'cites' && <CitesBody s={s} text={text} />}
           {s.panel === 'submit' && <SubmitBody s={s} text={text} t={t} at={at} />}
           {s.panel === 'agent' && <AgentBody s={s} text={text} t={t} />}
         </aside>
       </div>
     </>
+  )
+}
+
+/* ---------- checking: the references, the citations, the numbers ---------- */
+
+const AUDIT = [
+  { key: 'he2022masked', title: 'Masked Autoencoders Are Scalable Vision Learners', meta: 'CVPR 2022', status: 'verified' },
+  { key: 'snell2017prototypical', title: 'Prototypical Networks for Few-shot Learning', meta: 'NeurIPS 2017', status: 'verified' },
+  { key: 'vaswani2017attention', title: 'Attention Is All You Need', meta: 'NeurIPS 2019', fixed: 'NeurIPS 2017', status: 'mismatch' },
+  { key: 'li2023episodic', title: 'Few-Shot Masked Autoencoders Are Universal Episodic Learners', meta: 'J. Visual Learning 2023', status: 'notfound' },
+]
+
+/** The Refs panel's "In paper" side: each entry held to its record. */
+function RefsBody({ s, text, t }) {
+  const ui = text.ui
+  return (
+    <div className="lp-refs">
+      <p className="lp-refs-head"><span className="lp-seg small"><i>{t('refsLibrary')}</i><i className="on">{t('refsPaper')} 4</i></span><i className="lp-audit" data-t="au-run">{s.au === 'running' ? <Dots /> : <ShieldCheck size={12} />}{ui.audit}</i></p>
+      {AUDIT.map((entry, index) => {
+        const status = entry.status === 'mismatch' && s.auFixed ? 'verified' : entry.status
+        return (
+          <div key={entry.key} className="lp-ref">
+            <code>{entry.key}</code>
+            <b>{entry.title}</b>
+            <small>{entry.status === 'mismatch' && s.auFixed ? entry.fixed : entry.meta}</small>
+            {s.auN > index && (
+              <p className="lp-ref-row">
+                <em className={`lp-badge ${status}`}>{ui[`au_${status}`]}</em>
+                {status === 'mismatch' && <><span>{ui.auYear}</span><i className="lp-btn small" data-t="au-fix">{ui.useRecord}</i></>}
+                {status === 'notfound' && <i className="lp-btn ghost small">{ui.confirm}</i>}
+              </p>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Citations held to their sources: the passage a verdict rests on, or a doubt for the authors. */
+function CitesBody({ s, text }) {
+  const ui = text.ui
+  return (
+    <div className="lp-threads lp-cites">
+      <div className={`lp-cite-check${s.ciN >= 1 ? ' ok' : ''}`}>
+        <q>{ui.ciSentence1}<code>{'\\cite{he2022masked}'}</code></q>
+        {s.ciN >= 1 ? <p><Check size={12} /><span><strong>{ui.ciSupported} · p. 3</strong>{ui.ciQuote}</span></p> : <p className="dim"><Dots /></p>}
+      </div>
+      <div className={`lp-cite-check${s.ciN >= 2 ? ' bad' : ''}`}>
+        <q>{ui.ciSentence2}<code>{'\\cite{vaswani2017attention}'}</code></q>
+        {s.ciN >= 2 ? <p><TriangleAlert size={12} /><span><strong>{ui.ciNot}</strong>{ui.ciNote}</span></p> : s.ciN >= 1 ? <p className="dim"><Dots /></p> : null}
+      </div>
+    </div>
+  )
+}
+
+/** A claim an agent checked against its runs, which a person confirms. */
+function ClaimsBody({ s, text, t }) {
+  const ui = text.ui
+  return (
+    <div className="lp-graph">
+      <h5>{t('claims')}</h5>
+      <div className={`lp-node claim${s.claim === 'confirmed' ? ' on' : ''}`}>
+        <Quote size={13} /><b>{ui.claimTitle}</b>
+        {s.claim === 'checked' && <em className="lp-chip">{ui.clChecked}</em>}
+        {s.claim === 'confirmed' && <em className="lp-chip ok"><BadgeCheck size={12} />{ui.clConfirmed}</em>}
+      </div>
+      {s.claim !== 'none' && <p className="lp-lint"><Sparkles size={13} /><span><b>Claude Code</b>{ui.clNote}</span>{s.claim === 'checked' && <i data-t="cl-confirm">{ui.confirm}</i>}</p>}
+      {(s.vt >= 2 || s.claim !== 'none') && (
+        <>
+          <h5>{ui.records}</h5>
+          <div className={`lp-nodes linked${s.claim === 'confirmed' ? ' on' : ''}`}>
+            {[['results#7', 'acc_5shot=0.759'], ['results#12', 'acc_5shot=0.718']].map(([name, meta]) => <div key={name} className="lp-node"><Play size={13} /><small>{ui.kindRun}</small><b>{name}</b><code>{meta} · keep</code></div>)}
+          </div>
+          <p className="lp-dropped">{ui.dropped}</p>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -684,6 +772,13 @@ export function Stage({ id, s, at, text, t }) {
   if (id === 'evidence') {
     const code = [...CODE.map(line => ['', line]), ['ok', `✓ ${ui.logged} run-0412 · a3f9c1e`]]
     return <Workspace {...shared} page="results" tabs={['graph', 'agent', 'comments']} float over={at === 'log' && s.codeN > 0 && <Term title="train.py" className="over" lines={code.slice(0, s.codeN)} />} />
+  }
+  if (id === 'verify') {
+    const cites = [['dim', `miraleaf · MCP · ${ui.connected}`], ['', '● citation_contexts · 12'], ['', '● library_pdf_text he2022masked p. 3'], ['ok', `● citation_record supported · ${ui.ciFound}`], ['', '● library_pdf_text vaswani2017attention'], ['bad', '● citation_record unsupported']]
+    const shell = [['', '$ miraleaf log-run --from results.tsv'], ['ok', `✓ ${ui.loggedRuns}`]]
+    const over = at === 'cites' && s.vt > 0 ? <Term title="Claude Code" className="over" lines={cites.slice(0, s.vt)} />
+      : at === 'claims' && s.vt > 0 ? <Term title="autoresearch" className="over" lines={shell.slice(0, s.vt)} /> : null
+    return <Workspace {...shared} page="results" tabs={['refs', 'cites', 'graph', 'submit']} float over={over} />
   }
   if (id === 'submit') return <Workspace {...shared} tabs={['submit', 'agent', 'comments']} float over={s.ex === 'done' && <Docx text={text} />} />
   if (s.view === 'term') return <HostView {...shared} />

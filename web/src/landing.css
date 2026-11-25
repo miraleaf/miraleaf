@@ -527,3 +527,45 @@
   .lp-marquee span:nth-child(n + 12) { display: none; }
   .lp-scenes button.on .lp-progress { background: var(--accent); }
 }
+
+/* The Verify window: the references audited, citations held to their sources, a claim confirmed, the AI-use record. */
+.lp-term .warn { color: #ffd479; }
+.lp-refs { flex: 1; display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; font-size: 12px; }
+.lp-refs-head { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; }
+.lp-seg.small { flex: none; font-size: 11px; }
+.lp-seg.small i { padding: 3px 9px; white-space: nowrap; }
+.lp-audit { display: flex; align-items: center; gap: 5px; margin-left: auto; padding: 3px 9px; border: 1px solid var(--line-2); border-radius: 7px; font-style: normal; color: var(--ink-2); }
+.lp-ref { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); }
+.lp-stage .lp-ref code { font: 10.5px var(--mono); color: var(--leaf); }
+.lp-ref b { font-weight: 600; line-height: 1.3; }
+.lp-ref small { color: var(--ink-3); font-size: 11px; }
+.lp-ref-row { display: flex; align-items: center; gap: 6px; margin: 3px 0 0; animation: lp-rise 0.25s both; }
+.lp-ref-row span { color: var(--ink-2); font-size: 11px; }
+.lp-badge { padding: 1px 7px; border-radius: 9px; border: 1px solid var(--line-2); font-style: normal; font-size: 10.5px; white-space: nowrap; }
+.lp-badge.verified { color: #1d5a2b; border-color: #b7dcc0; background: #f4fbf5; }
+.lp-badge.mismatch, .lp-badge.notfound { color: var(--amber); border-color: #ecd28f; background: var(--amber-soft); }
+.lp-btn.small { margin-left: auto; padding: 2px 8px; border-radius: 6px; font-size: 11px; }
+.lp-btn.ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--line-2); }
+.lp-cites { display: flex; flex-direction: column; gap: 10px; }
+.lp-cite-check { display: flex; flex-direction: column; gap: 7px; padding: 10px 11px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); font-size: 12px; transition: border-color 0.3s, background 0.3s; }
+.lp-cite-check q { quotes: none; padding-left: 8px; border-left: 2px solid var(--line-2); color: var(--ink-2); line-height: 1.45; }
+.lp-stage .lp-cite-check code { font: 10.5px var(--mono); color: var(--leaf); }
+.lp-cite-check > p { display: flex; gap: 7px; margin: 0; line-height: 1.45; animation: lp-rise 0.25s both; }
+.lp-cite-check > p svg { flex: none; margin-top: 3px; }
+.lp-cite-check strong { display: block; font-size: 11.5px; }
+.lp-cite-check.ok { border-color: #b7dcc0; background: #f4fbf5; }
+.lp-cite-check.ok > p { color: #1d5a2b; }
+.lp-cite-check.ok > p span { color: var(--ink-2); }
+.lp-cite-check.bad { border-color: #e8c877; background: #fffdf6; }
+.lp-cite-check.bad > p svg { color: var(--amber); }
+.lp-chip { display: flex; align-items: center; gap: 4px; margin-left: auto; padding: 1px 7px; border-radius: 10px; background: var(--leaf-soft); color: var(--leaf); font-style: normal; font-size: 10.5px; white-space: nowrap; animation: lp-rise 0.25s both; }
+.lp-node .lp-chip { background: var(--leaf-soft); color: var(--leaf); }
+.lp-node .lp-chip.ok { background: var(--green-soft); color: #1d5a2b; }
+.lp-node .lp-chip.ok svg { color: #1d5a2b; margin: 0; }
+.lp-dropped { margin: 2px 0 0 26px; font-size: 11px; color: var(--ink-3); }
+.lp-aiuse { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; padding: 10px 11px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); font-size: 12px; animation: lp-rise 0.3s both; }
+.lp-aiuse-head { display: flex; align-items: center; gap: 6px; margin: 0; }
+.lp-aiuse-agent { margin: 0; color: var(--ink-2); line-height: 1.4; }
+.lp-aiuse-row { display: flex; align-items: center; gap: 8px; margin: 0; }
+.lp-copy { display: flex; align-items: center; gap: 4px; margin-left: auto; padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 7px; font-style: normal; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.lp-aiuse-draft { min-height: 74px; margin: 0; padding: 8px 9px; border-radius: 8px; background: var(--paper-2, #f6f5f1); color: var(--ink); line-height: 1.5; }

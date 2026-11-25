@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-<a href="#写作">写作</a> · <a href="#ai">AI</a> · <a href="#文献">文献</a> · <a href="#实验">实验</a> · <a href="#投稿">投稿</a> · <a href="#本地与开源">本地与开源</a>
+<a href="#写作">写作</a> · <a href="#ai">AI</a> · <a href="#文献">文献</a> · <a href="#实验">实验</a> · <a href="#核查">核查</a> · <a href="#投稿">投稿</a> · <a href="#本地与开源">本地与开源</a>
 </p>
 
 <a id="写作"></a>
@@ -38,7 +38,7 @@
 
 - **选中，交给 Agent。** 修改以差异形式出现，逐条接受或拒绝，公式、数值和引用都会核对。——[研究 Agent](docs/AGENT.md)
 - **评论交给 AI 处理。** 它在评论里回复，并附上一处修改。——[Agent 看到什么](docs/AGENT.md#what-the-agent-sees)
-- **接入你自己的 Agent。** Claude Code、Codex 或任何 MCP 客户端都能接进项目，接手你在面板里提的请求，改动同样是提议；用 [Agent 插件](docs/SDK.md#agent-plugins)教它按你们组的方式工作。——[SDK](docs/SDK.md)
+- **接入你自己的 Agent。** Claude Code、Codex 或任何 MCP 客户端都能接进项目——只要地址、在浏览器里授权（OAuth），或者用令牌；它接手你在面板里提的请求，改动同样是提议；用 [Agent 插件](docs/SDK.md#agent-plugins)教它按你们组的方式工作。——[SDK](docs/SDK.md)
 - **投稿前先审一轮。** 几位 AI 审稿人按会议的审稿表通读全文，给出评分，并指出问题在哪。——[模拟审稿](docs/REVIEWER.md)
 
 <a id="文献"></a>
@@ -65,6 +65,22 @@ from miraleaf_logger import log_run   # python/miraleaf_logger.py，只依赖标
 
 log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
         datasets=[("miniImageNet", "v2-2024")])   # 同时记录 git commit 和远程仓库地址
+```
+
+<a id="核查"></a>
+## 每条引用、每个数字都经得起查
+
+![核查：核对参考文献、引用对照原文、数字由你确认、AI 使用留痕](docs/images/demo/verify.zh.gif)
+
+- **核对参考文献。** 每条 `.bib` 条目，不管是谁写的，都去它的出处查（Crossref、arXiv、DBLP、OpenReview）：年份、作者对不上的，换成记录里的样子；标识符属于另一篇论文的，记为错误；查不到的标出来，由你确认。中文文献不在这些服务里，由你人工确认。——[参考文献核对](docs/LIBRARY.md#the-audit-every-entry-held-to-its-record)
+- **引用对照原文。** 你的 Agent 读被引论文的原文，提交正文所依据的那段话，并对照它读过的页面核实；撑不起正文说法的引用，变成评论交给作者。——[引用核查](docs/LIBRARY.md#citations-checked-against-their-sources)
+- **数字由你确认。** 实验循环的整份日志（`results.tsv`、CSV、JSON Lines）一条命令导入；Agent 把声明里的每个数字对回运行，只有人能确认。代码生成的图表作为文件提交，由你接受。——[声明的核查与确认](docs/ONTOLOGY.md#claims-checked-and-confirmed)
+- **AI 使用留痕。** Agent 的每处修改、评论和核查都记在它名下（工具、版本、模型），连同你接受了哪些；会议和期刊要求的 AI 使用声明（包括《学术出版中AIGC使用边界指南3.0》的格式）由此生成。——[AI 使用记录](docs/SDK.md#the-record-of-ai-use)
+
+```bash
+node miraleaf.mjs log-runs results.tsv         # 在仓库里：miraleaf log-run --from results.tsv
+node miraleaf.mjs audit                        # 每条 .bib 条目对照出处
+node miraleaf.mjs ai-use --style guide         # 按指南 3.0 生成 AI 使用声明
 ```
 
 <a id="投稿"></a>

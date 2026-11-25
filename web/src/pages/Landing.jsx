@@ -16,7 +16,7 @@ import '../landing.css'
  */
 
 const TEMPLATES = ['AAAI', 'NeurIPS', 'ICLR', 'ICML', 'ACL', 'EMNLP', 'CVPR', 'ICCV', 'IEEEtran', 'acmart', 'LNCS']
-const ORDER = ['write', 'ai', 'library', 'evidence', 'submit', 'local']
+const ORDER = ['write', 'ai', 'library', 'evidence', 'verify', 'submit', 'local']
 
 export function Landing({ config }) {
   const { t, lang, setLang } = useI18n()

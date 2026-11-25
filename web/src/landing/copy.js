@@ -26,7 +26,7 @@ export const copy = {
         scenes: [
           ['选中，交给 Agent', '选中一句话交给 Agent，修改以差异形式出现，逐条接受或拒绝。'],
           ['评论交给 AI 处理', '合作者留下的评论可以直接交给 AI：它在评论里回复，并附上一处修改。'],
-          ['接入你自己的 Agent', 'Claude Code 等外部 Agent 通过 MCP 接进项目，接手你在面板里提的请求，改动同样是提议。'],
+          ['接入你自己的 Agent', 'Claude Code、Codex 等外部 Agent 通过 MCP 接进项目，只要地址、在浏览器里授权；它接手你在面板里提的请求，改动同样是提议。'],
           ['投稿前先审一轮', '几位 AI 审稿人按会议的审稿表通读全文，给出评分，并指出问题在哪。'],
         ],
       },
@@ -45,6 +45,15 @@ export const copy = {
           ['训练代码里记一笔', '几行 Python 就把一次运行连同指标、提交和数据版本记进项目。'],
           ['声明连到结果', '论文里的一句话连到表格、运行和提交，谁都能顺着查回去。'],
           ['数字对不上会提醒', '正文里的数字和记录的指标不一致，或者声明没有证据，都会被标出来。'],
+        ],
+      },
+      verify: {
+        nav: '核查', label: '核查', title: '每条引用、每个数字都经得起查',
+        scenes: [
+          ['核对参考文献', '每条 .bib 条目都去 Crossref、arXiv、DBLP 查出处；年份、作者对不上的，一键换成记录里的样子；查不到的标出来，由你确认。'],
+          ['引用对照原文', '你的 Agent 读被引论文的原文，给出依据的那句话；撑不起正文说法的，变成评论交给作者。'],
+          ['数字由你确认', '实验循环的日志整份导入，Agent 把每个数字对回运行，最后由你确认。'],
+          ['AI 使用留痕', '每处 AI 修改都记在具体的 Agent 名下，投稿时一键生成 AI 使用声明。'],
         ],
       },
       submit: {
@@ -66,6 +75,12 @@ export const copy = {
       },
     },
     ui: {
+      audit: '核对', au_verified: '已核实', au_mismatch: '与记录不符', au_notfound: '查不到', auYear: '年份 2019 → 2017', useRecord: '用记录替换', confirm: '确认', auFixedToast: '已按 Crossref 的记录替换',
+      ciSentence1: 'We mask 75% of the patches, as in ', ciSentence2: 'Attention-based encoders dominate few-shot vision ', ciSupported: '有原文支持', ciNot: '不支持', ciFound: 'quote found',
+      ciQuote: '“masking a high proportion of the input image, e.g. 75%, yields a meaningful self-supervisory task”', ciNote: '这篇论文讲的是机器翻译，没有谈到小样本视觉。已作为评论交给作者。',
+      loggedRuns: 'logged 24 runs: 9 kept, 15 dropped', clChecked: 'Agent 已核查 · 一致', clConfirmed: '已确认', clNote: '75.9 = results#7 的 acc_5shot；正文说法不强于结果。', dropped: '另有 15 次运行已丢弃或崩溃', clConfirmedToast: '已由你确认（针对现在的文字）',
+      aiTitle: 'AI 使用', aiAgent: 'Claude Code 2.1.316 (claude-opus-5-5) · 接受 12 · 拒绝 3 · 约 310 字', aiStyles: ['会议 / 期刊', '指南 3.0', '中文期刊'], copy: '复制声明', stmtCopied: '声明已复制',
+      stmt: '本文写作中使用了 Claude Code 2.1.316 (claude-opus-5-5)，用于文字修改与润色（涉及：Method、Experiments）和参考文献的查找与格式化。所有 AI 建议均经作者逐条审阅，作者对全文内容负责。',
       you: '你', outline: '大纲', synced: '已同步给 3 位成员', savedEq: '已写回 main.tex', savedCell: '单元格已保存',
       yourSuggestion: '你的建议', sugAccepted: 'Lin 已接受，写入 main.tex',
       prompt: '把这句话写得更紧凑', checks: '公式、数值、引用均未改动', accepted: '已接受', hunk: 'main.tex · 1 处修改',
@@ -117,7 +132,7 @@ export const copy = {
         scenes: [
           ['Select, then ask', 'Hand a sentence to the agent. The change comes back as a diff you accept or reject.'],
           ['Let AI handle a comment', 'Hand a co-author’s comment to the agent. It replies in the thread and attaches an edit.'],
-          ['Bring your own agent', 'Connect Claude Code or another agent over MCP. It picks up what you ask in the panel, and its edits are proposals too.'],
+          ['Bring your own agent', 'Connect Claude Code, Codex or another agent over MCP with nothing but the address, approved in your browser. It picks up what you ask in the panel, and its edits are proposals too.'],
           ['A review before you submit', 'AI reviewers read the paper against the venue’s form, score it and point at what to fix.'],
         ],
       },
@@ -136,6 +151,15 @@ export const copy = {
           ['Log runs from code', 'A few lines of Python record a run in the project, with its metrics, commit and dataset version.'],
           ['Link claims to results', 'A sentence in the paper links to its table, run and commit, so anyone can trace it back.'],
           ['Mismatches are flagged', 'A number that no longer matches the logged metric, or a claim without evidence, is flagged.'],
+        ],
+      },
+      verify: {
+        nav: 'Verify', label: 'Verify', title: 'Every reference and every number holds up',
+        scenes: [
+          ['Audit the references', 'Every .bib entry is looked up at Crossref, arXiv and DBLP. A wrong year or author is replaced from the record; what cannot be found is flagged for you to confirm.'],
+          ['Citations against sources', 'Your agent reads the cited paper and quotes the passage the sentence rests on. A citation that does not hold becomes a comment for the authors.'],
+          ['Numbers, confirmed by you', 'An experiment loop’s whole log goes in at once; the agent checks every number against its run, and you confirm.'],
+          ['AI use on the record', 'Every AI edit is filed under the agent that made it, and the AI-use statement is drafted when you submit.'],
         ],
       },
       submit: {
@@ -157,6 +181,12 @@ export const copy = {
       },
     },
     ui: {
+      audit: 'Audit', au_verified: 'Verified', au_mismatch: 'Differs from record', au_notfound: 'Not found', auYear: 'year 2019 → 2017', useRecord: 'Use record', confirm: 'Confirm', auFixedToast: 'Replaced from the Crossref record',
+      ciSentence1: 'We mask 75% of the patches, as in ', ciSentence2: 'Attention-based encoders dominate few-shot vision ', ciSupported: 'Supported', ciNot: 'Not supported', ciFound: 'quote found',
+      ciQuote: '“masking a high proportion of the input image, e.g. 75%, yields a meaningful self-supervisory task”', ciNote: 'The paper is about machine translation; it says nothing about few-shot vision. Left as a comment for the authors.',
+      loggedRuns: 'logged 24 runs: 9 kept, 15 dropped', clChecked: 'Checked by agent · consistent', clConfirmed: 'Confirmed', clNote: '75.9 = acc_5shot of results#7; the wording is no stronger than the results.', dropped: '15 more runs discarded or crashed', clConfirmedToast: 'Confirmed by you, for the text as it stands',
+      aiTitle: 'AI use', aiAgent: 'Claude Code 2.1.316 (claude-opus-5-5) · 12 accepted · 3 rejected · about 310 words', aiStyles: ['Venue', 'Guide 3.0', 'CN journal'], copy: 'Copy statement', stmtCopied: 'Statement copied',
+      stmt: 'The authors used Claude Code 2.1.316 (claude-opus-5-5) while preparing this paper, for editing and polishing the text (sections “Method” and “Experiments”) and finding and formatting references. Every suggestion was reviewed by an author; the authors take full responsibility for the content.',
       you: 'You', outline: 'Outline', synced: 'Synced to 3 members', savedEq: 'Written back to main.tex', savedCell: 'Cell saved',
       yourSuggestion: 'Your suggestion', sugAccepted: 'Accepted by Lin, written to main.tex',
       prompt: 'Tighten this sentence', checks: 'Formulas, numbers and citations unchanged', accepted: 'Accepted', hunk: 'main.tex · 1 change',

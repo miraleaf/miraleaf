@@ -468,11 +468,78 @@ const local = [
   },
 ]
 
+/* Checking what a paper rests on: the references against their records, the citations against their sources, the
+   numbers against their runs, and the record of what AI did. */
+const VERIFY = { ...PAPER, panel: 'refs', au: 'idle', auN: 0, auFixed: false, auConfirmed: false, vt: 0, ciN: 0, claim: 'none', aiu: false, stmt: '', copied: false }
+
+const verify = [
+  {
+    key: 'audit', duration: 11500,
+    final: { au: 'done', auN: 4, auFixed: true },
+    async run({ set, sleep, point, click, text }) {
+      await sleep(400)
+      await point('au-run')
+      await click(1)
+      set({ au: 'running' })
+      for (let n = 1; n <= 4; n++) { await sleep(n === 1 ? 900 : 650); set({ auN: n }) }
+      set({ au: 'done' })
+      await sleep(900)
+      await point('au-fix')
+      await click(1)
+      set({ auFixed: true, toast: text.ui.auFixedToast })
+    },
+  },
+  {
+    key: 'cites', duration: 11000,
+    start: { panel: 'cites' },
+    final: { vt: 6, ciN: 2 },
+    async run({ set, sleep }) {
+      await sleep(400)
+      for (let n = 1; n <= 6; n++) {
+        await sleep(n === 1 ? 500 : 900)
+        set({ vt: n, ...(n === 4 ? { ciN: 1 } : n === 6 ? { ciN: 2 } : {}) })
+      }
+    },
+  },
+  {
+    key: 'claims', duration: 11000,
+    start: { panel: 'graph' },
+    final: { vt: 0, claim: 'confirmed' },
+    async run({ set, sleep, point, click, text }) {
+      await sleep(400)
+      set({ vt: 1 })
+      await sleep(900)
+      set({ vt: 2 })
+      await sleep(1100)
+      // The log is in; the terminal makes way for the check and the person's confirmation.
+      set({ claim: 'checked', vt: 0 })
+      await sleep(1600)
+      await point('cl-confirm')
+      await click(1)
+      set({ claim: 'confirmed', toast: text.ui.clConfirmedToast })
+    },
+  },
+  {
+    key: 'aiuse', duration: 11500,
+    start: { panel: 'submit', tab: 'export', aiu: true },
+    final: text => ({ stmt: text.ui.stmt, copied: true }),
+    async run({ set, sleep, type, point, click, text }) {
+      await sleep(700)
+      await type('stmt', text.ui.stmt, 18)
+      await sleep(700)
+      await point('ai-copy')
+      await click(1)
+      set({ copied: true, toast: text.ui.stmtCopied })
+    },
+  },
+]
+
 export const WINDOWS = {
   write: { base: PAPER, scenes: write },
   ai: { base: PAPER, scenes: ai },
   library: { base: LIBRARY, scenes: library },
   evidence: { base: { ...PAPER, panel: 'graph' }, scenes: evidence },
+  verify: { base: VERIFY, scenes: verify },
   submit: { base: { ...PAPER, panel: 'submit' }, scenes: submit },
   local: { base: LOCAL, scenes: local },
 }
