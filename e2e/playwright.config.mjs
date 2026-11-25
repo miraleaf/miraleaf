@@ -1,7 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
 
+// Run from the repository root: npm run test:e2e (or npx playwright test -c e2e/playwright.config.mjs).
+const root = fileURLToPath(new URL('..', import.meta.url))
+
 export default defineConfig({
-  testDir: 'e2e',
+  testDir: '.',
   testMatch: /.*\.spec\.mjs/,
   timeout: 180_000,
   workers: 1,
@@ -12,6 +16,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'npm run build && node e2e/server.mjs',
+    cwd: root,
     url: 'http://127.0.0.1:3200/healthz',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

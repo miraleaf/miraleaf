@@ -9,7 +9,7 @@ const backend = process.env.MIRALEAF_BACKEND || 'http://localhost:3000'
 const notices = {
   name: 'third-party-notices',
   generateBundle() {
-    this.emitFile({ type: 'asset', fileName: 'third-party-notices.txt', source: fs.readFileSync(new URL('./THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8') })
+    this.emitFile({ type: 'asset', fileName: 'third-party-notices.txt', source: fs.readFileSync(new URL('./docs/THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8') })
   },
 }
 

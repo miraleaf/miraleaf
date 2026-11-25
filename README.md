@@ -1,10 +1,4 @@
-<p align="center"><img src="web/public/favicon.svg" width="64" alt="Miraleaf"></p>
-
-<h1 align="center">Miraleaf</h1>
-
-<p align="center"><b>Write on the laid-out page. Together.</b></p>
-
-<p align="center">Open-source AI collaborative LaTeX editor. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.</p>
+<a href="https://miraleaf.lunemira.com"><img src="docs/images/demo/hero.en.png" width="100%" alt="Miraleaf — open-source AI collaborative LaTeX editor. Write on the laid-out page. Together. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source."></a>
 
 <p align="center">
 <a href="https://miraleaf.lunemira.com"><b>Try it online</b></a> ·
@@ -12,7 +6,7 @@
 <a href="docs/SELF_HOSTING.md">Self-hosting</a> ·
 <a href="docs/SDK.md">Your own agent</a> ·
 <a href="#documentation">Docs</a> ·
-<a href="README.zh.md">中文</a>
+<a href="docs/README.zh.md">中文</a>
 </p>
 
 <p align="center">
@@ -28,6 +22,8 @@
 - **Formulas, in place.** Double-click a formula and edit its LaTeX; the page updates as you type. — [Editing on the page](docs/VISUAL.md#editing-on-the-page)
 - **Tables, directly.** Click a cell and type, or select several and make them bold. No counting `&` and `\\`. — [The Visual view](docs/VISUAL.md)
 - **Suggesting mode.** Your edits become a suggestion that a co-author accepts change by change. — [Comments and proposals](docs/VISUAL.md#comments-and-proposals-on-the-page)
+
+<img src="docs/images/demo/templates.svg" width="100%" alt="Laid out by venue template: AAAI, NeurIPS, ICLR, ICML, ACL, EMNLP, CVPR, ICCV, IEEEtran, acmart, LNCS">
 
 Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, EMNLP, CVPR, ICCV, IEEEtran, acmart, LNCS) and your project's `.sty` / `.cls`, measured against TeX — [what "close to the PDF" means](docs/VISUAL.md#what-close-to-the-pdf-means). Start from a paper, thesis, CV or letter in the [template gallery](docs/TEMPLATES.md).
 
@@ -61,7 +57,7 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 - **Mismatches are flagged.** A number that no longer matches the logged metric, or a claim without evidence, is flagged. — [Checks](docs/ONTOLOGY.md#checks), [local project analysis](docs/INSIGHTS.md#analysing-a-local-project)
 
 ```python
-from miraleaf_logger import log_run   # python/miraleaf_logger.py, standard library only
+from miraleaf_logger import log_run   # sdk/miraleaf_logger.py, standard library only
 
 log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
         datasets=[("miniImageNet", "v2-2024")])   # records git HEAD and the remote too
@@ -155,6 +151,6 @@ Miraleaf is free software under the [GNU Affero General Public License v3.0 only
 
 **Name and logo.** "Miraleaf" and the leaf mark identify this project and its hosted service; the AGPL grants no rights to them. A version you change and distribute, or run for others, should carry its own name and logo.
 
-**Third-party software.** Miraleaf is an independent implementation written from scratch; it contains no code from other LaTeX editors and is not affiliated with any of them. It is built on libraries under permissive licences (MIT, BSD, ISC, Apache-2.0) and fonts under the SIL Open Font License, listed with their notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The optional DeepSeek Harness SDK is installed only if you choose to, under its own licences. Other product names belong to their owners.
+**Third-party software.** Miraleaf is an independent implementation written from scratch; it contains no code from other LaTeX editors and is not affiliated with any of them. It is built on libraries under permissive licences (MIT, BSD, ISC, Apache-2.0) and fonts under the SIL Open Font License, listed with their notices in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). The optional DeepSeek Harness SDK is installed only if you choose to, under its own licences. Other product names belong to their owners.
 
-Contributions are welcome under [CONTRIBUTING.md](CONTRIBUTING.md), which includes a short contributor licence agreement.
+Contributions are welcome under [CONTRIBUTING.md](.github/CONTRIBUTING.md), which includes a short contributor licence agreement.

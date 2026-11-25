@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { loadDotEnv, readConfig } from './lib/config.mjs'
-import { startServer } from './lib/server.mjs'
+import { loadDotEnv, readConfig } from '../lib/config.mjs'
+import { startServer } from '../lib/server.mjs'
 
 loadDotEnv()
 const config = readConfig()

@@ -19,9 +19,9 @@
   "scripts": {
     "dev": "node bin/dev.mjs",
     "build": "vite build",
-    "start": "node server.mjs",
+    "start": "node bin/server.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test -c e2e/playwright.config.mjs",
     "admin": "node bin/miraleaf.mjs",
     "build:extension": "node extension/build.mjs",
     "build:safari": "node extension/build.mjs --safari extension/safari"

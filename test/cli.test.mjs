@@ -28,7 +28,7 @@ test('CLI and Python logger push runs linked to the current git commit', { timeo
     const env = { MIRALEAF_URL: app.base, MIRALEAF_PROJECT: projectId, MIRALEAF_TOKEN: token }
     const out = await run(process.execPath, [path.join(root, 'bin/miraleaf.mjs'), 'log-run', '--run-id', 'baseline-1', '--metric', 'acc=0.612', '--config', 'lr=0.001', '--dataset', 'miniImageNet@v2', '--artifact', 'Baseline curve=figures/base.pdf#fig:base'], env)
     assert.match(out, /logged run baseline-1/)
-    const python = `import sys; sys.path.insert(0, ${JSON.stringify(path.join(root, 'python'))})
+    const python = `import sys; sys.path.insert(0, ${JSON.stringify(path.join(root, 'sdk'))})
 from miraleaf_logger import log_run
 print(log_run("mae-1", metrics={"acc": 0.684}, datasets=[("miniImageNet", "v2")], artifacts=[{"title": "Main table", "label": "tab:main"}]))`
     await run('python3', ['-c', python], env)

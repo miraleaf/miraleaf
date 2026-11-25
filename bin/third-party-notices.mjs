@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * THIRD_PARTY_NOTICES.md: every package the server and the web app depend on at
+ * docs/THIRD_PARTY_NOTICES.md: every package the server and the web app depend on at
  * run time (dependencies of package.json, followed through node_modules), with
  * its licence text as the package ships it. Run after a dependency changes:
  *
- *   node bin/third-party-notices.mjs            writes THIRD_PARTY_NOTICES.md
+ *   node bin/third-party-notices.mjs            writes docs/THIRD_PARTY_NOTICES.md
  *   node bin/third-party-notices.mjs --check    fails when the file is out of date (CI)
  *
  * Optional dependencies (the DeepSeek Harness SDK) are left out: they are not
@@ -17,7 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const output = path.join(root, 'THIRD_PARTY_NOTICES.md')
+const output = path.join(root, 'docs', 'THIRD_PARTY_NOTICES.md')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
 function locate(name, from) {
@@ -65,9 +65,9 @@ const text = `${lines.join('\n').trimEnd()}\n`
 
 if (process.argv.includes('--check')) {
   const current = fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : ''
-  if (current !== text) { console.error('THIRD_PARTY_NOTICES.md is out of date: run node bin/third-party-notices.mjs'); process.exit(1) }
-  console.log(`THIRD_PARTY_NOTICES.md is up to date (${packages.length} packages)`)
+  if (current !== text) { console.error('docs/THIRD_PARTY_NOTICES.md is out of date: run node bin/third-party-notices.mjs'); process.exit(1) }
+  console.log(`docs/THIRD_PARTY_NOTICES.md is up to date (${packages.length} packages)`)
 } else {
   fs.writeFileSync(output, text)
-  console.log(`THIRD_PARTY_NOTICES.md: ${packages.length} packages`)
+  console.log(`docs/THIRD_PARTY_NOTICES.md: ${packages.length} packages`)
 }

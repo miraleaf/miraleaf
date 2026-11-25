@@ -631,7 +631,7 @@ body.resizing iframe, body.resizing canvas, body.resizing .cm-editor, body.resiz
 .reader-note-note { font-size: 13px; white-space: pre-wrap; }
 .reader-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 /* pdf.js text layer: the rules of pdf.js's web/pdf_viewer.css that selection needs, adapted.
-   pdf.js: Copyright Mozilla Foundation, Apache License 2.0 (THIRD_PARTY_NOTICES.md). */
+   pdf.js: Copyright Mozilla Foundation, Apache License 2.0 (docs/THIRD_PARTY_NOTICES.md). */
 .reader-pdf-page .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0;
   --scale-round-x: 1px; --scale-round-y: 1px;
   --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }

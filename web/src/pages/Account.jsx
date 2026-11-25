@@ -69,7 +69,7 @@ export function Account({ me, config, onSignOut }) {
         <section className="card">
           <div className="row between"><h3><KeyRound size={16} /> {t('tokens')}</h3><span className="row gap-s"><button className="ghost small" onClick={() => setPlugins(true)}><Puzzle size={13} /> {t('agentPlugins')}</button><a className="small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a></span></div>
           {plugins && <AgentPlugins onClose={() => setPlugins(false)} />}
-          <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <code>python/miraleaf_logger.py</code></p>
+          <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <a href="/sdk/miraleaf_logger.py" download><code>miraleaf_logger.py</code></a></p>
           <form className="row gap wrap" onSubmit={createToken}>
             <input placeholder={t('name')} value={tokenForm.name} onChange={event => setTokenForm({ ...tokenForm, name: event.target.value })} />
             <select value={tokenForm.projectId} onChange={event => setTokenForm({ ...tokenForm, projectId: event.target.value })}>

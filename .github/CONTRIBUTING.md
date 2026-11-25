@@ -10,7 +10,7 @@ Only submit work you wrote yourself or may contribute; if part of it comes from 
 npm install
 npm run dev          # API on :3000 (auto-restart) + Vite on :5173
 npm test             # node --test: API, collaboration, compile, agent with a mock model, CLI
-npx playwright test  # two-browser end-to-end (builds the UI, starts e2e/server.mjs)
+npm run test:e2e     # two-browser end-to-end (builds the UI, starts e2e/server.mjs)
 ```
 
 Tests need `latexmk` and a TeX Live with `booktabs`, `pgfplots` and `synctex` (they drive the desktop app's local compiler, `desktop/compiler.mjs`; the server itself has no TeX). The agent tests use `test/mock-llm.mjs`, a scripted DeepSeek Messages API; the DeepSeek Harness test runs when Node ≥ 24.9.
@@ -19,7 +19,7 @@ Tests need `latexmk` and a TeX Live with `booktabs`, `pgfplots` and `synctex` (t
 
 - `lib/` server modules (see docs/ARCHITECTURE.md), `shared/` pure logic used by server and browser.
 - `web/src/` React UI; `templates/` new-project templates; `agent/` DeepSeek Harness overlay.
-- `bin/` CLI, `python/` run logger, `deploy/` nginx/systemd, `docs/`.
+- `bin/` server entry and CLI, `sdk/` outside-agent client and Python run logger, `deploy/` nginx/systemd, `docs/`.
 
 ## Guidelines
 

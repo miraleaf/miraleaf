@@ -46,7 +46,7 @@ export MIRALEAF_PROJECT=<project id from the URL>
 export MIRALEAF_TOKEN=ml_...
 ```
 
-Python (copy `python/miraleaf_logger.py` next to your code; standard library only):
+Python (copy `sdk/miraleaf_logger.py` next to your code — any instance also serves it at `/sdk/miraleaf_logger.py`; standard library only):
 
 ```python
 from miraleaf_logger import log_run

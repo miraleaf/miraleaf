@@ -257,7 +257,7 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
 export MIRALEAF_PROJECT=${projectId}
 export MIRALEAF_TOKEN=ml_…   # Account → Access tokens (scope: ontology)
 
-# Python (python/miraleaf_logger.py, stdlib only)
+# Python (${location.origin}/sdk/miraleaf_logger.py, stdlib only)
 from miraleaf_logger import log_run
 log_run("run-42", metrics={"acc": 0.684}, config={"lr": 3e-4},
         datasets=[("miniImageNet", "v2")],
