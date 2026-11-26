@@ -11,7 +11,7 @@ enum MathLimits {
     static let length = 4_000
     /// How deep a formula nests, weighed by the stack each kind of level costs SwiftMath: 1 for a brace group or a
     /// font, 2 for an argument that is set on its own (a script, a root, either half of a fraction, an accent, the
-    /// inside of `\left…\right`), 4 for a table. `\sqrt{…}` is 3, so sixteen roots inside one another pass; the
+    /// inside of `\left…\right`), 4 for a table. `\sqrt{…}` is 3, so fifteen roots inside one another pass; the
     /// deepest of 3,000 formulas from TeX documentation is 21, and the stack gives out several times past the limit.
     static let depth = 48
     /// Points of the image, either way, and its area (at three pixels a point, 2,000,000 pt² are 72 MB).

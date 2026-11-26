@@ -487,8 +487,10 @@ struct ZoomSheet: View {
                         if let rendered = MathRenderer.render(tex, size: 24, display: true) {
                             Image(uiImage: rendered.image).foregroundStyle(Theme.ink).padding(20)
                         } else {
-                            // What the renderer cannot set, or will not (MathLimits), is shown as it is written.
-                            Text(MathLimits.shown(tex)).font(Theme.paperMono(14)).foregroundStyle(Theme.ink2).padding(20)
+                            // What the renderer cannot set, or will not (MathLimits), is shown as it is written:
+                            // a short source on its line, a long one in a column that can be read once enlarged.
+                            Text(MathLimits.shown(tex)).font(Theme.paperMono(14)).foregroundStyle(Theme.ink2)
+                                .frame(maxWidth: 520, alignment: .leading).fixedSize(horizontal: true, vertical: true).padding(20)
                         }
                     default:
                         VStack(spacing: 12) {

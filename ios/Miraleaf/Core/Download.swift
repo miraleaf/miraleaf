@@ -152,8 +152,9 @@ final class Download: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             completionHandler(.cancel)
             return
         }
+        // A publisher that wants a sign-in answers 403 or 404 as often as with a page: said the same way.
         guard (200..<300).contains(http.statusCode) else {
-            failure = APIError(status: http.statusCode, message: HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+            failure = APIError(status: http.statusCode, message: Self.notThat.message)
             completionHandler(.cancel)
             return
         }
