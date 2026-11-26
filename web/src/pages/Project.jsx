@@ -467,7 +467,7 @@ export function Project({ projectId, me, config }) {
               </div>
             )}
             {mode === 'visual' && (
-              <VisualView projectId={projectId} project={project} canEdit={canEdit} userId={me.user.id} suggesting={canEdit && suggesting} currentPath={current?.path} refreshKey={visualKey}
+              <VisualView projectId={projectId} project={project} canEdit={canEdit} userId={me.user.id} user={me.user} suggesting={canEdit && suggesting} currentPath={current?.path} refreshKey={visualKey}
                 onJump={(path, line) => jumpTo(path, line)}
                 onFocusBlock={block => { setVisualFocus(block) }}
                 comments={comments} activeComment={activeComment} proposals={proposals} apiRef={visualApi}

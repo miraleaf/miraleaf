@@ -181,7 +181,7 @@ const css = `
 .vx .srcbtn { position: absolute; font: 600 7pt var(--ui); color: #3b3fa6; background: #eef; border: 0; border-radius: 3pt; padding: 1pt 4pt; cursor: pointer; z-index: 3; }
 `
 
-export function createVisual({ host, projectId, files, main, canEdit, userId = null, lang = 'en', onJump, onFocusBlock, onSaved, onStatus, onLayout, onAskAgent, onSelection, onActiveComment }) {
+export function createVisual({ host, projectId, files, main, canEdit, userId = null, lang = 'en', live = null, onJump, onFocusBlock, onSaved, onStatus, onLayout, onAskAgent, onSelection, onActiveComment }) {
   const L = (zh, en) => lang === 'zh' ? zh : en
   if (!document.getElementById('vx-style')) {
     const style = document.createElement('style')
@@ -208,6 +208,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
   let focusAfter = null
   let held = null            // files read but not drawn: a text on the page holds typing that is not saved yet (see render)
   let saves = 0              // saves on their way: each one reads the files again when it is done
+  let known = null           // the files as last drawn, or as typed into their documents here since (refresh skips a read that brings nothing new)
 
   /* ------------------------------ inline ------------------------------ */
 
@@ -342,6 +343,22 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
   let caretAfter = null     // where the caret goes once a save has drawn the page again: { file, start, offset }
   async function write(path, start, end, expected, text, from = state.texts[path]) {
     const file = fileByPath.get(path)
+    // With the file's document followed (live.js), the change goes into it: the others see it at once, and the server writes it to the file.
+    if (!suggesting && live?.has(path)) {
+      const now = live.text(path)
+      let [at, to] = [start, end]
+      if (typeof from === 'string' && now !== from) [at, to] = movedRange(from, now, start, end) ?? [start, end]
+      if (now.slice(at, to) !== expected) {
+        const first = expected ? now.indexOf(expected) : -1
+        if (first < 0 || now.indexOf(expected, first + 1) >= 0) throw new Error(L('这段内容已被他人修改，请刷新后重试', 'This block changed meanwhile, refresh and retry'))
+        ;[at, to] = [first, first + expected.length]
+      }
+      live.replace(path, at, to, text)
+      edits.record(path, at, expected, text, now)
+      // As a save over the network would: the page is drawn again after whatever this was called from (a blur) is over.
+      await new Promise(resolve => setTimeout(resolve, 30))
+      return { ok: true, start: at, end: at + text.length }
+    }
     if (!suggesting) {
       // The page can be behind the files (a redraw that waits, see render): the block is written where the files last read have it.
       const moved = held && typeof from === 'string' && held[path] !== from ? movedRange(from, held[path], start, end) : null
@@ -367,7 +384,18 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     const file = fileByPath.get(range.file)
     if (!file) return
     element.classList.add('saving')
-    const { text: from, start, end } = standing(range)
+    let { text: from, start, end } = standing(range)
+    // A text typed into its document as it was typed is in the file already: what is written now (two paragraphs joined)
+    // is written over what the document holds, from where the page has the start to where the text now ends.
+    const logical = element.origin ?? element
+    if (logical.live && logical.range?.file === range.file && range.end === logical.range.end) {
+      liveFlush(logical)
+      const where = live.where(logical.live.anchor)
+      const now = live.text(range.file)
+      const lead = movedRange(from, now, start, Math.min(end, logical.range.start))
+      liveFinish(logical)
+      if (where && lead) [from, start, end] = [now, lead[0], where.end]
+    }
     let written = null
     saves += 1
     try {
@@ -451,6 +479,186 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     getSelection().getRangeAt(0).startContainer.parentElement?.scrollIntoView({ block: 'nearest' })
   }
 
+  /* ------- live: what is typed into a text goes into its file's document as it is typed (live.js) ------- */
+
+  let liveCarry = null   // where the editing of a text began, for the same text opened again on a page drawn anew (reopen)
+  let remoteTimer = null
+
+  /** The source a text being typed into stands for: its typing, or — nothing changed — what the file held when it was opened. */
+  function liveWant(logical) {
+    const opened = logical.live.opened
+    if (logical.tagName === 'TD') { const value = logical.value(); return value === opened.trim() ? opened : value }
+    const now = (logical.clean ?? (value => value))(edits.sourceOf(logical).trim())
+    return now === logical.edit.before?.trim() ? opened : edits.withComments(logical.range, now)
+  }
+
+  /** A text opened for editing follows its stretch of the document, when the page shows that stretch as the document holds it. */
+  function liveAttach(logical) {
+    const carried = liveCarry
+    liveCarry = null
+    const range = logical.range
+    if (!live || suggesting || !range || !live.has(range.file)) return
+    const page = state.texts[range.file]
+    const now = live.text(range.file)
+    const at = now === page ? [range.start, range.end] : movedRange(page, now, range.start, range.end)
+    if (!at || now.slice(at[0], at[1]) !== page.slice(range.start, range.end)) return
+    const opened = now.slice(at[0], at[1])
+    logical.live = { anchor: live.anchor(range.file, at[0], at[1]), opened, sent: opened, origin: carried?.file === range.file ? carried.origin : opened }
+    liveCursor(logical)
+  }
+
+  /**
+   * Mine on top of theirs: `base` is what this text last put into the document, `mine` what it holds now, `theirs` what
+   * the document holds now (someone typed into the same stretch since). The part this text changed is put into theirs.
+   */
+  function mergeEdges(base, mine, theirs) {
+    let head = 0
+    while (head < base.length && head < mine.length && base.charCodeAt(head) === mine.charCodeAt(head)) head += 1
+    let tail = 0
+    while (tail < base.length - head && tail < mine.length - head && base.charCodeAt(base.length - 1 - tail) === mine.charCodeAt(mine.length - 1 - tail)) tail += 1
+    const lead = base.slice(0, head)
+    const rest = base.slice(base.length - tail)
+    if (head + tail <= theirs.length && theirs.startsWith(lead) && theirs.endsWith(rest)) return theirs.slice(0, head) + mine.slice(head, mine.length - tail) + theirs.slice(theirs.length - tail)
+    return mine
+  }
+
+  /** What was typed since the last call goes into the document. True when the document changed. */
+  function liveFlush(logical) {
+    const held_ = logical?.live
+    if (!held_ || composing) return false
+    const where = live.where(held_.anchor)
+    if (!where) return false
+    const path = logical.range.file
+    const want = liveWant(logical)
+    const current = live.text(path).slice(where.start, where.end)
+    let next = want
+    if (current !== held_.sent) {
+      // Someone typed into this text since it was drawn: nothing new here leaves theirs alone (it is drawn in a moment).
+      if (want === held_.sent) return false
+      next = mergeEdges(held_.sent, want, current)
+      scheduleRemote(0)
+    }
+    held_.sent = want
+    if (next === current) return false
+    live.replace(path, where.start, where.end, next)
+    if (known) known[path] = live.text(path)
+    liveCursor(logical)
+    return true
+  }
+
+  /** The text is left: what it changed since it was first opened is a step for Undo. True when it changed anything. */
+  function liveFinish(logical) {
+    const held_ = logical?.live
+    if (!held_) return false
+    logical.live = null
+    live.cursor(null)
+    const where = live.where(held_.anchor)
+    if (!where) return true
+    const text = live.text(logical.range.file)
+    const final = text.slice(where.start, where.end)
+    if (final === held_.origin) return false
+    edits.record(logical.range.file, where.start, held_.origin, final, text)
+    return true
+  }
+
+  /** Escape: the text goes back to what it was when it was first opened. True when there was something to take back. */
+  function liveRevert(logical) {
+    const held_ = logical?.live
+    if (!held_) return false
+    logical.live = null
+    live.cursor(null)
+    const where = live.where(held_.anchor)
+    if (!where || live.text(logical.range.file).slice(where.start, where.end) === held_.origin) return false
+    live.replace(logical.range.file, where.start, where.end, held_.origin)
+    return true
+  }
+
+  /** The length of the source of what stands in `element` in front of a point. */
+  function sourceBefore(element, node, offset) {
+    const lead = document.createRange()
+    lead.selectNodeContents(element)
+    lead.setEnd(node, offset)
+    const holder = element.cloneNode(false)
+    holder.append(lead.cloneContents())
+    for (const mark of holder.querySelectorAll('.vx-ui')) mark.remove()
+    return edits.sourceOf(holder).trimStart().length
+  }
+  /** Where the caret stands in the text's source. */
+  function caretSource(element) {
+    const selection = getSelection()
+    if (!selection.rangeCount || !element.contains(selection.focusNode)) return null
+    return sourceBefore(element, selection.focusNode, selection.focusOffset)
+  }
+  function pointAt(element, offset) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let left = offset
+    let last = null
+    for (let node; (node = walker.nextNode());) {
+      last = node
+      if (left <= node.nodeValue.length) return [node, left]
+      left -= node.nodeValue.length
+    }
+    return last ? [last, last.nodeValue.length] : [element, 0]
+  }
+  /** The caret at a place of the text's source: the first place on the page whose source in front reaches it, never inside a formula or a citation. */
+  function setCaretSource(element, target) {
+    let low = 0
+    let high = element.textContent.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (sourceBefore(element, ...pointAt(element, middle)) >= target) high = middle
+      else low = middle + 1
+    }
+    setCaret(element, low)
+    const node = getSelection().focusNode
+    const chip = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.tx')
+    if (chip && element.contains(chip)) {
+      const range = document.createRange()
+      range.setStartAfter(chip)
+      range.collapse(true)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+    }
+  }
+
+  /** Where this text's caret is, for the others' source editors to draw. */
+  function liveCursor(logical) {
+    const held_ = logical?.live
+    if (!held_) return
+    const copy = [logical, logical.twin].find(item => item && document.activeElement === item) ?? logical
+    const lead = logical.tagName === 'TD' ? caretOffset(copy) : caretSource(copy)
+    const where = live.where(held_.anchor)
+    if (lead == null || !where) return
+    live.cursor(logical.range.file, where.start + Math.min(lead, where.end - where.start))
+  }
+
+  /**
+   * A text left (or taken back) that went into its document as it was typed: the page is drawn from the documents — a
+   * moment later, not inside the blur that left it, so that whatever was clicked next has the focus by then.
+   */
+  function liveSaved() {
+    setTimeout(() => { if (!destroyed) onSaved?.() }, 30)
+  }
+
+  /** Someone typed elsewhere: the page is drawn from the documents soon — sooner when nothing is being edited here. */
+  function remote() {
+    if (destroyed) return
+    scheduleRemote(openEditor() ? 150 : 40)
+  }
+  function scheduleRemote(wait) {
+    const due = Date.now() + wait
+    if (remoteTimer && remoteTimer.due <= due) return
+    clearTimeout(remoteTimer?.id)
+    remoteTimer = {
+      due,
+      id: setTimeout(() => {
+        remoteTimer = null
+        const texts = live?.texts()
+        if (texts && !destroyed) render(texts)
+      }, wait),
+    }
+  }
+
   /** Re-flow the pages shortly after an edit; the caret is kept where it is in the text, and so is a selection (text just made bold stays selected). */
   function scheduleReflow() {
     clearTimeout(reflowTimer)
@@ -458,6 +666,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       if (destroyed) return
       const selection = getSelection()
       const active = root.contains(document.activeElement) && document.activeElement.isContentEditable ? document.activeElement : null
+      if (active && (active.origin ?? active).live) liveFlush(active.origin ?? active)
       let from = null
       if (active && !composing && selection.rangeCount && !selection.isCollapsed && active.contains(selection.anchorNode) && active.contains(selection.focusNode)) {
         const lead = document.createRange()
@@ -488,6 +697,18 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
   function commit(element) {
     const edit = element.edit
     if (!edit || edit.before === null) return
+    // Typed into the document as it was typed: nothing is left to save; the page is drawn from the documents.
+    const logical = element.origin ?? element
+    if (logical.live) {
+      liveFlush(logical)
+      edit.before = null
+      edits.end(element)
+      element.onDone?.()
+      // Nothing changed: the page stays as it is (a page that waited is drawn).
+      if (liveFinish(logical)) liveSaved()
+      else settleSoon()
+      return
+    }
     const before = edit.before
     edit.before = null
     const after = (element.clean ?? (value => value))(edits.sourceOf(element).trim())
@@ -821,6 +1042,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       element.edit.before = clean(serialize(element).trim())
       edits.begin(element)
       onFocusBlock?.({ file: range.file, line: range.line, text: state.texts[range.file]?.slice(range.start, range.end) ?? '' })
+      if (!element.edit.suggested) liveAttach(element.origin ?? element)
     })
     element.addEventListener('keydown', event => {
       // An Enter that confirms an input method's candidate is not a key of ours (WebKit reports it after the composition has ended, with keyCode 229).
@@ -836,6 +1058,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
         else element.blur()
       } else if (event.key === 'Backspace' && !mod && edits.backspace(element, options.enter)) event.preventDefault()
       else if (event.key === 'Escape') {
+        if (liveRevert(element.origin ?? element)) liveSaved()
         element.innerHTML = element.edit.html ?? element.innerHTML
         mirror()
         element.edit.before = null
@@ -858,7 +1081,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       } else options.onKey?.(event)
     })
     element.addEventListener('compositionstart', () => { composing = true })
-    element.addEventListener('compositionend', () => { composing = false; mirror(); edits.note(element); scheduleReflow() })
+    element.addEventListener('compositionend', () => { composing = false; mirror(); edits.note(element); liveFlush(element.origin ?? element); if (held) scheduleRemote(0); scheduleReflow() })
     element.addEventListener('input', event => {
       if (!composing) {
         if (event.data === '}' || event.data === '$') renderTyped(element, event.data)
@@ -866,7 +1089,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       }
       mirror()
       // A step for Undo (not while an input method is composing: its candidates are not steps).
-      if (!composing) { edits.note(element, event); scheduleReflow() }
+      if (!composing) { edits.note(element, event); liveFlush(element.origin ?? element); scheduleReflow() }
     })
     element.addEventListener('keyup', event => { if (/^(Arrow|Home|End|Page)/.test(event.key)) hop(element); showFormatBar(element) })
     element.addEventListener('mouseup', () => setTimeout(() => showFormatBar(element), 0))
@@ -1329,6 +1552,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     let shown = ''
     let point = null
     const value = () => td.textContent.replace(/​/g, '').replace(/ /g, ' ').trim()
+    td.value = value
     const finish = apply => {
       if (before === null) return
       const original = before
@@ -1337,6 +1561,15 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       edits.end(td)
       td.classList.remove('src')
       closeSuggest()
+      // Typed into the document as it was typed: Enter keeps it, Escape takes it back; the page is drawn from the documents.
+      if (td.live) {
+        if (apply) { liveFlush(td); liveFinish(td) }
+        const changed = apply ? after !== original : liveRevert(td)
+        if (apply && changed) { try { td.innerHTML = inline(after) } catch { td.textContent = after } } else td.innerHTML = shown
+        if (changed) liveSaved()
+        else { scheduleReflow(); settleSoon() }
+        return
+      }
       if (apply && after !== original) {
         try { td.innerHTML = inline(after) } catch { td.textContent = after }
         save(td, range, after)
@@ -1356,11 +1589,14 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       edits.begin(td)
       td.classList.add('src')
       onFocusBlock?.({ file: range.file, line: range.line, text: before })
+      liveAttach(td)
       const at = point
       point = null
       // The click landed on the rendering: put the caret at the same spot of the source once it is laid out.
       setTimeout(() => {
         if (document.activeElement !== td || before === null) return
+        // Opened again on a page drawn anew (reopenLive): the caret is where it stood already.
+        if (td.reopened) { td.reopened = false; return }
         const hit = at && caretAt(at[0], at[1])
         if (hit && td.contains(hit.startContainer)) { getSelection().removeAllRanges(); getSelection().addRange(hit) } else setCaret(td, Infinity)
         scheduleReflow()
@@ -1386,8 +1622,8 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       }
     })
     td.addEventListener('compositionstart', () => { composing = true })
-    td.addEventListener('compositionend', () => { composing = false; edits.note(td); scheduleReflow() })
-    td.addEventListener('input', event => { if (!composing) { updateSuggest(td); edits.note(td, event); scheduleReflow() } })
+    td.addEventListener('compositionend', () => { composing = false; edits.note(td); liveFlush(td); if (held) scheduleRemote(0); scheduleReflow() })
+    td.addEventListener('input', event => { if (!composing) { updateSuggest(td); edits.note(td, event); liveFlush(td); scheduleReflow() } })
     td.dirty = () => before !== null && value() !== before
     td.opened = () => before !== null
     td.leave = () => { before = null; edits.end(td) }
@@ -2460,6 +2696,13 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     save: (element, range, text) => save(element, range, text), setCaretAfter: value => { caretAfter = value },
     caretOffset: element => caretOffset(element), setCaret: (element, offset) => setCaret(element, offset), reflow: () => scheduleReflow(),
     onStatus: message => onStatus?.(message), onSaved: () => onSaved?.(), isSuggesting: () => suggesting, getProposals: () => openProposals,
+    // Undo and redo of saved edits go into the file's document when it is followed, like every other edit of the page.
+    splice: (path, start, end, expected, text) => {
+      if (!live?.has(path)) return null
+      const now = live.text(path)
+      if (now.slice(start, end) !== expected) throw new Error(L('这处修改之后内容又变了，无法撤销', 'The text changed after that edit: it cannot be undone'))
+      return live.replace(path, start, end, text)
+    },
   })
 
   function applyZoom() {
@@ -2497,6 +2740,15 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     const { range } = element
     const { text, start, end } = standing(range)
     const back = { file: range.file, cell: element.tagName === 'TD', focused: Boolean(focused), caret: focused ? caretOffset(focused) : null, text, start, end, source: text.slice(start, end) }
+    // Typed into its document: found again on the new page by where its caret stands in the document, and its editing goes on.
+    if (element.live) {
+      const where = live.where(element.live.anchor)
+      const lead = focused ? (back.cell ? caretOffset(focused) : caretSource(focused)) : null
+      if (where && lead != null) back.point = live.point(range.file, where.start + Math.min(lead, where.end - where.start), -1)
+      if (where) back.now = live.text(range.file).slice(where.start, where.end)
+      back.origin = element.live.origin
+      element.live = null
+    }
     element.leave()
     closeSuggest()
     formatBar.remove()
@@ -2506,6 +2758,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
   /** Open the same text on the page just drawn, the caret where it stood. A text the files no longer hold as it was stays closed. */
   function reopen(back) {
     const text = state.texts[back.file]
+    if (back.point) { reopenLive(back); return }
     if (!back.focused || typeof text !== 'string') return
     const same = [...root.querySelectorAll('.vx-r[contenteditable="true"]')].filter(item => !item.origin && (item.tagName === 'TD') === back.cell && item.range?.file === back.file && text.slice(item.range.start, item.range.end) === back.source)
     const moved = movedRange(back.text, text, back.start, back.end)
@@ -2522,9 +2775,29 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     else place()
   }
 
+  /** A text typed into its document, on the page drawn anew: the one its caret stands in, the caret where it stood in the source. */
+  function reopenLive(back) {
+    const at = live.where(back.point)
+    const target = at == null ? null : [...root.querySelectorAll('.vx-r[contenteditable="true"]')]
+      .filter(item => !item.origin && (item.tagName === 'TD') === back.cell && item.range?.file === back.file && item.range.start <= at && at <= item.range.end)
+      .sort((a, b) => (a.range.end - a.range.start) - (b.range.end - b.range.start))[0]
+    if (!target) { live.cursor(null); return }
+    const same = state.texts[back.file].slice(target.range.start, target.range.end) === back.now
+    liveCarry = { file: back.file, origin: back.origin }
+    // A cell shows its source once it has the focus: the caret goes there at once (typing may already be on its way), not where a click would put it.
+    if (back.cell) target.reopened = true
+    target.focus({ preventScroll: true })
+    liveCarry = null
+    if (destroyed || document.activeElement !== target) return
+    if (back.cell) setCaret(target, at - target.range.start)
+    else if (same) setCaret(target, back.caret)
+    else setCaretSource(target, at - target.range.start)
+    hop(target)
+  }
+
   /** What kept the page from being drawn again is saved or given up: draw what the files hold now. A save on its way reads them again itself. */
   function settle() {
-    if (held && !saves && !destroyed) render(held)
+    if (held && !saves && !destroyed) render(live?.texts() ?? held)
   }
   /** Once whoever closed the text is done with the page as it is (a block pasted into a cell goes on to write the table). */
   function settleSoon() {
@@ -2540,8 +2813,11 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     // Asked to lay the same files out again (the layout TeX measured has arrived): the newest files known are drawn.
     if (held && texts === state?.texts) texts = held
     const open = openEditor()
-    if (open && (composing || open.chipping || open.twin?.chipping || open.dirty() || selecting(open))) { held = texts; return null }
+    // A text typed into its document holds nothing unsaved once what was typed last is in the document: the page is drawn from the documents.
+    if (open?.live && liveFlush(open)) texts = live.texts() ?? texts
+    if (open && (composing || open.chipping || open.twin?.chipping || (!open.live && open.dirty()) || selecting(open))) { held = texts; return null }
     held = null
+    known = { ...texts }
     const back = open ? leave(open) : null
     picking?.clear()
     // With the layout TeX measured for this preamble when it is known (profile.js); it is asked for otherwise, and the page is laid out again when it comes.
@@ -2613,8 +2889,24 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
   const resize = new ResizeObserver(() => applyZoom())
   resize.observe(host)
 
+  // The caret moved in a text typed into its document: the others see where; a page held under a selection is drawn once it is gone.
+  const onSelectionChange = () => {
+    const open = openEditor()
+    if (!open?.live) return
+    liveCursor(open)
+    if (held && !composing && !selecting(open)) scheduleRemote(30)
+  }
+  document.addEventListener('selectionchange', onSelectionChange)
+
   return {
     render,
+    /** Draw files read again (an event said they changed): nothing is done when they are what the page shows already, unless `force`. */
+    refresh(texts, force = false) {
+      if (!force && known && Object.keys(texts).length === Object.keys(known).length && Object.entries(texts).every(([path, text]) => known[path] === text)) return state?.doc ?? null
+      return render(texts)
+    },
+    /** A change typed elsewhere arrived in a followed document (live.js). */
+    remote,
     setFiles(next) { fileByPath = new Map(next.map(file => [file.path, file])); files = next },
     setZoom(value) { zoom = value; applyZoom() },
     setComments: (list, active) => marks.setComments(list, active),
@@ -2644,6 +2936,6 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       const element = state?.elements.find(item => item.block?.file === path && item.isConnected)
       element?.scrollIntoView({ block: 'start' })
     },
-    destroy() { destroyed = true; profiles.dispose(); marks.destroy(); edits.destroy(); clearTimeout(repaginateTimer); clearTimeout(reflowTimer); document.querySelectorAll('.vx-pop, .vx-suggest, .vx-fmt, .vx-card').forEach(node => node.remove()); document.removeEventListener('keydown', pickKey); document.removeEventListener('keydown', placingKey); document.removeEventListener('mousedown', pickOutside); document.removeEventListener('scroll', pickPlace, { capture: true }); for (const type of ['copy', 'cut', 'paste']) document.removeEventListener(type, pickClipboard); resize.disconnect(); host.replaceChildren() },
+    destroy() { destroyed = true; clearTimeout(remoteTimer?.id); document.removeEventListener('selectionchange', onSelectionChange); profiles.dispose(); marks.destroy(); edits.destroy(); clearTimeout(repaginateTimer); clearTimeout(reflowTimer); document.querySelectorAll('.vx-pop, .vx-suggest, .vx-fmt, .vx-card').forEach(node => node.remove()); document.removeEventListener('keydown', pickKey); document.removeEventListener('keydown', placingKey); document.removeEventListener('mousedown', pickOutside); document.removeEventListener('scroll', pickPlace, { capture: true }); for (const type of ['copy', 'cut', 'paste']) document.removeEventListener(type, pickClipboard); resize.disconnect(); host.replaceChildren() },
   }
 }

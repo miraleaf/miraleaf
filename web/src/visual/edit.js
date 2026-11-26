@@ -32,7 +32,7 @@ export const editCss = `
 const PAR = '<span class="tx vx-brk vx-par" contenteditable="false" data-tex="&#10;&#10;"><br><i></i></span>'
 const bare = value => value.replace(/\u200b/g, '')
 
-export function createEdit({ root, projectId, L, make, esc, inline, serialize, getState, fileOf, save, setCaretAfter, caretOffset, setCaret, reflow, onStatus, onSaved, isSuggesting, getProposals }) {
+export function createEdit({ root, projectId, L, make, esc, inline, serialize, getState, fileOf, save, setCaretAfter, caretOffset, setCaret, reflow, onStatus, onSaved, isSuggesting, getProposals, splice = null }) {
   /* ------------------------------ source ------------------------------ */
 
   // {\bfseries …}, {\large …}, {\color{red} …}: a group whose first things are switches is formatting like \textbf{…} is.
@@ -358,7 +358,7 @@ export function createEdit({ root, projectId, L, make, esc, inline, serialize, g
     }
     replaying = true
     try {
-      const result = await api('POST', `/api/projects/${projectId}/files/${file.id}/splice`, { start, end: start + have.length, expected: have, text: want })
+      const result = splice?.(entry.path, start, start + have.length, have, want) ?? await api('POST', `/api/projects/${projectId}/files/${file.id}/splice`, { start, end: start + have.length, expected: have, text: want })
       to.push({ ...entry, start: result?.start ?? start })
       onStatus?.('')
     } catch (problem) { onStatus?.(problem.message) } finally { replaying = false }
