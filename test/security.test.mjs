@@ -216,6 +216,21 @@ test('sign-in limits count failures only', async () => {
   assert.equal((await alice.post('/api/auth/login', { email: 'alice@example.com', password: 'correct horse battery' })).status, 200)
 })
 
+test('a tab drawn signed out signs in although another tab of the browser holds a session', async () => {
+  const gwen = client(app.base)
+  await gwen.register('gwen@example.com', 'Gwen')
+  // The browser's cookie, without the token the other tab learned.
+  const stale = body => ({ method: 'POST', headers: { cookie: gwen.cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const login = await fetch(`${app.base}/api/auth/login`, stale({ email: 'gwen@example.com', password: 'correct horse battery' }))
+  assert.equal(login.status, 200)
+  assert.ok((await login.json()).csrf)
+  const signup = await fetch(`${app.base}/api/auth/register`, stale({ email: 'gwen2@example.com', name: 'Gwen', password: 'correct horse battery' }))
+  assert.equal(signup.status, 201)
+  // Every other write made with that cookie still needs its token.
+  const write = await fetch(`${app.base}/api/projects`, stale({ name: 'x' }))
+  assert.equal(write.status, 403)
+})
+
 test('an edit in place cannot grow a file past the upload limit', async () => {
   const created = await alice.post(`/api/projects/${projectId}/files`, { path: 'grow.tex', content: 'x\n' })
   let status = 200
