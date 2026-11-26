@@ -33,6 +33,23 @@ const first = (...values) => values.map(clean).find(Boolean) ?? ''
  */
 const prepare = text => String(text ?? '').replace(/^﻿/, '').replace(/[\u2028\u2029\u0085]/g, ' ')
 
+/**
+ * Reading in slices. Every reader is written as a generator that gives one record at a time and, where it reads long
+ * without one (the lines of a file, before its records are made), PAUSE every PACE lines. The functions the browser
+ * and the tests call gather it at once; parseCitationsPaced lets the server's other requests in between slices — an
+ * import of the largest size made of very small records held the server's only thread for five seconds.
+ */
+const PAUSE = Symbol('pause')
+const PACE = 2000
+const gathered = records => { const out = []; for (const record of records) if (record !== PAUSE) out.push(record); return out }
+/** The lines of a text, one at a time: what `text.split(/\r\n?|\n/)` gives. */
+function* linesOf(text) {
+  const end = /\r\n?|\n/g
+  let from = 0
+  for (let match; (match = end.exec(text));) { yield text.slice(from, match.index); from = end.lastIndex }
+  yield text.slice(from)
+}
+
 /** Which of the formats a text is, from what it contains; the file name only settles what the content leaves open. */
 export function detectFormat(text, filename = '') {
   const head = prepare(text).slice(0, 200_000)
@@ -66,7 +83,7 @@ function dateOf(...values) {
 }
 
 const pagesOf = (start, end) => {
-  const from = clean(start).replace(/\s*[–—]\s*|\s*--\s*/g, '-')
+  const from = clean(start).replace(/(?:(?<!\s)\s+)?[–—]\s*|(?:(?<!\s)\s+)?--\s*/g, '-')
   const to = clean(end)
   return from && to && !from.includes('-') && to !== from ? `${from}-${to}` : from
 }
@@ -125,11 +142,13 @@ const RIS_TYPES = {
 const RIS_KINDS = { ELEC: 'web', WEB: 'web', BLOG: 'blog' }
 
 /** RIS: "TY  - JOUR" … "ER  - ". Two-letter tags, one field per line, long values wrapped onto untagged lines. */
-export function parseRis(text) {
+function* risRecords(text) {
   const records = []
   let fields = null
   let last = null
-  for (const line of prepare(text).split(/\r\n?|\n/)) {
+  let read = 0
+  for (const line of linesOf(prepare(text))) {
+    if ((read += 1) % PACE === 0) yield PAUSE
     const match = line.match(/^([A-Z][A-Z0-9]) {1,2}- ?(.*)$/)
     if (!match) {
       // A wrapped value continues the field before it.
@@ -145,7 +164,7 @@ export function parseRis(text) {
     ;(fields[name] ??= []).push(value.trim())
     last = name
   }
-  return records.map(fields => {
+  const made = fields => {
     const all = (...tags) => tags.flatMap(tag => fields[tag] ?? [])
     const one = (...tags) => first(...all(...tags))
     const ris = fields.TY[0].toUpperCase()
@@ -170,8 +189,10 @@ export function parseRis(text) {
       pmid: /pubmed|medline/i.test(database) ? all('AN').find(value => /^\d{1,9}$/.test(value)) : '',
       pmcid: all('C2', 'AN').find(value => /^PMC\d+$/i.test(value)),
     })
-  })
+  }
+  for (const fields of records) yield made(fields)
 }
+export const parseRis = text => gathered(risRecords(text))
 
 /* ------------------------------ EndNote tagged (Refer) ------------------------------ */
 
@@ -187,14 +208,16 @@ const ENDNOTE_KINDS = { 'web page': 'web', blog: 'blog' }
  * record runs from one %0 to the next: CNKI leaves blank lines inside its
  * abstracts, so a blank line ends nothing.
  */
-export function parseEndnote(text) {
+function* endnoteRecords(text) {
   const records = []
   let fields = null
   let last = null
+  let read = 0
   const source = prepare(text)
   // Refer as bibliographic tools wrote it before EndNote has no type line: there a blank line ends a record.
   const typed = /^%0 \S/m.test(source)
-  for (const line of source.split(/\r\n?|\n/)) {
+  for (const line of linesOf(source)) {
+    if ((read += 1) % PACE === 0) yield PAUSE
     const match = line.match(/^%(\S) ?(.*)$/)
     if (!match) {
       if (!typed && !line.trim()) { fields = null; last = null } else if (fields && last && line.trim()) fields[last][fields[last].length - 1] += ` ${line.trim()}`
@@ -207,12 +230,14 @@ export function parseEndnote(text) {
     ;(fields[tag] ??= []).push(value.trim())
     last = tag
   }
-  return records.map(fields => endnoteItem({
+  const made = fields => endnoteItem({
     type: fields[0], authors: fields.A, editors: fields.E, title: fields.T, journal: fields.J, secondary: fields.B, year: fields.D, date: fields[8],
     volume: fields.V, issue: fields.N, pages: fields.P, publisher: fields.I, place: fields.C, edition: fields[7], isbn: fields['@'], doi: fields.R, urls: fields.U,
     abstract: fields.X, keywords: fields.K, language: fields.G, work: fields[9], accession: fields.M, database: [...(fields.W ?? []), ...(fields['~'] ?? [])],
-  }))
+  })
+  for (const fields of records) yield made(fields)
 }
+export const parseEndnote = text => gathered(endnoteRecords(text))
 
 /** One EndNote record, from either of its two file formats: every value is a list of strings. */
 function endnoteItem(raw) {
@@ -290,8 +315,8 @@ const ENDNOTE_NUMBERS = { 17: 'Journal Article', 19: 'Magazine Article', 23: 'Ne
   47: 'Conference Paper', 10: 'Conference Proceedings', 32: 'Thesis', 27: 'Report', 12: 'Web Page', 56: 'Blog' }
 
 /** EndNote XML: <xml><records><record>…; EndNote wraps every value in <style> tags, Zotero does not. */
-export function parseEndnoteXml(text) {
-  return xmlAll(String(text ?? '').replace(/^﻿/, ''), 'record').map(record => {
+function* endnoteXmlRecords(text) {
+  const made = record => {
     const type = record.match(/<ref-type\b[^>]*\bname="([^"]+)"/)?.[1] ?? ENDNOTE_NUMBERS[xmlTexts(record, 'ref-type')[0]] ?? ''
     const inside = (outer, tag) => xmlTexts(xmlAll(record, outer)[0], tag)
     return endnoteItem({
@@ -304,17 +329,21 @@ export function parseEndnoteXml(text) {
       accession: xmlTexts(record, 'accession-num'), database: [...xmlTexts(record, 'remote-database-name'), ...xmlTexts(record, 'remote-database-provider')],
       pmcid: xmlTexts(record, 'custom2').filter(value => /^PMC\d+$/i.test(value)),
     })
-  })
+  }
+  for (const record of xmlAll(String(text ?? '').replace(/^﻿/, ''), 'record')) yield made(record)
 }
+export const parseEndnoteXml = text => gathered(endnoteXmlRecords(text))
 
 /* ------------------------------ MEDLINE (.nbib) ------------------------------ */
 
 /** PubMed's export: "PMID- 33301246", tags padded to four characters, continuation lines indented, one blank line between records. */
-export function parseMedline(text) {
+function* medlineRecords(text) {
   const records = []
   let fields = null
   let last = null
-  for (const line of prepare(text).split(/\r\n?|\n/)) {
+  let read = 0
+  for (const line of linesOf(prepare(text))) {
+    if ((read += 1) % PACE === 0) yield PAUSE
     const match = line.match(/^([A-Z]{2,4}) {0,2}- ?(.*)$/)
     if (match) {
       const [, tag, value] = match
@@ -324,10 +353,10 @@ export function parseMedline(text) {
     } else if (fields && last && /^\s+\S/.test(line)) fields[last][fields[last].length - 1] += ` ${line.trim()}`
     else if (!line.trim()) { fields = null; last = null }
   }
-  return records.map(fields => {
+  const made = fields => {
     const all = tag => fields[tag] ?? []
     const one = (...tags) => first(...tags.flatMap(all))
-    const tagged = (kind, ...tags) => tags.flatMap(all).find(value => new RegExp(`\\[${kind}\\]\\s*$`, 'i').test(value))?.replace(/\s*\[[^\]]+\]\s*$/, '') ?? ''
+    const tagged = (kind, ...tags) => tags.flatMap(all).find(value => new RegExp(`\\[${kind}\\]\\s*$`, 'i').test(value))?.replace(/(?:(?<!\s)\s+)?\[[^\]]+\]\s*$/, '') ?? ''
     const kinds = all('PT').map(value => value.toLowerCase())
     const book = Boolean(one('BTI')) || kinds.some(value => /^book/.test(value))
     const chapter = book && Boolean(one('TI')) && Boolean(one('BTI'))
@@ -347,8 +376,10 @@ export function parseMedline(text) {
       publisher: book ? one('PB') : thesis || report ? one('PB', 'JT') : '', place: book ? one('PL') : '', language: one('LA'), abstract: one('AB'), keywords: all('OT'),
       doi: tagged('doi', 'LID', 'AID'), pmid: one('PMID'), pmcid: one('PMC'), isbn: all('ISBN'),
     })
-  })
+  }
+  for (const fields of records) yield made(fields)
 }
+export const parseMedline = text => gathered(medlineRecords(text))
 
 /* ------------------------------ BibTeX ------------------------------ */
 
@@ -388,7 +419,7 @@ function bibtexPeople(value) {
   const names = []
   let depth = 0
   let current = ''
-  const words = String(value ?? '').split(/(\s+and\s+|[{}])/)
+  const words = String(value ?? '').split(/((?<!\s)\s+and\s+|[{}])/)
   for (const part of words) {
     if (part === '{') depth += 1
     else if (part === '}') depth = Math.max(0, depth - 1)
@@ -399,7 +430,7 @@ function bibtexPeople(value) {
 }
 
 /** The entries of a .bib file: `@type{key, field = {value}, …}` with nested braces, "quoted" values, `#` joins and @string macros. */
-export function bibtexEntries(text) {
+function* bibtexRaw(text) {
   const source = String(text ?? '').replace(/^﻿/, '')
   const macros = { ...BIBTEX_MONTHS }
   const entries = []
@@ -435,7 +466,9 @@ export function bibtexEntries(text) {
     }
     return parts.join('')
   }
+  let read = 0
   for (;;) {
+    if ((read += 1) % 512 === 0) yield PAUSE
     at = source.indexOf('@', at)
     if (at < 0) break
     const head = source.slice(at).match(/^@\s*([A-Za-z]+)\s*([{(])/)
@@ -449,7 +482,8 @@ export function bibtexEntries(text) {
       if (name) { at += name[0].length; macros[name[1].toLowerCase()] = value() }
       continue
     }
-    const key = source.slice(at).match(/^\s*([^\s,{}]*)\s*,/)
+    // (A key and the white space after it, or neither: with `\s*([^\s,{}]*)\s*,` a run of spaces before something that is no comma was divided between the two runs in every way.)
+    const key = source.slice(at).match(/^\s*(?:([^\s,{}]+)\s*)?,/)
     if (!key) continue
     at += key[0].length
     const fields = {}
@@ -463,13 +497,14 @@ export function bibtexEntries(text) {
       const read = value()
       fields[name[1].toLowerCase()] ??= read
     }
-    entries.push({ type, key: key[1], fields })
+    yield { type, key: key[1] ?? '', fields }
   }
-  return entries
 }
+/** The entries of a .bib file: see bibtexRaw. */
+export const bibtexEntries = text => gathered(bibtexRaw(text))
 
-export function parseBibtex(text) {
-  return bibtexEntries(text).map(({ type, key, fields }) => {
+function* bibtexRecords(text) {
+  const made = ({ type, key, fields }) => {
     const text = name => untex(fields[name])
     // Links and DOIs are not prose: a "~" in them is a tilde, not a space.
     const literal = name => String(fields[name] ?? '').replace(/\\([_%#&~])/g, '$1').replace(/\\url\s*|[{}]/g, '').trim()
@@ -489,12 +524,16 @@ export function parseBibtex(text) {
       language: text('langid') || text('language'), abstract: text('abstract'), keywords: [text('keywords')],
       doi: literal('doi'), urls: [literal('url')], isbn: [text('isbn')], arxiv: eprint, pmid: text('pmid'), pmcid: text('pmcid'),
     })
-  })
+  }
+  for (const raw of bibtexRaw(text)) yield raw === PAUSE ? PAUSE : made(raw)
 }
+export const parseBibtex = text => gathered(bibtexRecords(text))
 
 /* ------------------------------ any of them ------------------------------ */
 
 const READERS = { ris: parseRis, endnote: parseEndnote, 'endnote-xml': parseEndnoteXml, medline: parseMedline, bibtex: parseBibtex }
+// The same readers, one record at a time (with PAUSE now and then where no record comes for long): for a caller that lets others in between.
+const RECORDS = { ris: risRecords, endnote: endnoteRecords, 'endnote-xml': endnoteXmlRecords, medline: medlineRecords, bibtex: bibtexRecords }
 
 /**
  * Read an exported file. `format` is null when the text is none of the
@@ -504,13 +543,41 @@ const READERS = { ris: parseRis, endnote: parseEndnote, 'endnote-xml': parseEndn
 export function parseCitations(text, { filename = '' } = {}) {
   const format = detectFormat(text, filename)
   if (!format) return { format: null, items: [], skipped: [] }
-  const records = READERS[format](text)
+  return sorted(format, READERS[format](text))
+}
+
+/** What is kept of a file's records and what is left out, with why. */
+function sorted(format, records) {
   const items = []
   const skipped = []
   for (const [index, record] of records.entries()) {
     if (!record.title) skipped.push({ title: record.authors?.[0] ?? record.url ?? `#${index + 1}`, reason: 'untitled' })
     else if (items.length >= MAX_IMPORT) skipped.push({ title: record.title, reason: 'too-many' })
     else items.push(record)
+  }
+  return { format, items, skipped }
+}
+
+/**
+ * parseCitations for a server: the same answer, read in slices of `sliceMs` with `pause()` awaited between them (by
+ * default the event loop's next turn), so that what else is waiting is served meanwhile.
+ */
+export async function parseCitationsPaced(text, { filename = '', sliceMs = 12, pause = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
+  const format = detectFormat(text, filename)
+  if (!format) return { format: null, items: [], skipped: [] }
+  // Sorted as `sorted` does it, record by record as they come: the records left out are not kept whole.
+  const items = []
+  const skipped = []
+  let index = 0
+  let since = Date.now()
+  for (const record of RECORDS[format](text)) {
+    if (record !== PAUSE) {
+      if (!record.title) skipped.push({ title: record.authors?.[0] ?? record.url ?? `#${index + 1}`, reason: 'untitled' })
+      else if (items.length >= MAX_IMPORT) skipped.push({ title: record.title, reason: 'too-many' })
+      else items.push(record)
+      index += 1
+    }
+    if (Date.now() - since >= sliceMs) { await pause(); since = Date.now() }
   }
   return { format, items, skipped }
 }

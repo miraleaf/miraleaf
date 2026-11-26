@@ -54,6 +54,13 @@ const NAMES = ['vx-comment', 'vx-comment-on', 'vx-del', 'vx-pending']
 // Source spans that are one chip on the page: a change inside one is shown as a change of the whole span.
 const ATOM = /\$[^$]*\$|\\\([\s\S]*?\\\)|\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|url|href|footnote)\*?(?:\[[^\]]*\])*\{[^}]*\}/g
 
+/** Whether every hunk's removed lines (and the line before an insertion) stand in `text` on the lines the hunk names. */
+function hunksStandIn(text, hunks) {
+  const lines = text.split('\n')
+  return hunks.every(hunk => hunk.removed.every((line, index) => lines[hunk.oldStart + index] === line)
+    && (hunk.removed.length > 0 || hunk.before.length === 0 || lines[hunk.oldStart - 1] === hunk.before[hunk.before.length - 1]))
+}
+
 export function createMarks({ root, host, projectId, canEdit, userId = null, L, make, esc, texText, inline, getState, fileOf, onAskAgent, onSelection, onActiveComment, repaginate }) {
   const supported = typeof globalThis.Highlight === 'function' && Boolean(globalThis.CSS?.highlights)
   let comments = []
@@ -293,15 +300,18 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
     for (const proposal of proposals) {
       const live = state.texts[proposal.path]
       if (proposal.status !== 'open' || typeof live !== 'string') continue
-      const lines = proposal.base.split('\n')
+      // A long proposal is listed without its two texts (`texts: false`). Its hunks are then placed by the file as it is:
+      // where every one of them stands on its lines there, as if the file were what it was written against; else by their text.
+      const base = proposal.texts === false ? (hunksStandIn(live, proposal.hunks) ? live : '') : proposal.base
+      const lines = base.split('\n')
       const starts = [0]
       for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1)
       for (const hunk of proposal.hunks) {
         const removed = hunk.removed.join('\n')
         const added = hunk.added.join('\n')
         const key = `${proposal.id}:${hunk.index}`
-        let at = Math.min(starts[hunk.oldStart] ?? proposal.base.length, proposal.base.length)
-        if (live !== proposal.base) {
+        let at = Math.min(starts[hunk.oldStart] ?? base.length, base.length)
+        if (live !== base) {
           // The file moved on since the proposal was made: find the hunk by its text.
           // An insertion is found by the lines before it (at the end of the file the last of them may be the empty one).
           const context = hunk.before.join('\n')

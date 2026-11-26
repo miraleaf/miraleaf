@@ -52,7 +52,7 @@ export function snippetPreamble(main) {
   }
   drop(/\\documentclass(?![a-zA-Z])/g)
   drop(/\\(title|author|affiliations|affiliation|date|pdfinfo|icmltitlerunning|address|email|institute|keywords|thanks|bibliographystyle|setcounter|linenumbers|nocopyright|frenchspacing|urlstyle)(?![a-zA-Z])/g)
-  pre = pre.replace(/\\usepackage\s*(\[[^\]]*\])?\s*\{([^}]*)\}/g, (whole, options, names) => {
+  pre = pre.replace(/\\usepackage\s*(?:(\[[^\]]*\])\s*)?\{([^}]*)\}/g, (whole, options, names) => {
     const keep = names.split(',').map(name => name.trim()).filter(name => !/^(aaai|neurips|nips|icml|iclr|acl|emnlp|naacl|eacl|coling|cvpr|iccv|eccv|wacv|geometry|natbib|hyperref|cleveref|url|times|helvet|courier|fullpage|authblk|lineno|fancyhdr|titlesec|setspace|balance|flushend|microtype|inputenc|fontenc|newtxtext|newtxmath|biblatex|cite)/.test(name))
     return keep.length ? `\\usepackage${keep.length === names.split(',').length ? options ?? '' : ''}{${keep.join(',')}}` : ''
   })

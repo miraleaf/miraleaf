@@ -251,8 +251,8 @@ function referenceTitle(entry) {
   if (start < 0) return ''
   let title = text.slice(start)
   // Ends at the venue: ". In ", ". arXiv", ", 2024", "Advances in", "Proceedings", a URL, or the next sentence.
-  title = title.split(/\.\s+(?:In\s|arXiv|ArXiv|CoRR|Advances|Proceedings|IEEE|ACM|Transactions|Journal|International|Conference|Official|Technical|The\s+(?:International|Journal)|https?:)|\?\s+(?=[A-Z])|\s+arXiv preprint|,\s*(?:19|20)\d\d\b|\.\s+[A-Z][a-z]+\s+(?:19|20)\d\d|https?:\/\//)[0]
-  title = title.replace(/\.\s+[A-Z][\w ]{0,40}$/, '').replace(/[.,\s]+$/, '').trim()
+  title = title.split(/\.\s+(?:In\s|arXiv|ArXiv|CoRR|Advances|Proceedings|IEEE|ACM|Transactions|Journal|International|Conference|Official|Technical|The\s+(?:International|Journal)|https?:)|\?\s+(?=[A-Z])|(?<!\s)\s+arXiv preprint|,\s*(?:19|20)\d\d\b|\.\s+[A-Z][a-z]+\s+(?:19|20)\d\d|https?:\/\//)[0]
+  title = title.replace(/\.\s+[A-Z][\w ]{0,40}$/, '').replace(/(?<![.,\s])[.,\s]+$/, '').trim()
   // "arXiv preprint arXiv:2606.26740, 2026a": no title in this entry, only its identifier.
   if (/^(arxiv preprint|preprint|technical report|available at)/i.test(title)) return ''
   return title.split(/\s+/).length >= 2 ? title.slice(0, 300) : ''
@@ -349,14 +349,14 @@ export function normalizeDoi(value) {
 /** `2401.01234` (version dropped) or an old-style `hep-th/9901001`, from an id or an arXiv URL. */
 export function normalizeArxiv(value) {
   const text = clean(value)
-  const match = text.match(/(?:arxiv\.org\/(?:abs|pdf|html)\/|arxiv\s*:?\s*|^)(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?(?:\.pdf)?(?:[?#].*)?$/i)
+  const match = text.match(/(?:arxiv\.org\/(?:abs|pdf|html)\/|arxiv\s*(?::\s*)?|^)(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?(?:\.pdf)?(?:[?#].*)?$/i)
   return match ? match[1] : null
 }
 
 /** `33301246` from a PubMed id, "PMID: 33301246" or a PubMed link. */
 export function normalizePmid(value) {
   const text = clean(String(value ?? ''))
-  const match = text.match(/(?:pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov\/pubmed)\/(\d{1,9})(?:[/?#]|$)/i) ?? text.match(/^(?:pmid|pubmed(?:\s*id)?)?\s*[:：#]?\s*(\d{1,9})$/i)
+  const match = text.match(/(?:pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov\/pubmed)\/(\d{1,9})(?:[/?#]|$)/i) ?? text.match(/^(?:pmid|pubmed(?:\s*id)?)?\s*(?:[:：#]\s*)?(\d{1,9})$/i)
   return match && Number(match[1]) > 0 ? String(Number(match[1])) : null
 }
 
@@ -689,11 +689,11 @@ export function fromText(input) {
   if (doi) return { kind: 'paper', ids: { doi }, url: `https://doi.org/${doi}`, title: '', resolve: 'doi' }
   if (!url) {
     // Nothing but an identifier: "PMID: 33301246" (a bare number of PubMed's length counts too), "PMC7745181", an ISBN that checks out.
-    const pmid = /^(?:(?:pmid|pubmed(?:\s*id)?)\s*[:：#]?\s*\d{1,9}|\d{5,9})$/i.test(text) ? normalizePmid(text) : null
+    const pmid = /^(?:(?:pmid|pubmed(?:\s*id)?)\s*(?:[:：#]\s*)?\d{1,9}|\d{5,9})$/i.test(text) ? normalizePmid(text) : null
     if (pmid) return { kind: 'paper', ids: { pmid }, url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`, title: '', resolve: 'pmid' }
-    const pmcid = /^(?:pmcid\s*[:：]?\s*)?PMC\d{1,9}$/i.test(text) ? normalizePmcid(text.replace(/^pmcid\s*[:：]?\s*/i, '')) : null
+    const pmcid = /^(?:pmcid\s*(?:[:：]\s*)?)?PMC\d{1,9}$/i.test(text) ? normalizePmcid(text.replace(/^pmcid\s*[:：]?\s*/i, '')) : null
     if (pmcid) return { kind: 'paper', ids: { pmcid }, url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/`, title: '', resolve: 'pmcid' }
-    const isbn = /^(?:isbn(?:-1[03])?\s*[:：]?\s*)?[\dXx\s\-‐–]{10,20}$/i.test(text) ? normalizeIsbn(text) : null
+    const isbn = /^(?:isbn(?:-1[03])?\s*(?:[:：]\s*)?)?[\dXx\s\-‐–]{10,20}$/i.test(text) ? normalizeIsbn(text) : null
     if (isbn) return { kind: 'paper', type: 'book', ids: { isbn }, title: '', resolve: 'isbn' }
     return { kind: 'note', title: clip(text.split('\n')[0], 140), excerpt: clip(text, MAX_EXCERPT) }
   }

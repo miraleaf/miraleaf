@@ -25,17 +25,27 @@ export function splitLines(text) {
  * `add` lines only in `newText`.
  */
 export function diffLines(oldText, newText) {
-  const a = splitLines(oldText);
-  const b = splitLines(newText);
+  return diffOf(splitLines(oldText), splitLines(newText));
+}
+
+/** The diff of two lists of lines. */
+function diffOf(a, b) {
   const n = a.length;
   const m = b.length;
   // Guard against pathological inputs; LaTeX sources are small, but a
   // generated blob should still fail safely rather than allocate gigabytes.
   if (n * m > 4_000_000) {
-    return [
-      ...a.map((text) => ({ kind: 'del', text })),
-      ...b.map((text) => ({ kind: 'add', text })),
-    ];
+    // A long file with a change in it: the lines it starts and ends with in common are the same, and what lies
+    // between is compared (a one-line change to a file of 3,000 lines was "every line removed, every line added":
+    // megabytes of hunks for every proposal on a long file). Only stretches with nothing to hold on to are replaced whole.
+    let head = 0;
+    while (head < n && head < m && a[head] === b[head]) head += 1;
+    let tail = 0;
+    while (tail < n - head && tail < m - head && a[n - 1 - tail] === b[m - 1 - tail]) tail += 1;
+    const out = a.slice(0, head).map((text) => ({ kind: 'same', text }));
+    for (const line of apart(a.slice(head, n - tail), b.slice(head, m - tail), { cells: 16_000_000 })) out.push(line);
+    for (const text of a.slice(n - tail)) out.push({ kind: 'same', text });
+    return out;
   }
   const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
   for (let i = n - 1; i >= 0; i -= 1) {
@@ -67,6 +77,48 @@ export function diffLines(oldText, newText) {
     out.push({ kind: 'add', text: b[j] });
     j += 1;
   }
+  return out;
+}
+
+/**
+ * The diff of two long lists of lines: split at the lines each side has exactly once, in the longest run of them that
+ * keeps its order on both sides (a "patience" diff), and what lies between two such lines compared in turn — by the
+ * table above where it is small (`budget.cells` of it in all), replaced whole where it has no such line.
+ */
+function apart(a, b, budget) {
+  const whole = () => [...a.map((text) => ({ kind: 'del', text })), ...b.map((text) => ({ kind: 'add', text }))];
+  if (!a.length || !b.length) return whole();
+  if (a.length * b.length <= 4_000_000) {
+    if (budget.cells < a.length * b.length) return whole();
+    budget.cells -= a.length * b.length;
+    return diffOf(a, b);
+  }
+  // Lines that stand once on each side, in the order of the left.
+  const seen = new Map();
+  a.forEach((line, at) => { const entry = seen.get(line); if (entry) entry.a = -2; else seen.set(line, { a: at, b: -1 }); });
+  b.forEach((line, at) => { const entry = seen.get(line); if (entry) entry.b = entry.b === -1 ? at : -2; });
+  const once = [...seen.values()].filter((entry) => entry.a >= 0 && entry.b >= 0);
+  // The longest run of them that also rises on the right: the last of each length so far, and what each follows.
+  const ends = [];
+  const before = new Int32Array(once.length).fill(-1);
+  once.forEach((entry, at) => {
+    let low = 0;
+    let high = ends.length;
+    while (low < high) { const middle = (low + high) >> 1; if (once[ends[middle]].b < entry.b) low = middle + 1; else high = middle; }
+    if (low > 0) before[at] = ends[low - 1];
+    ends[low] = at;
+  });
+  const anchors = [];
+  for (let at = ends.length ? ends[ends.length - 1] : -1; at >= 0; at = before[at]) anchors.unshift(once[at]);
+  if (!anchors.length) return whole();
+  const out = [];
+  let [i, j] = [0, 0];
+  for (const anchor of anchors) {
+    for (const line of apart(a.slice(i, anchor.a), b.slice(j, anchor.b), budget)) out.push(line);
+    out.push({ kind: 'same', text: a[anchor.a] });
+    [i, j] = [anchor.a + 1, anchor.b + 1];
+  }
+  for (const line of apart(a.slice(i), b.slice(j), budget)) out.push(line);
   return out;
 }
 

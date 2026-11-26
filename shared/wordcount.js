@@ -76,7 +76,7 @@ export const STATEMENTS = {
   funding: { zh: '基金 / 资助', en: 'Funding', pattern: /^funding\b|\bfunding (sources?|statement|information|acknowledge?ments?)|financial (support|disclosure)|grant (support|information)|基金(项目|资助|支持)|资助(项目|信息|来源|声明)|项目资助|经费(来源|支持)/i },
   ethics: { zh: '伦理声明', en: 'Ethics', pattern: /ethic(s|al) (statement|approval|declarations?|considerations?|review|compliance)|^ethics\b|institutional review board|\birb (approval|statement)|informed consent|consent to participate|compliance with ethical standards|伦理(学)?(声明|审查|审批|批准|委员会)|知情同意/i },
   acknowledgements: { zh: '致谢', en: 'Acknowledgements', pattern: /^acknowledge?ments?\b|^acknowledge?ments? and|^acks?$|致\s*谢|鸣\s*谢/i },
-  aiUse: { zh: 'AI 使用声明', en: 'AI use', pattern: /(use|usage|disclosure|declaration|statement) (of|on) (generative )?(ai|artificial intelligence|llms?|large language models?|ai[- ]assisted tech)|(generative )?\bai\b[- ](use|usage|disclosure|assistance|statement)|\bllms? (use|usage|disclosure)|(人工智能|生成式人工智能|\bAI\b|AIGC|大语言模型|大模型)\s*(工具)?\s*(使用|应用)?\s*(说明|声明|情况)/i },
+  aiUse: { zh: 'AI 使用声明', en: 'AI use', pattern: /(use|usage|disclosure|declaration|statement) (of|on) (generative )?(ai|artificial intelligence|llms?|large language models?|ai[- ]assisted tech)|(generative )?\bai\b[- ](use|usage|disclosure|assistance|statement)|\bllms? (use|usage|disclosure)|(人工智能|生成式人工智能|\bAI\b|AIGC|大语言模型|大模型)\s*(?:(工具)\s*)?(?:(使用|应用)\s*)?(说明|声明|情况)/i },
 }
 
 /** Headings that only hold statements ("Declarations" with sub-headings). */
@@ -93,7 +93,7 @@ const STATEMENT_NAMES = {
 
 /** The statements a title names, e.g. "Data and code availability" → both. */
 export function statementsIn(title) {
-  const clean = String(title ?? '').replace(/[\s.:：。]+$/u, '').trim()
+  const clean = String(title ?? '').replace(/(?<![\s.:：。])[\s.:：。]+$/u, '').trim()
   if (!clean || clean.length > 90) return []
   return Object.keys(STATEMENTS).filter(key => STATEMENTS[key].pattern.test(clean))
 }
@@ -535,7 +535,7 @@ export function analyzeProject(texts, main) {
       if (target()) {
         // \paragraph{Background} inside an abstract or a caption is a run-in title, not a section.
         const text = capture(() => scan(src, open + 1, title[1] - 1, where))
-        if (target() === 'abstract') st.abstractHeads.push(text.replace(/[\s.:：。—-]+$/u, ''))
+        if (target() === 'abstract') st.abstractHeads.push(text.replace(/(?<![\s.:：。—-])[\s.:：。—-]+$/u, ''))
         space()
         return title[1]
       }
@@ -715,7 +715,7 @@ export function analyzeProject(texts, main) {
       const open = skipSpaces(src, end, to)
       const body = group(src, open, to)
       if (body) {
-        const title = capture(() => scan(src, open + 1, body[1] - 1, where)).replace(/[\s.:：。—-]+$/u, '')
+        const title = capture(() => scan(src, open + 1, body[1] - 1, where)).replace(/(?<![\s.:：。—-])[\s.:：。—-]+$/u, '')
         if (title && title.length <= 60) st.abstractHeads.push(title)
         return body[1]
       }
@@ -735,7 +735,7 @@ export function analyzeProject(texts, main) {
         const shown = title
         const counted = { latin: st.buckets.discard.latin - before.latin, cjk: st.buckets.discard.cjk - before.cjk, punct: st.buckets.discard.punct - before.punct, words: st.buckets.discard.words - before.words }
         st.buckets.discard = before
-        title = title.replace(/[\s.:：。—-]+$/u, '')
+        title = title.replace(/(?<![\s.:：。—-])[\s.:：。—-]+$/u, '')
         st.paraStart = false
         if (ABSTRACT_TITLE.test(title)) {
           // "\\textbf{摘要}" opens the abstract of a paper that has no abstract environment.
@@ -824,7 +824,7 @@ export function analyzeProject(texts, main) {
     if (OPAQUE.has(name)) { flush(); space(); return Math.min(to, closing() + end.length) }
     if (name === 'thebibliography') {
       const close = closing()
-      for (const match of src.slice(i, close).matchAll(/\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g)) st.bibItems.push(match[1].trim())
+      for (const match of src.slice(i, close).matchAll(/\\bibitem\s*(?:\[[^\]]*\]\s*)?\{([^}]+)\}/g)) st.bibItems.push(match[1].trim())
       endOfBody(here)
       return Math.min(to, close + end.length)
     }

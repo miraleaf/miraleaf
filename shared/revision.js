@@ -11,23 +11,23 @@ const numberOf = value => value == null ? null : NUMERAL[value] ?? (/^\d+$/.test
 
 // What may follow "Reviewer 2" on a heading line: nothing, punctuation, a parenthesis, or a word such as "comments".
 const AFTER = String.raw`(?:\s*[(（][^)）]{0,60}[)）])?\s*(?:(?:comments?|reports?|remarks?|evaluations?|review)\b[^:：]{0,40})?`
-const REVIEWER = new RegExp(String.raw`^[\s*#>=_-]*(?:comments?\s+(?:from|of|by)\s+(?:the\s+)?)?(reviewer|referee|review)\s*[:：]?\s*#?\s*(\d{1,2}|[A-H])\b${AFTER}\s*[:：.]?[\s*=_-]*(.*)$`, 'i')
+const REVIEWER = new RegExp(String.raw`^[\s*#>=_-]*(?:comments?\s+(?:from|of|by)\s+(?:the\s+)?)?(reviewer|referee|review)\s*(?:[:：]\s*)?(?:#\s*)?(\d{1,2}|[A-H])\b${AFTER}\s*[:：.]?[\s*=_-]*(.*)$`, 'i')
 const EDITOR = new RegExp(String.raw`^[\s*#>=_-]*((?:associate|handling|academic|guest|senior|area|section)\s+editor|editor(?:-in-chief)?|AE|EIC)(?:['’]s)?${AFTER}\s*[:：][\s*=_-]*(.*)$`, 'i')
-const REVIEWER_ZH = /^[\s*#>=_-]*(?:第\s*([一二三四五六七八九十\d]{1,2})\s*位?\s*)?(审稿人|审稿专家|评审人|评审专家|评阅人|外审专家|专家)\s*[#＃]?\s*([一二三四五六七八九十]|\d{1,2}|[A-H])?\s*(?:的)?(?:审稿|评审|评阅)?(?:意见|评语)?\s*[:：]?[\s*=_-]*(.*)$/
+const REVIEWER_ZH = /^[\s*#>=_-]*(?:第\s*([一二三四五六七八九十\d]{1,2})\s*(?:位\s*)?)?(审稿人|审稿专家|评审人|评审专家|评阅人|外审专家|专家)\s*[#＃]?\s*([一二三四五六七八九十]|\d{1,2}|[A-H])?\s*(?:的)?(?:审稿|评审|评阅)?(?:意见|评语)?\s*[:：]?[\s*=_-]*(.*)$/
 const REVIEW_ZH = /^[\s*#>=_-]*(?:审稿|评审|评阅)意见\s*([一二三四五六七八九十]|\d{1,2})\s*[:：]?[\s*=_-]*(.*)$/
 const EDITOR_BARE = /^[\s*#>=_-]*(?:the\s+)?((?:associate|handling|academic|guest|senior|area|section)\s+editor|editor(?:-in-chief)?)(?:['’]s)?(?:\s+(?:comments?|remarks?|report|decision|summary))?[\s*=_-]*$/i
-const EDITOR_ZH = /^[\s*#>=_-]*(主编|副主编|责任编辑|编辑部?|编委)\s*(?:的)?(?:意见|评语|处理意见)?\s*[:：][\s*=_-]*(.*)$/
+const EDITOR_ZH = /^[\s*#>=_-]*(主编|副主编|责任编辑|编辑部?|编委)\s*(?:(?:的(?:意见|评语|处理意见)?|意见|评语|处理意见)\s*)?[:：][\s*=_-]*(.*)$/
 
-const SECTION = /^[\s*#>_-]*((?:major|minor|specific|general|detailed|additional|other|technical|main)\s+(?:comments?|concerns?|issues?|points?|remarks?|revisions?|weaknesses|suggestions)|summary(?:\s+of\s+the\s+(?:paper|manuscript|submission))?|strengths?|weaknesses|questions|recommendation|typos(?:\s+and\s+minor\s+issues)?|主要(?:问题|意见)|次要(?:问题|意见)|具体(?:问题|意见)|总体评价|总体意见|修改建议|其他(?:问题|意见)|小问题)[\s*_-]*[:：]?[\s*_-]*$/i
+const SECTION = /^[\s*#>_-]*((?:major|minor|specific|general|detailed|additional|other|technical|main)\s+(?:comments?|concerns?|issues?|points?|remarks?|revisions?|weaknesses|suggestions)|summary(?:\s+of\s+the\s+(?:paper|manuscript|submission))?|strengths?|weaknesses|questions|recommendation|typos(?:\s+and\s+minor\s+issues)?|主要(?:问题|意见)|次要(?:问题|意见)|具体(?:问题|意见)|总体评价|总体意见|修改建议|其他(?:问题|意见)|小问题)[\s*_-]*(?:[:：][\s*_-]*)?$/i
 const NUMBERED = /^\s*(?:[(（](\d{1,3})[)）]\s*|(\d{1,3})\s*[.)、．:：]\s+)(?=\S)/
 const NUMBERED_TIGHT = /^\s*(\d{1,3})[、．](?=\S)/ // "1、文中…" is written without a space
-const LABELLED = /^\s*(?:comment|point|question|issue|concern|remark|query|问题|意见|建议)\s*#?\s*(\d{1,3})\s*[:.：)）]\s*/i
+const LABELLED = /^\s*(?:comment|point|question|issue|concern|remark|query|问题|意见|建议)\s*(?:#\s*)?(\d{1,3})\s*[:.：)）]\s*/i
 const BULLET = /^\s*[-*•·–—]\s+(?=\S)/
 // Headings a submission system puts above every report: not part of what the reviewer wrote.
-const NOISE = /^[\s*#>=_-]*(?:(?:comments?|remarks?)\s+(?:to|for)\s+(?:the\s+)?authors?|(?:给|致)作者的?(?:意见|评语))[\s*=_-]*[:：]?[\s*=_-]*$/i
+const NOISE = /^[\s*#>=_-]*(?:(?:comments?|remarks?)\s+(?:to|for)\s+(?:the\s+)?authors?|(?:给|致)作者的?(?:意见|评语))[\s*=_-]*(?:[:：][\s*=_-]*)?$/i
 const GREETING = /^(dear\s|sincerely|best\s+(regards|wishes)|kind\s+regards|yours\s|regards,?$|尊敬的|此致|敬礼)/i
 // The line a letter is signed off with: what follows it (a name, a title) is not part of the last reviewer's last point.
-const CLOSING = /^\s*(?:sincerely(?:\s+yours)?|yours\s+(?:sincerely|faithfully|truly)|(?:with\s+)?(?:best|kind|warm)(?:est)?\s+(?:regards|wishes)|regards|此致|敬礼|顺颂\S{0,4}|顺祝\S{0,4}|祝好)\s*[,，!！.。]?\s*$/i
+const CLOSING = /^\s*(?:sincerely(?:\s+yours)?|yours\s+(?:sincerely|faithfully|truly)|(?:with\s+)?(?:best|kind|warm)(?:est)?\s+(?:regards|wishes)|regards|此致|敬礼|顺颂\S{0,4}|顺祝\S{0,4}|祝好)\s*(?:[,，!！.。]\s*)?$/i
 
 function reviewerHeading(line) {
   if (line.length > 140) return null
@@ -35,7 +35,7 @@ function reviewerHeading(line) {
   if (match) {
     // "Reviewer 2 raised the same point as …" is a sentence, not a heading: a heading's remainder starts a report.
     const rest = match[3].trim()
-    const bare = /^[\s*#>=_-]*(?:comments?\s+(?:from|of|by)\s+(?:the\s+)?)?(?:reviewer|referee|review)\s*[:：]?\s*#?\s*(?:\d{1,2}|[A-H])\b(.*)$/i.exec(line)[1]
+    const bare = /^[\s*#>=_-]*(?:comments?\s+(?:from|of|by)\s+(?:the\s+)?)?(?:reviewer|referee|review)\s*(?:[:：]\s*)?(?:#\s*)?(?:\d{1,2}|[A-H])\b(.*)$/i.exec(line)[1]
     if (rest && !/^\s*[(（:：.]/.test(bare) && !/^\s*(?:comments?|reports?|remarks?|evaluations?|review)\b/i.test(bare)) return null
     const kind = match[1].toLowerCase() === 'referee' ? 'Referee' : 'Reviewer'
     return { name: `${kind} ${match[2].toUpperCase()}`, rest }

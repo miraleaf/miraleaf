@@ -6,15 +6,16 @@ import { MAX_ENTRIES, createBibAudit, auditFindings } from '../lib/bibaudit.mjs'
 import { bibSpans, citedKeys } from '../lib/bibfile.mjs'
 import { FILE_LIMIT, PAGES_LIMIT, PROJECT_LIMIT, citationsIn, sentenceKey } from '../lib/citecheck.mjs'
 import { paperIdentity } from '../lib/openreview.mjs'
-import { quoteMatch } from '../shared/capture.js'
+import { fromText, normalizeArxiv, normalizePmid, quoteMatch } from '../shared/capture.js'
 import { labelMap, proseNumbers, references } from '../shared/latex.js'
-import { parseCitations } from '../shared/ris.js'
-import { tokenChecks } from '../shared/paper-collab.js'
+import { parseCitations, parseCitationsPaced } from '../shared/ris.js'
+import { applyLocalEdit, diffLines, diffStats, tokenChecks } from '../shared/paper-collab.js'
 import { changedSentences, headingBefore, joinLines, parseReviews, plainTex, responseTex } from '../shared/revision.js'
 import * as Y from 'yjs'
 import { mergedUpdate } from '../lib/collab.mjs'
 import { MAX_COLUMNS, MAX_LINE, parseRunLog } from '../shared/runlog.js'
-import { parseBib, parseDocument, parsePreamble, theoremStyles } from '../shared/texdoc.js'
+import { MAX_NESTING, floatCaption, parseBib, parseDocument, parsePreamble, parseTabular, theoremStyles } from '../shared/texdoc.js'
+import { flowDocument } from '../shared/flowdoc.js'
 import { analyzeProject, countText, summarize } from '../shared/wordcount.js'
 
 /**
@@ -135,7 +136,7 @@ const BIB = `% a made-up bibliography
   year = {1991}
 }
 % @article{commented, title={Out}}
-@misc{fenn2010, title={Yearly Output, Revisited}, author={Fenn, Ida}, eprint={1003.01234}, archivePrefix={arXiv}, year={2010}}
+@misc{fenn2010, title={Yearly Output, Revisited}, author={Fenn, Ida}, eprint={9903.01234}, archivePrefix={arXiv}, year={2010}}
 `
 
 test('bibliography audit: an ordinary file reads as before, a long one in one pass', async () => {
@@ -434,7 +435,7 @@ test('over HTTP, second pass: the bibliography overview, the pages of an extract
     assert.deepEqual(ordinary.entries.map(entry => [entry.key, entry.file, entry.line, entry.type, entry.title, entry.venue, entry.cited, entry.year, entry.doi, entry.arxiv]), [
       ['marlow1987', 'refs.bib', 7, 'article', 'Wheels of the Severn', 'Journal of Tidal Machines', 3, '1987', '10.5555/tide.1987.001', null],
       ['quill1991', 'refs.bib', 15, 'inproceedings', 'Iron for Wood', 'Proceedings of the Mill Symposium', 2, '1991', null, null],
-      ['fenn2010', 'refs.bib', 23, 'misc', 'Yearly Output, Revisited', '', 3, '2010', null, '1003.01234'],
+      ['fenn2010', 'refs.bib', 23, 'misc', 'Yearly Output, Revisited', '', 3, '2010', null, '9903.01234'],
     ])
     assert.deepEqual([ordinary.undefined, ordinary.more], [[{ key: 'ashdown2003', count: 2 }], undefined])
     // 20,000 entries: 6 s (the lines before each entry split again, every entry read after every @string).
@@ -527,14 +528,70 @@ test('the Visual page\'s parser: declarations, lists, multi-cites and long parag
   // A footnote left open over lines still keeps a display in the middle of one of them from breaking the paragraph (as the parser had it before).
   const open = parseDocument(body('Text\\footnote{with a display\nso that \\[ a = b \\] holds\ninside} goes on.\n\nNext \\[ c \\] here.'), 'main.tex')
   assert.deepEqual(open.blocks.map(block => block.type), ['para', 'para', 'equation', 'para'])
-  // What still grows with the square of the text — thousands of displays on one line, of environments that never end —
-  // stops at the budget the server gives it (lib/revisions.mjs), and reads on without one.
-  for (const piece of ['$$', '\\begin{abstract}', 'so that \\[ a \\] and ']) {
-    const started = performance.now()
-    assert.throws(() => parseDocument(body(megabyte(piece)), 'main.tex', { budgetMs: 200 }), /out of time/)
-    assert.ok(performance.now() - started < QUICK, piece)
-  }
   assert.equal(parseDocument(body('\\section{One}\\label{s}\nText.'), 'main.tex', { budgetMs: 200 }).labels.s.number, '1')
+})
+
+// What the parser made of five made-up documents before its displays, environments and headings were looked up rather than read for (sixth pass).
+const PARSED = JSON.parse("{\"DOCS\":{\"group\":\"\\\\section{One}\\n\\\\begin{subequations}\\\\label{grp}\\n\\\\begin{align}\\na &= b \\\\label{one} \\\\\\\\[2pt]\\nc &= d \\\\label{two}\\\\\\\\\\n\\\\label{}\\n\\\\end{align}\\n% \\\\label{hidden}\\n\\\\begin{x}\\\\label{open}\\n\\\\la\\\\begin{y}\\\\end{y}bel{joined}\\n\\\\end{subequations}\\nSee \\\\ref{grp}.\",\"displays\":\"So that \\\\[ a = b \\\\] and $$ c $$ hold, \\\\begin{equation}e\\\\label{e}\\\\end{equation} where $x$ is small. % \\\\[ not this \\\\]\\nNext line.\",\"nested\":\"\\\\begin{abstract}\\nShort. \\\\begin{theorem}[Note] Claim \\\\[ x \\\\] holds.\\n\\\\begin{proof} By \\\\ref{e}. \\\\end{proof}\\n\\\\end{theorem}\\n\\\\end{abstract}\\n\\\\begin{center} Centred \\\\end{center} after.\",\"headings\":\"\\\\section{A {nested} title}\\\\label{s1}\\n\\\\subsection*{Starred}\\n\\\\section[short]{A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title A very long title }\\\\label{s2}\\nText.\\n\\\\section{Never closed\\nand more text.\",\"unclosed\":\"Before.\\n\\\\begin{theorem}\\nA claim.\\n\\\\begin{proof}\\nIts proof $x\\n\\n$$ y\\n\\\\begin{keywords} tide, mill\"},\"out\":{\"group\":{\"blocks\":[[\"heading\",71,84,\"1\",null,null],[\"equation\",117,199,\"1a\",null,[\"1a\",\"1b\"]],[\"raw\",217,270,null,null,null],[\"para\",289,303,null,null,null]],\"labels\":{\"grp\":{\"kind\":\"equation\",\"number\":\"1\"},\"one\":{\"number\":\"1a\",\"kind\":\"equation\"},\"two\":{\"number\":\"1b\",\"kind\":\"equation\"},\"open\":{\"kind\":\"equation\",\"number\":\"1\"},\"joined\":{\"kind\":\"equation\",\"number\":\"1\"}}},\"displays\":{\"blocks\":[[\"para\",71,78,null,null,null],[\"equation\",79,90,null,null,[null]],[\"para\",91,94,null,null,null],[\"equation\",95,102,null,null,[null]],[\"para\",103,108,null,null,null],[\"equation\",109,149,1,null,[1]],[\"para\",150,197,null,null,null]],\"labels\":{\"e\":{\"number\":\"1\",\"kind\":\"equation\"}}},\"nested\":{\"blocks\":[[\"abstracthead\",71,87,null,null,null],[\"para\",88,122,null,null,null],[\"equation\",123,130,null,null,[null]],[\"para\",131,137,null,null,null],[\"para\",152,163,null,\"Proof|null|null\",null],[\"para\",176,189,null,null,null],[\"para\",220,227,null,null,null]],\"labels\":{}},\"headings\":{\"blocks\":[[\"heading\",71,97,\"1\",null,null],[\"heading\",108,129,null,null,null],[\"heading\",130,2487,\"2\",null,null],[\"para\",2498,2503,null,null,null],[\"heading\",2504,2525,\"3\",null,null],[\"para\",2526,2540,null,null,null]],\"labels\":{\"s1\":{\"kind\":\"section\",\"number\":\"1\"},\"s2\":{\"kind\":\"section\",\"number\":\"2\"}}},\"unclosed\":{\"blocks\":[[\"para\",71,78,null,null,null],[\"para\",95,103,null,\"Theorem|1|null\",null],[\"para\",118,130,null,\"Proof|null|null\",null],[\"equation\",132,141,null,null,[null]]],\"labels\":{}}}}")
+
+test('the Visual page\'s parser: displays, environments that never end, groups of displays and headings in one pass', () => {
+  const body = text => ({ 'main.tex': `\\documentclass{article}\n\\newtheorem{theorem}{Theorem}\n\\begin{document}\n${text}\n\\end{document}\n` })
+  const view = doc => ({ blocks: doc.blocks.map(block => [block.type, block.start, block.end, block.number ?? null, block.lead ? `${block.lead.title}|${block.lead.number}|${block.lead.note}` : null, block.rows ? block.rows.map(row => row.number) : null]), labels: doc.labels })
+  for (const [name, text] of Object.entries(PARSED.DOCS)) assert.deepEqual(JSON.parse(JSON.stringify(view(parseDocument(body(text), 'main.tex')))), PARSED.out[name], name)
+  // Per megabyte, before: about 12 minutes of `$` or `$$`, 7 of displays on one line, 1 of equations on one line (each
+  // display looked for its end, and each rest of the line for the next display, from where it stood).
+  for (const piece of ['$', '$$', '$$a$$ ', '\\[a\\] ', 'so that \\[ a \\] and ', '\\begin{equation}a\\end{equation} ', '\\[', '\\begin{equation}\n', '\\begin{figure}\n', '\\begin{center}\n', '\\begin{tabular}{l}\n']) {
+    quick(`parseDocument ${piece}`, () => parseDocument(body(megabyte(piece)), 'main.tex'))
+  }
+  // Found by repeating every pair of some hundred pieces. At 200 KB, before: 6.9 s of `\[\label{` (a megabyte: minutes, in
+  // one call that the time allowed did not stop), 4 s and more of headings that never close, each on its line, and
+  // 70 to 80 s of groups of displays that never end, nested in one another.
+  for (const piece of ['\\[\\label{', '\n\\section{', '\\section{a\n', '\\begin{align}\\\\[', '\\\n\n', '\\begin{subequations}\\end{']) quick(`parseDocument ${piece}`, () => parseDocument(body(megabyte(piece)), 'main.tex'))
+  assert.equal(quick('a display of 250,000 rows', () => parseDocument(body(`\\begin{align}${megabyte('a\\\\[')}\\end{align}`), 'main.tex')).blocks[0].rows.length, 250_001)
+  assert.equal(quick('100,000 labels in a row', () => parseDocument(body(`\\begin{equation}${megabyte('\\label{k}')}\\end{equation}`), 'main.tex')).blocks.length, 1)
+  // Environments that never end, 900 deep, before a megabyte of words: 55 ms for a tenth of it, by the square.
+  const deep = quick('200 environments that never end', () => parseDocument(body(`${'\\begin{abstract}\n'.repeat(200)}${megabyte('word ')}`), 'main.tex'))
+  assert.equal(deep.blocks.filter(block => block.type === 'abstracthead').length, 200)
+  // Hundreds of environments opened on one line before a megabyte of words and a display (each read that line on for a
+  // display: 2.1 s for 100 KB and 900 of them), and theorems nested in one another whose [note never closes.
+  const tail = `${megabyte('word ')}\\[x\\] ${'tail '.repeat(3600)}`
+  assert.equal(quick('200 environments on one line', () => parseDocument(body(`${'\\begin{abstract} '.repeat(200)}${tail}`), 'main.tex')).blocks.filter(block => block.type === 'equation').length, 1)
+  quick('200 theorems on one line, closed', () => parseDocument(body(`${'\\begin{theorem} '.repeat(200)}${tail}${'\\end{theorem} '.repeat(200)}`), 'main.tex'))
+  quick('200 theorems with a note that never closes', () => parseDocument(body(`${'\\begin{theorem}[\n'.repeat(200)}${megabyte('word ')}`), 'main.tex'))
+
+  // Environments are read into one another 255 deep, as TeX groups them (deeper does not compile); the next one is
+  // kept as source, like an environment the page does not know. Before, the parser ran out of stack somewhere between
+  // 1,000 and 13,000 levels (a RangeError), after seconds to minutes of reading.
+  assert.equal(MAX_NESTING, 255)
+  const nest = (levels, [open, close], closed = true) => body(`${open.repeat(levels)}Deep words \\[x\\] here.\n${closed ? close.repeat(levels) : ''}After.`)
+  const abstract = ['\\begin{abstract}\n', '\\end{abstract}\n']
+  const kinds = doc => [doc.blocks.filter(block => block.type === 'abstracthead').length, doc.blocks.filter(block => block.type === 'raw').length, doc.blocks.filter(block => block.type === 'equation').length]
+  assert.deepEqual(kinds(parseDocument(nest(255, abstract), 'main.tex')), [255, 0, 1])
+  assert.deepEqual(kinds(parseDocument(nest(256, abstract), 'main.tex')), [255, 1, 0])
+  const deepest = parseDocument(nest(256, abstract), 'main.tex').blocks.find(block => block.type === 'raw')
+  assert.deepEqual([deepest.env, deepest.source], ['abstract', '\\begin{abstract}\nDeep words \\[x\\] here.\n\\end{abstract}'])
+  for (const levels of [300, 1000, 20_000]) {
+    for (const pair of [abstract, ['\\begin{theorem}\n', '\\end{theorem}\n'], ['\\begin{quote}\\begin{theorem}\\begin{minipage}{3cm}\\begin{titlepage}\n', '\\end{titlepage}\\end{minipage}\\end{theorem}\\end{quote}\n'], ['\\centering \\begin{subequations}', '\\end{subequations}']]) {
+      for (const closed of [true, false]) {
+        const texts = nest(levels, pair, closed)
+        const parsed = quick(`parseDocument, ${levels} × ${pair[0]}`, () => parseDocument(texts, 'main.tex'))
+        assert.ok(parsed.blocks.length >= 1 && parsed.blocks.length < 700, `${parsed.blocks.length} blocks`)
+        // The phone's model of the page (shared/flowdoc.js) reads the same blocks.
+        assert.ok(quick(`flowDocument, ${levels} × ${pair[0]}`, () => flowDocument(texts, 'main.tex')).blocks.length >= 1)
+      }
+    }
+  }
+  // A megabyte of openings, of any kind: read, where the stack ran out before.
+  for (const piece of ['\\begin{abstract}', '\\begin{theorem}\n', '\\centering \\begin{subequations}', '\\begin{subequations}\\noindent ']) quick(`parseDocument ${piece}`, () => parseDocument(body(megabyte(piece)), 'main.tex'))
+  quick('900 groups of displays with a comment in each', () => parseDocument(body(`${'\\begin{subequations}%\n'.repeat(900)}${megabyte('word ')}`), 'main.tex'))
+  // What costs the depth of the nesting times the text — environments opened on one line that leave a formula open,
+  // groups of displays with a label in each — is at most 255 readings of it (seconds for a megabyte), and stops at the
+  // time the server allows (lib/revisions.mjs), between two nested groups too.
+  for (const nested of [`${'\\begin{theorem}[$] '.repeat(900)}${tail}`, `${'\\begin{subequations}\\label{a}\n'.repeat(900)}${megabyte('word ')}`]) {
+    const started = performance.now()
+    assert.throws(() => parseDocument(body(nested), 'main.tex', { budgetMs: 200 }), /out of time/)
+    assert.ok(performance.now() - started < QUICK)
+  }
 })
 
 test('what is typed between two flushes: 20,000 small updates merged at once', () => {
@@ -727,4 +784,259 @@ test('over HTTP, fifth pass: a file\'s symbols, a quote looked for word by word,
     assert.equal((await ada.post(`/api/projects/${projectId}/proposals/${first.id}/reject`, {})).status, 200)
     assert.equal((await ada.post(`/api/projects/${projectId}/proposals`, { fileId: main.id, proposed: app.docs.text(main.id).replace('Line 3.', 'Line 3!') })).status, 201)
   })
+})
+
+/* ------------------------------------------------------------------ */
+/* An import read in slices, proposals listed without their texts       */
+/* (sixth pass).                                                        */
+
+test('import readers in slices: the same answer as at once, the event loop let in between', async () => {
+  const ris = Array.from({ length: 40 }, (_, index) => `TY  - JOUR\nTI  - A made-up study of tide mill ${index}\nAU  - Marlow, Edith\nAU  - Quill, Tobias\nPY  - ${1980 + index}\nJO  - Journal of Tidal Machines\nVL  - ${index + 1}\nSP  - ${index * 10 + 1}\nEP  - ${index * 10 + 9}\nDO  - 10.5555/tide.${index}\nER  - \n`).join('\n')
+  const endnote = Array.from({ length: 30 }, (_, index) => `%0 Journal Article\n%T Sluices of the made-up estuary ${index}\n%A Ashdown, Rex\n%D ${1990 + index}\n%J Estuary Letters\n%V ${index + 2}\n%P ${index}-${index + 8}\n`).join('\n')
+  const medline = Array.from({ length: 30 }, (_, index) => `PMID- ${99000000 + index}\nTI  - Wheels and weirs, made-up report ${index}\n      continued on a second line\nFAU - Fenn, Ida\nAU  - Fenn I\nDP  - ${2000 + index} Mar\nJT  - Made-up Journal of Weirs\nVI  - ${index + 1}\nPG  - ${index}-${index + 3}\n`).join('\n')
+  const bib = `${IMPORTED.BIB}\n${Array.from({ length: 60 }, (_, index) => `@article{key${index},\n  title = {A Made-up Title About {T}opic ${index}},\n  author = {Person${index}, Alex and Other${index}, Sam},\n  journal = jtm,\n  year = {${1990 + index % 30}}\n}\n@misc{untitled${index}, year = 2001}\n`).join('\n')}`
+  for (const [filename, text] of [['a.ris', ris], ['a.enw', endnote], ['a.nbib', medline], ['a.bib', bib], ['a.xml', IMPORTED.XML], ['notes.txt', 'not a bibliography @ all'], ['', ris], ['', bib]]) {
+    const whole = JSON.parse(JSON.stringify(parseCitations(text, { filename })))
+    // Read with a pause after every record or so: the same items in the same order, the same records left out.
+    let pauses = 0
+    const paced = await parseCitationsPaced(text, { filename, sliceMs: 0, pause: async () => { pauses += 1 } })
+    assert.deepEqual(JSON.parse(JSON.stringify(paced)), whole, filename)
+    if (whole.items.length > 20) assert.ok(pauses > 1, `${filename}: ${pauses} pauses`)
+  }
+  assert.equal((await parseCitationsPaced(ris, { filename: 'a.ris' })).items.length, 40)
+  // 7,000,000 characters of the smallest BibTeX entries: 5.0 s in one go before; now no stretch of it holds the thread for long.
+  const most = piece => piece.repeat(Math.ceil(7_000_000 / piece.length)).slice(0, 7_000_000)
+  let longest = 0
+  let last = performance.now()
+  const paced = await parseCitationsPaced(most('@a{k,title={T}}\n'), { filename: 'a.bib', pause: () => new Promise(resolve => { longest = Math.max(longest, performance.now() - last); setImmediate(() => { last = performance.now(); resolve() }) }) })
+  assert.deepEqual([paced.format, paced.items.length, paced.skipped.length], ['bibtex', 5000, 432_500])
+  assert.ok(longest < 400, `the longest stretch without a pause: ${Math.round(longest)} ms`)
+})
+
+test('a long file\'s diff is the change, not the whole file', () => {
+  const line = index => `Line ${index} of a made-up file, long enough to stand for a sentence of a paper.`
+  const base = Array.from({ length: 6000 }, (_, index) => line(index)).join('\n')
+  const lines = base.split('\n')
+  lines[10] = `${lines[10]} (changed)`
+  lines.splice(3000, 2)
+  lines.splice(5000, 0, 'An added line.', 'And another.')
+  const next = lines.join('\n')
+  // Before: every one of the 6,000 lines removed and 6,000 added.
+  const diff = quick('diffLines, 6,000 lines', () => diffLines(base, next))
+  assert.deepEqual([diff.filter(entry => entry.kind === 'del').map(entry => entry.text), diff.filter(entry => entry.kind === 'add').map(entry => entry.text)], [[line(10), line(3000), line(3001)], [`${line(10)} (changed)`, 'An added line.', 'And another.']])
+  assert.equal(diff.filter(entry => entry.kind !== 'add').map(entry => entry.text).join('\n'), base)
+  assert.equal(diff.filter(entry => entry.kind !== 'del').map(entry => entry.text).join('\n'), next)
+  assert.deepEqual([diffStats(base, next).added, diffStats(base, next).removed], [3, 3])
+  // Two people's changes to a long file merge as on a short one.
+  const other = base.replace(line(4000), `${line(4000)} (theirs)`)
+  const merged = applyLocalEdit(base, base.replace(line(10), `${line(10)} (changed)`), other)
+  assert.deepEqual([merged.ok, merged.mode, merged.text === other.replace(line(10), `${line(10)} (changed)`)], [true, 'merged', true])
+  // A short text is compared as it always was.
+  assert.deepEqual(diffLines('a\nb\nc\n', 'a\nB\nc\nd\n'), [{ kind: 'same', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'add', text: 'B' }, { kind: 'same', text: 'c' }, { kind: 'add', text: 'd' }, { kind: 'same', text: '' }])
+  // Nothing in common and long: each side whole, at once.
+  const apart = quick('diffLines, nothing in common', () => diffLines(Array.from({ length: 4000 }, (_, index) => `left ${index}`).join('\n'), Array.from({ length: 4000 }, (_, index) => `right ${index}`).join('\n')))
+  assert.deepEqual([apart.length, apart.filter(entry => entry.kind === 'same').length], [8000, 0])
+  // Thousands of lines that are all the same line (nothing to hold on to), one changed.
+  const same = Array.from({ length: 5000 }, () => 'x').join('\n')
+  const flat = quick('diffLines, one repeated line', () => diffLines(same, `${same.slice(0, 5000)}y${same.slice(5001)}`))
+  assert.equal(flat.filter(entry => entry.kind !== 'add').map(entry => entry.text).join('\n'), same)
+})
+
+test('over HTTP, sixth pass: an import that lets other requests in, one at a time; the proposal listing without the texts of long files', { timeout: 180_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const ada = client(app.base)
+  const user = await ada.register('ada-sixth@example.com', 'Ada')
+  const ben = client(app.base)
+  await ben.register('ben-sixth@example.com', 'Ben')
+
+  await t.test('POST library import: a second one meanwhile is refused, other requests are answered', async () => {
+    const { data: { id: shelf } } = await ada.post('/api/library/collections', { name: 'Shelf' })
+    const send = (who, collection, text) => who.post(`/api/library/collections/${collection}/import`, { text, filename: 'refs.bib' })
+    // 30,000 made-up entries (about 2.6 MB): 5,000 are saved, the rest reported as too many.
+    const text = Array.from({ length: 30_000 }, (_, index) => `@article{key${index},\n  title = {A Made-up Title About Topic ${index}},\n  author = {Person${index}, Alex},\n  year = {${1990 + index % 30}}\n}\n`).join('')
+    const first = send(ada, shelf, text)
+    await new Promise(resolve => setTimeout(resolve, 30))
+    // While it runs: Ada's second import is refused, Ben's requests are answered, each well inside the time the import takes.
+    const second = await quickly('a second import meanwhile', () => send(ada, shelf, '@misc{again, title={Again}}'))
+    assert.deepEqual([second.status, /still running/.test(second.data.error)], [429, true])
+    let slowest = 0
+    let asked = 0
+    let done = false
+    first.then(() => { done = true })
+    while (!done) {
+      const started = performance.now()
+      assert.equal((await ben.get('/api/me')).status, 200)
+      slowest = Math.max(slowest, performance.now() - started)
+      asked += 1
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    const summary = (await first).data
+    assert.deepEqual([(await first).status, summary.format, summary.added, summary.skipped.length, summary.skipped[0].reason], [200, 'bibtex', 5000, 25_000, 'too-many'])
+    assert.ok(asked > 5 && slowest < 500, `${asked} requests meanwhile, the slowest ${Math.round(slowest)} ms`)
+    assert.equal((await ada.get(`/api/library/collections/${shelf}/items`)).data.length, 5000)
+    // Finished: the next import is taken, and one that fails leaves room for the next too.
+    const { data: { id: other } } = await ada.post('/api/library/collections', { name: 'Other' })
+    assert.deepEqual([(await send(ada, other, '@misc{again, title={Again}}')).data.added, (await send(ada, randomUUID(), '@misc{k, title={T}}')).status >= 400, (await send(ada, other, '@misc{more, title={More}}')).data.added], [1, true, 1])
+  })
+
+  await t.test('POST accept: hundreds of hunks merged with other requests let in, the proposal held meanwhile', async () => {
+    const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Mills', template: 'blank' })
+    const main = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'main.tex')
+    const base = Array.from({ length: 1900 }, (_, index) => `Line ${index} of a made-up file.`).join('\n')
+    const changed = every => base.split('\n').map((line, index) => index % every === 1 ? `${line} (changed)` : line).join('\n')
+    const insert = proposed => {
+      const id = randomUUID()
+      app.sql.run('INSERT INTO proposals (id,project_id,user_id,file_id,base,proposed,rationale,source,status,created,updated,comment_id,agent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', id, projectId, user.id, main.id, base, proposed, '', 'agent', 'open', new Date().toISOString(), new Date().toISOString(), null, null)
+      return id
+    }
+    // The file as the proposal was made against it: 475 hunks taken at once (100 hunks took 6 s before, the two texts compared three times at every hunk).
+    app.docs.replace(main.id, base, null)
+    const whole = await quickly('accept 475 hunks', () => ada.post(`/api/projects/${projectId}/proposals/${insert(changed(4))}/accept`, {}))
+    assert.deepEqual([whole.status, whole.data.outcomes.length, whole.data.outcomes.every(outcome => outcome.ok && outcome.mode === 'direct'), whole.data.proposal.status], [200, 475, true, 'done'])
+    assert.equal(app.docs.text(main.id), changed(4))
+    // The file moved on at both ends since: every hunk is merged onto it, which takes its time, and the server answers others meanwhile.
+    const moved = text => text.replace('Line 0 of', 'Line zero of').replace('Line 1899 of', 'Line the last of')
+    app.docs.replace(main.id, moved(base), null)
+    const id = insert(changed(64))
+    const first = ada.post(`/api/projects/${projectId}/proposals/${id}/accept`, {})
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const [again, rejected] = [await ada.post(`/api/projects/${projectId}/proposals/${id}/accept`, {}), await ada.post(`/api/projects/${projectId}/proposals/${id}/reject`, {})]
+    assert.deepEqual([again.status, rejected.status, /being accepted/.test(again.data.error)], [409, 409, true])
+    let slowest = 0
+    let asked = 0
+    let done = false
+    first.then(() => { done = true })
+    while (!done) {
+      const started = performance.now()
+      assert.equal((await ben.get('/api/me')).status, 200)
+      slowest = Math.max(slowest, performance.now() - started)
+      asked += 1
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    const answer = await first
+    assert.deepEqual([answer.status, answer.data.outcomes.length, answer.data.outcomes.every(outcome => outcome.ok && outcome.mode === 'merged'), answer.data.proposal.status], [200, 30, true, 'done'])
+    assert.equal(app.docs.text(main.id), moved(changed(64)))
+    assert.ok(asked > 3 && slowest < 500, `${asked} requests meanwhile, the slowest ${Math.round(slowest)} ms`)
+    // Settled: asked again, it says so.
+    assert.equal((await ada.post(`/api/projects/${projectId}/proposals/${id}/accept`, {})).status, 409)
+  })
+
+  await t.test('GET a response letter of a paper nested 20,000 deep', async () => {
+    const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Deep', template: 'blank' })
+    const main = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'main.tex')
+    const made = await ada.post(`/api/projects/${projectId}/revisions`, { title: 'R1', reviewers: parseReviews('Reviewer 1:\n1. See \\ref{sec:deep} and \\ref{sec:top}.\n').reviewers })
+    assert.equal(made.status, 201, JSON.stringify(made.data).slice(0, 200))
+    const letter = () => ada.get(`/api/projects/${projectId}/revisions/${made.data.id}/letter?format=md`)
+    for (const levels of [300, 1000, 20_000]) {
+      app.docs.replace(main.id, `\\documentclass{article}\n\\newtheorem{theorem}{Theorem}\n\\begin{document}\n\\section{Top}\\label{sec:top}\n${'\\begin{theorem}\n'.repeat(levels)}\\section{Deep}\\label{sec:deep}\n${'\\end{theorem}\n'.repeat(levels)}\\end{document}\n`, null)
+      const answer = await quickly(`the letter, ${levels} deep`, letter)
+      assert.equal(answer.status, 200)
+      assert.match(answer.data.toString(), /See/)
+    }
+  })
+
+  await t.test('GET proposals: hunks and checks of every proposal, the texts of the short ones only', async () => {
+    const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Tides', template: 'blank' })
+    const files = (await ada.get(`/api/projects/${projectId}`)).data.files
+    const main = files.find(file => file.path === 'main.tex')
+    const sentence = index => `Line ${index} says that 3.${index % 10} of the $x_${index}$ mills~\\cite{k${index}} stand, see \\ref{f${index}}, in a made-up sentence.`
+    const long = Array.from({ length: 3000 }, (_, index) => sentence(index)).join('\n')
+    assert.ok(Buffer.byteLength(long) > 250_000)
+    app.docs.replace(main.id, long, null)
+    const insert = (base, proposed, at) => {
+      const id = randomUUID()
+      const stamp = new Date(Date.now() + at).toISOString()
+      app.sql.run('INSERT INTO proposals (id,project_id,user_id,file_id,base,proposed,rationale,source,status,created,updated,comment_id,agent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', id, projectId, user.id, main.id, base, proposed, '', 'agent', 'open', stamp, stamp, null, null)
+      return id
+    }
+    const ids = Array.from({ length: 30 }, (_, index) => insert(long, long.replace(`Line ${index * 90 + 5} `, `Line ${index * 90 + 5}! `), index))
+    const short = insert('One line.\nAnother.\n', 'One line.\nAnother one.\n', 100)
+    const listed = (await ada.get(`/api/projects/${projectId}/proposals`)).data
+    assert.equal(listed.length, 31)
+    // Before: 31 × (base + proposed), 16 MB; and for a file of this length every line of it removed and added in the hunks.
+    assert.ok(JSON.stringify(listed).length < 60_000, `the listing: ${JSON.stringify(listed).length} characters`)
+    const first = listed.find(proposal => proposal.id === ids[0])
+    assert.deepEqual([first.texts, first.base, first.proposed, first.hunks.length, first.hunks[0].removed, first.hunks[0].added], [false, '', '', 1, [sentence(5)], [sentence(5).replace('Line 5 ', 'Line 5! ')]])
+    assert.equal(first.checks.ok, true)
+    const brief = listed.find(proposal => proposal.id === short)
+    assert.deepEqual([brief.texts, brief.base, brief.proposed, brief.hunks.length], [undefined, 'One line.\nAnother.\n', 'One line.\nAnother one.\n', 1])
+    // One proposal read whole, by members only.
+    const whole = (await ada.get(`/api/projects/${projectId}/proposals/${ids[0]}`)).data
+    assert.deepEqual([whole.base === long, whole.proposed === long.replace('Line 5 ', 'Line 5! '), whole.hunks.length, whole.texts], [true, true, 1, undefined])
+    assert.equal((await ada.get(`/api/projects/${projectId}/proposals/${randomUUID()}`)).status, 404)
+    assert.ok((await ben.get(`/api/projects/${projectId}/proposals/${ids[0]}`)).status >= 400)
+    // Listed again at once; and accepting a listed one changes the file by its line only.
+    assert.deepEqual((await quickly('GET proposals again', () => ada.get(`/api/projects/${projectId}/proposals`))).data, listed)
+    assert.equal((await ada.post(`/api/projects/${projectId}/proposals/${ids[3]}/accept`, {})).status, 200)
+    assert.equal(app.docs.text(main.id), long.replace('Line 275 ', 'Line 275! '))
+    const open = (await ada.get(`/api/projects/${projectId}/proposals?status=open`)).data
+    assert.equal(open.length, 30)
+    // The others now stand against a file that moved on: still one hunk each, of their own line.
+    assert.deepEqual(open.filter(proposal => proposal.id !== short).map(proposal => proposal.hunks.length), Array.from({ length: 29 }, () => 1))
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Runs of white space (sixth pass).                                   */
+
+// What these readers made of made-up texts with white space around every optional part, before their expressions were rewritten.
+const SPACED = JSON.parse("{\"IN\":{\"preamble\":\"\\\\documentclass [twocolumn] {article}\\n\\\\newcommand { \\\\mill } [1] {M#1}\\n\\\\renewcommand \\\\figurename {Fig.}\\n\\\\def { \\\\tablename } {Tab.}\\n\\\\setmainlanguage [variant=british] {english}\\n\\\\renewcommand { \\\\thesection } {\\\\Roman{section}}\\n\",\"letter\":\"Reviewer : # 2 (minor) comments:\\nComment # 3 : The model is unclear.\\nPoint 4) Add an ablation.\\n\\n第 二 位 审稿人 # 3 的意见：\\n问题 1： 请补充实验。\\nBest regards ,\\n\",\"bib\":\"@misc{k, title = {Caf\\\\' { e} and \\\\' e and \\\\` { \\\\i} and \\\\c { c}}, author = {Marlow, Edith}}\",\"table\":\"\\\\begin{tabular}{ll}\\\\multirow [t] {2}{*}{a} & \\\\rotatebox [origin=c] { 90 } {b} \\\\\\\\ \\\\cmidrule (lr) {1-2} c & \\\\cellcolor [gray] {0.9} d \\\\\\\\ \\\\cmidrule {2-2} e & f\\\\end{tabular}\",\"body\":\"\\\\section [short] {One}\\\\label{s}\\n\\\\begin{restatable} [Main] {theorem} {main}\\nA claim.\\n\\\\end{restatable}\\n\\\\subsection* {Two}\\nText.\\n\\\\begin{thebibliography}{9}\\\\bibitem [M87] {marlow1987} Wheels.\\\\bibitem {quill1991} Sluices.\\\\end{thebibliography}\"},\"out\":{\"macros\":[\"mill\",\"figurename\",\"thesection\"],\"names\":{\"figure\":\"Fig.\",\"table\":\"Tab.\",\"abstract\":\"Abstract\",\"contents\":\"Contents\",\"listfigure\":\"List of Figures\",\"listtable\":\"List of Tables\",\"ref\":\"References\",\"bib\":\"Bibliography\",\"chapter\":\"Chapter\",\"appendix\":\"Appendix\",\"part\":\"Part\",\"proof\":\"Proof\",\"algorithm\":\"Algorithm\",\"keywords\":\"Keywords\",\"and\":\"and\",\"etal\":\"et al.\"},\"heads\":[[\"1\",null]],\"reviews\":{\"letter\":\"\",\"reviewers\":[{\"name\":\"Reviewer 2\",\"points\":[{\"section\":\"\",\"text\":\"The model is unclear.\"},{\"section\":\"\",\"text\":\"Add an ablation.\"}]},{\"name\":\"审稿人 2\",\"points\":[{\"section\":\"\",\"text\":\"请补充实验。\"}]}]},\"title\":\"Café and éand ì and ç\",\"table\":{\"rows\":3,\"cells\":[[[\"a\",2,1,null,null],[\"\\\\rotatebox [origin=c] { 90 } {b}\",1,1,null,90]],[[\"c\",1,1,null,null],[\"\\\\cellcolor [gray] {0.9} d\",1,1,[\"gray\",\"0.9\"],null]],[[\"e\",1,1,null,null],[\"f\",1,1,null,null]]],\"rules\":[[],[{\"kind\":\"partial\",\"from\":1,\"to\":2}],[{\"kind\":\"partial\",\"from\":2,\"to\":2}]]},\"body\":[[\"heading\",\"1\",null],[\"para\",null,\"Theorem|1|Main\"],[\"heading\",null,null],[\"para\",null,null],[\"raw\",null,null]],\"labels\":{\"s\":{\"kind\":\"section\",\"number\":\"1\"}},\"report\":[[\"marlow1987\",\"quill1991\"],null],\"ids\":[[\"2301.01234\",null,{\"arxiv\":\"2301.01234\"}],[null,\"33379846\",{\"pmid\":\"33379846\"}],[null,\"33379846\",{\"pmid\":\"33379846\"}],[null,null,{\"pmcid\":\"PMC7745181\"}],[null,null,{\"isbn\":\"9780131103627\"}]]}}")
+
+test('a run of white space after a command, a label or a greeting is read once', () => {
+  const doc = body => ({ 'main.tex': `\\documentclass{article}\n\\newtheorem{theorem}{Theorem}\n\\begin{document}\n${body}\n\\end{document}\n` })
+  const IN = SPACED.IN
+  const pre = parsePreamble(IN.preamble)
+  const parsed = parseDocument({ 'main.tex': `${IN.preamble}\\begin{document}\n\\section{A}\n\\begin{figure}\\caption{C}\\end{figure}\n\\end{document}\n` }, 'main.tex')
+  const body = parseDocument(doc(IN.body), 'main.tex')
+  const table = parseTabular(IN.table)
+  const entries = parseBib(IN.bib)
+  const entry = entries instanceof Map ? entries.get('k') : entries.k ?? entries[0]
+  const report = analyzeProject(doc(IN.body), 'main.tex')
+  assert.deepEqual(JSON.parse(JSON.stringify({
+    macros: Object.keys(pre.macros ?? {}), names: parsed.layout.names ?? null, heads: parsed.blocks.filter(block => block.type === 'heading').map(block => [block.number, block.source ?? block.title ?? null]),
+    reviews: parseReviews(IN.letter),
+    title: entry?.fields?.title ?? entry?.title ?? JSON.stringify(entry),
+    table: { rows: table.rows.length, cells: table.rows.map(row => row.cells.map(cell => [cell.source ?? cell.text ?? '', cell.rowspan ?? 1, cell.colspan ?? 1, cell.fill ?? null, cell.turn ?? cell.rotate ?? null])), rules: table.rules ?? table.rows.map(row => row.rule ?? row.rules ?? null) },
+    body: body.blocks.map(block => [block.type, block.number ?? null, block.lead ? `${block.lead.title}|${block.lead.number}|${block.lead.note}` : null]), labels: body.labels,
+    report: [report.bibItems ?? report.references?.items ?? null, report.counts?.body?.words ?? null],
+    ids: ['arXiv : 2301.01234v2', 'pmid : 33379846', 'PubMed ID #33379846', 'pmcid : PMC7745181', 'ISBN : 978-0-13-110362-7'].map(text => [normalizeArxiv(text), normalizePmid(text), fromText(text)?.ids ?? null]),
+  })), SPACED.out)
+  // Each of these read `\s*(…)?\s*` before what must follow: where it did not follow, a run of spaces was divided
+  // between the two in every way. 8,000 spaces took 100 to 200 ms and twice as many four times that — an hour for a
+  // megabyte, in one expression, which the time the server allows the parser did not stop (\begin{restatable} and a
+  // run of 200,000: 70 s).
+  const run = ' '.repeat(300_000)
+  const hostile = {
+    'a letter, Comment': () => parseReviews(`Reviewer 1:\nComment${run}x\nA point.`),
+    'a letter, Best regards': () => parseReviews(`Reviewer 1:\n1. A point.\nBest regards${run}x`),
+    'a letter, Reviewer': () => parseReviews(`Reviewer${run}x\nA point.`),
+    'a letter, 审稿人': () => parseReviews(`第${run}一${run}位${run}x\n审稿人${run}x`),
+    '\\newcommand': () => parsePreamble(`\\documentclass{article}\n\\newcommand${run}x\n\\renewcommand${run}{${run}x\n\\def${run}\\figurename${run}x`),
+    '\\setmainlanguage': () => parseDocument({ 'main.tex': `\\documentclass{article}\n\\setmainlanguage${run}x\n\\renewcommand${run}\\thesection${run}x\n\\begin{document}\nText.\n\\end{document}\n` }, 'main.tex'),
+    '\\section': () => parseDocument(doc(`\\section${run}x\n\\section*${run}[${run}x`), 'main.tex'),
+    '\\begin{restatable}': () => parseDocument(doc(`\\begin{restatable}${run}x`), 'main.tex'),
+    'a .bib accent': () => parseBib(`@misc{k, title = {Caf\\'${run}! and \\'${run}{${run}!}}`),
+    'a table': () => parseTabular(`\\rowcolors${run}x\\begin{tabular}{ll}\\multirow${run}x & \\rotatebox${run}x \\\\ \\cmidrule${run}x c & \\cellcolor${run}x \\\\ \\end{tabular}`),
+    '\\bibitem': () => analyzeProject(doc(`\\begin{thebibliography}{9}\\bibitem${run}x\\end{thebibliography}`), 'main.tex'),
+    'a heading about AI': () => analyzeProject(doc(`\\section{AI${run}工具${run}x}\nText.`), 'main.tex'),
+    'an identifier': () => [fromText(`arxiv${run}x`), fromText(`pmid${run}x`), fromText(`isbn${run}x`), normalizeArxiv(`arxiv${run}:${run}x`)],
+    '\\def': () => parsePreamble(`\\documentclass{article}\n\\def\\a${run}x\n\\def${run}\\figurename${run}x`),
+    // And those that begin with white space and were tried from every character of a run (`\s+and\s+`, `\s*,\s*`, `[\s.:]+$`): 60 ms for 6,000 spaces.
+    'a .bib name list': () => parseBib(`@misc{k, author = {Marlow${run}x and Quill${run}, T${run}x}, title = {T${run}x}, pages = {1${run}x}}`),
+    'an import, RIS': () => parseCitations(`TY  - JOUR\nTI  - T\nAU  - Marlow${run}x\nSP  - 1${run}x\nER  - \n`, { filename: 'a.ris' }),
+    'an import, BibTeX': () => parseCitations(`@misc{${run}x y, title={T}}\n@misc{k, author={A${run}x}, pages={1${run}x}, title={T${run}x}}`, { filename: 'a.bib' }),
+    'a heading that ends in spaces': () => analyzeProject(doc(`\\section{Intro${run}x}\nText.\n\\begin{abstract}\\textbf{Abstract${run}x} Words.\\end{abstract}`), 'main.tex'),
+    'a letter, 主编 and section headings': () => parseReviews(`主编${run}x\nMajor comments${run}x\nComments to the authors${run}x\nReviewer 1:\n1. A point.`),
+  }
+  // Read as before: names about "and" and commas, page ranges, a heading's trailing marks.
+  const names = parseBib('@misc{k, author = {Marlow ,  Edith   and\tQuill, T. and {Estuary and Tide Board} and others}, title = {T}}')
+  const first = names instanceof Map ? names.get('k') : names.k ?? names[0]
+  assert.deepEqual([first.authors, first.authorText], [['Marlow', 'Quill', 'Estuary', 'Board', 'others'], 'Marlow , Edith; Quill, T.; Estuary; Tide Board; others'])
+  assert.deepEqual(parseCitations('TY  - JOUR\nTI  - Wheels\nAU  - Marlow, Edith\nSP  - 1 \u2013 20\nER  - \n', { filename: 'a.ris' }).items.map(item => item.pages), ['1-20'])
+  for (const [label, read] of Object.entries(hostile)) quick(label, read)
+  // A figure of thousands of panels: its text was made anew for each, and read to its end for each that never closes (12 s for a megabyte).
+  assert.deepEqual(floatCaption('\\begin{minipage}\\caption{inner}\\end{minipage}\\caption{Outer}\\begin{subfigure}\\caption{open}'), { value: 'Outer', start: 54, end: 59, commandStart: 45, after: 60 })
+  assert.equal(quick('a figure of 60,000 panels that never close', () => floatCaption(megabyte('\\begin{minipage}'))), null)
+  assert.equal(quick('a figure of 30,000 panels', () => floatCaption(`${megabyte('\\begin{minipage}x\\end{minipage}')}\\caption{C}`)).value, 'C')
 })

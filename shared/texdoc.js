@@ -85,6 +85,11 @@ export function stripComment(line) {
 
 const stripComments = text => text.split('\n').map(stripComment).join('\n')
 
+// The parts of a text between its commas, less the white space about each comma: what splitting at white space,
+// a comma and white space gives (the expression for that read a run of spaces that no comma follows from each of
+// its characters).
+const commaParts = text => text.split(',').map((part, index, all) => { const kept = index < all.length - 1 ? part.trimEnd() : part; return index ? kept.trimStart() : kept })
+
 /** The \label{key} commands of a stretch of source, each as { 1: key } (what the expression \\label\{([^}]+)\} finds, read in one pass). */
 function* labelsIn(source) {
   for (const command of commandsIn(source, /\\label(?=\{)/g, { optional: 0, filled: true })) yield { 1: command.argument, index: command.index }
@@ -105,10 +110,26 @@ export function commandArg(text, command, from = 0) {
  * minipage belongs to that panel. Same result shape as commandArg.
  */
 export function floatCaption(body) {
-  let masked = body
+  // Each panel, from its \\begin to the first \\end of its kind after it, is blanked; the stretches are found first and
+  // the text made once (it was made anew for every panel, and read to its end for every panel that never closes: a
+  // figure of thousands of them cost the square of its length).
+  const spans = []
+  const ends = {}
   for (const match of body.matchAll(/\\begin\{(subfigure|subtable|minipage)\}/g)) {
-    const end = body.indexOf(`\\end{${match[1]}}`, match.index)
-    if (end > 0) masked = masked.slice(0, match.index) + ' '.repeat(end - match.index) + masked.slice(end)
+    const end = firstFrom(ends[match[1]] ??= placesOf(body, `\\end{${match[1]}}`), match.index)
+    if (end > 0) spans.push([match.index, end])
+  }
+  let masked = body
+  if (spans.length) {
+    masked = ''
+    let at = 0
+    for (const [start, end] of spans) {
+      if (end <= at) continue
+      const from = Math.max(start, at)
+      masked += body.slice(at, from) + ' '.repeat(end - from)
+      at = end
+    }
+    masked += body.slice(at)
   }
   const found = commandArg(masked, 'caption')
   return found && { ...found, value: body.slice(found.start, found.end) }
@@ -196,7 +217,7 @@ export function parsePreamble(source) {
   const macros = {}
   // \newcommand{\x}[2][default]{body}: the name by the expression, then [n], [default] and the { of the body by hand — as
   //   …\s*(?:\[(\d)\])?\s*(?:\[[^\]]*\])?\s*\{   reads them, which reads on to the end of the preamble from every [ that never closes.
-  const define = /\\(?:(?:re|provide)?newcommand|DeclareRobustCommand)\*?\s*\{?\s*\\([a-zA-Z@]+)\s*\}?\s*/g
+  const define = /\\(?:(?:re|provide)?newcommand|DeclareRobustCommand)\*?\s*(?:\{\s*)?\\([a-zA-Z@]+)\s*\}?\s*/g
   let brackets = null
   for (let match; (match = define.exec(pre));) {
     let at = match.index + match[0].length
@@ -209,10 +230,10 @@ export function parsePreamble(source) {
     if (group) macros[match[1]] = { args: Number(args ?? 0), body: group[0] }
     define.lastIndex = at + 1
   }
-  const def = /\\def\s*\\([a-zA-Z@]+)\s*((?:#\d)*)\s*\{/g
+  const def = /\\def\s*\\([a-zA-Z@]+)\s*(?:((?:#\d)+)\s*)?\{/g
   for (let match; (match = def.exec(pre));) {
     const group = bodyAt(match.index + match[0].length - 1)
-    if (group) macros[match[1]] = { args: match[2].length / 2, body: group[0] }
+    if (group) macros[match[1]] = { args: (match[2] ?? '').length / 2, body: group[0] }
   }
   for (const match of pre.matchAll(/\\DeclareMathOperator\*?\s*\{\s*\\([a-zA-Z]+)\s*\}\s*\{([^}]*)\}/g)) macros[match[1]] = { args: 0, body: `\\operatorname{${match[2]}}`, math: true }
   const secnum = pre.match(/\\setcounter\{secnumdepth\}\{(-?\d+)\}/)
@@ -222,7 +243,7 @@ export function parsePreamble(source) {
   for (const match of pre.matchAll(/\\counterwithout\*?\s*\{(\w+)\}\s*\{(\w+)\}/g)) within[match[1]] = null
   // \renewcommand{\figurename}{Fig.}, \def\refname{Works cited}: names the document sets itself.
   const names = {}
-  for (const match of pre.matchAll(/\\(?:renewcommand\*?|def|providecommand)\s*\{?\s*\\(figure|table|abstract|contents|listfigure|listtable|ref|bib|chapter|appendix|part|proof|index)name\s*\}?\s*\{/g)) {
+  for (const match of pre.matchAll(/\\(?:renewcommand\*?|def|providecommand)\s*(?:\{\s*)?\\(figure|table|abstract|contents|listfigure|listtable|ref|bib|chapter|appendix|part|proof|index)name\s*(?:\}\s*)?\{/g)) {
     const group = bodyAt(match.index + match[0].length - 1)
     if (group) names[match[1]] = group[0].trim()
   }
@@ -276,7 +297,7 @@ function styleFacts(text, em) {
   }
   // Font-size commands redefined by the style: \def\Large{\@setfontsize\Large\@xiipt{14}}
   const points = { v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 10.95, xii: 12, xiv: 14.4, xvii: 17.28, xx: 20.74, xxv: 24.88 }
-  for (const match of clean.matchAll(/\\(?:def|renewcommand)\s*\{?\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\}?\s*\{\s*\\@setfontsize\s*\\[a-zA-Z]+\s*(?:\\@([a-z]+)pt|\{([\d.]+)(?:pt)?\})\s*\{?\s*([\d.]+)/g)) {
+  for (const match of clean.matchAll(/\\(?:def|renewcommand)\s*\{?\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\}?\s*\{\s*\\@setfontsize\s*\\[a-zA-Z]+\s*(?:\\@([a-z]+)pt|\{([\d.]+)(?:pt)?\})\s*(?:\{\s*)?([\d.]+)/g)) {
     const size = match[2] ? points[match[2]] : Number(match[3])
     if (size) (facts.sizes ??= {})[match[1]] = { size, leading: Number(match[4]) }
   }
@@ -313,7 +334,7 @@ function styleFacts(text, em) {
     const below = dimension(match[3], em)
     if (before !== null && below !== null) (facts.headingSpace ??= {})[match[1]] = [Math.abs(before), Math.abs(below)]
   }
-  const title = clean.match(/\{\s*\\(Large|LARGE|huge|Huge|large)\s*(?:\\(bf|bfseries|sc))?\s*\\@title/)
+  const title = clean.match(/\{\s*\\(Large|LARGE|huge|Huge|large)\s*(?:\\(bf|bfseries|sc)\s*)?\\@title/)
   if (title) facts.title = [title[1], /\\raggedright|flushleft/.test(clean.slice(Math.max(0, title.index - 300), title.index)) ? 'left' : 'center', title[2] === 'sc' ? 'smallcaps' : title[2] ? 'bold' : 'normal']
   return facts
 }
@@ -502,7 +523,7 @@ export function detectLayout(preamble, texts = {}, options = {}) {
   const cjkPackage = ['xeCJK', 'CJKutf8', 'CJK', 'luatexja', 'luatexja-fontspec', 'zxjatype', 'kotex'].find(hasPackage)
   layout.cjk = ctexClass || ctexPackage ? 'zh' : JA_CLASS.test(preamble.cls) || /^(luatexja|zxjatype)/.test(cjkPackage ?? '') ? 'ja' : cjkPackage === 'kotex' ? 'ko' : cjkPackage ? 'zh' : null
   const babel = preamble.packages.find(pkg => pkg.name === 'babel')
-  const polyglossia = stripComments(preamble.raw).match(/\\set(?:default|main)language\s*(?:\[[^\]]*\])?\s*\{([a-zA-Z]+)\}/)?.[1]
+  const polyglossia = stripComments(preamble.raw).match(/\\set(?:default|main)language\s*(?:\[[^\]]*\]\s*)?\{([a-zA-Z]+)\}/)?.[1]
   const language = BABEL[polyglossia] ?? [...(babel?.options ?? []), ...preamble.options].map(option => BABEL[option.replace(/^main=/, '')]).filter(Boolean).pop() ?? null
   const chinese = (ctexClass || ctexPackage) && ctexOptions.scheme !== 'plain'
   layout.lang = chinese ? 'zh' : JA_CLASS.test(preamble.cls) ? 'ja' : language ?? 'en'
@@ -789,7 +810,7 @@ const LETTERS = { L: 'Ł', l: 'ł', O: 'Ø', o: 'ø', AA: 'Å', aa: 'å', AE: '�
 /** TeX accents and special letters as characters: \"o → ö, {\L} → Ł. */
 function texChars(value) {
   return String(value ?? '')
-    .replace(/\\([`'^~"=.])\s*\{?\s*\\?([a-zA-Z])\s*\}?|\\([uvHckrdbt])\s*\{\s*\\?([a-zA-Z])\s*\}|\\([uvHckrdbt])\s+\\?([a-zA-Z])/g, (whole, a, x, b, y, c, z) => `${x ?? y ?? z}${ACCENTS[a ?? b ?? c]}`.normalize('NFC'))
+    .replace(/\\([`'^~"=.])\s*(?:\{\s*)?\\?([a-zA-Z])\s*\}?|\\([uvHckrdbt])\s*\{\s*\\?([a-zA-Z])\s*\}|\\([uvHckrdbt])\s+\\?([a-zA-Z])/g, (whole, a, x, b, y, c, z) => `${x ?? y ?? z}${ACCENTS[a ?? b ?? c]}`.normalize('NFC'))
     .replace(/\\(AA|aa|AE|ae|OE|oe|ss|[LlOoij])(?![a-zA-Z])(\s*\{\})?/g, (whole, name) => LETTERS[name])
 }
 
@@ -834,12 +855,19 @@ function bibNames(value) {
   const names = []
   let depth = 0
   let last = 0
+  let dull = 0
   for (let i = 0; i < value.length; i += 1) {
     const c = value[i]
     if (c === '\\') i += 1
     else if (c === '{') depth += 1
     else if (c === '}') depth -= 1
-    else if (depth === 0 && /\s/.test(c) && /^\s+and\s/i.test(value.slice(i))) { names.push(value.slice(last, i)); i += value.slice(i).match(/^\s+and\s+/i)[0].length - 1; last = i + 1 }
+    else if (depth === 0 && i >= dull && /\s/.test(c)) {
+      if (/^\s+and\s/i.test(value.slice(i))) { names.push(value.slice(last, i)); i += value.slice(i).match(/^\s+and\s+/i)[0].length - 1; last = i + 1 } else {
+        // No "and" after this run of white space: nor after what is left of it at its next characters (each was asked, and read the run again).
+        dull = i + 1
+        while (dull < value.length && /\s/.test(value[dull])) dull += 1
+      }
+    }
   }
   names.push(value.slice(last))
   return names.map(name => name.trim()).filter(Boolean).map(personOf)
@@ -852,11 +880,11 @@ function personOf(raw) {
   const text = bibText(texChars(raw).replace(/\{([^{}]*)\}/g, (whole, inner) => inner.replace(/\s+/g, ' ')))
   const back = part => part.replace(/ /g, ' ')
   if (CJK.test(text) && !/[a-zA-Z]{2}/.test(text)) {
-    const [family, given = ''] = text.split(/\s*,\s*/)
+    const [family, given = ''] = commaParts(text)
     return { family: back(family), given: back(given), cjk: true }
   }
   if (text.includes(',')) {
-    const parts = text.split(/\s*,\s*/)
+    const parts = commaParts(text)
     return { family: back(parts[0]), given: back(parts.length > 2 ? parts[2] : parts[1] ?? ''), ...(parts.length > 2 ? { suffix: back(parts[1]) } : {}) }
   }
   const words = text.split(' ')
@@ -883,12 +911,12 @@ export function parseBib(text) {
     const raw = bibFields(body)
     const field = name => raw[name] ?? ''
     const clean = value => value.replace(/\\[`'^"~=.uvHtcdbk]\s*\{?([a-zA-Z])\}?/g, '$1').replace(/[{}]/g, '').replace(/\\&/g, '&').replace(/~/g, ' ').replace(/\s+/g, ' ').trim()
-    const authors = clean(field('author')).split(/\s+and\s+/).filter(Boolean).map(author => author.includes(',') ? author.split(',')[0].trim() : author.split(' ').pop())
+    const authors = clean(field('author')).split(/(?<!\s)\s+and\s+/).filter(Boolean).map(author => author.includes(',') ? author.split(',')[0].trim() : author.split(' ').pop())
     const fields = Object.fromEntries(Object.entries(raw).filter(([name]) => name !== 'author' && name !== 'editor' && name !== 'abstract').map(([name, value]) => [name, name === 'url' || name === 'doi' || name === 'eprint' ? value.replace(/[{}]/g, '').trim() : bibText(value)]))
     const date = fields.date || ''
     const language = `${fields.langid ?? ''} ${fields.language ?? ''}`.trim().toLowerCase()
     entries[match[2]] = {
-      key: match[2], type: match[1].toLowerCase(), authors, authorText: clean(field('author')).replace(/\s+and\s+/g, '; '),
+      key: match[2], type: match[1].toLowerCase(), authors, authorText: clean(field('author')).replace(/(?<!\s)\s+and\s+/g, '; '),
       year: clean(field('year')) || date.match(/\d{4}/)?.[0] || 'n.d.', title: clean(field('title')), venue: clean(field('booktitle') || field('journal') || field('journaltitle') || field('howpublished') || field('publisher')),
       people: bibNames(field('author')), editors: bibNames(field('editor')), fields, rawTitle: field('title'),
       // The language decides "et al." or 等, and how names are written.
@@ -948,7 +976,7 @@ function closingOf(source, name, from) {
 }
 
 /** A colour as colortbl takes it — `[model]{value}` or `{name}` — as `[model | null, value]`. */
-const COLOUR_ARG = String.raw`\s*(?:\[([^\]]*)\])?\s*\{([^{}]*)\}`
+const COLOUR_ARG = String.raw`\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}`
 
 function columnSpec(spec) {
   const columns = []
@@ -999,7 +1027,7 @@ export function parseTabular(source) {
   for (const [chunkIndex, chunk] of chunks.entries()) {
     let line = chunk
     for (;;) {
-      const rule = line.match(/^\s*\\(toprule|midrule|bottomrule|hline|specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|addlinespace(?:\[[^\]]*\])?|cmidrule\s*(?:\([lr]+\))?\s*\{(\d+)-(\d+)\}|cline\s*\{(\d+)-(\d+)\})/)
+      const rule = line.match(/^\s*\\(toprule|midrule|bottomrule|hline|specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|addlinespace(?:\[[^\]]*\])?|cmidrule\s*(?:\([lr]+\)\s*)?\{(\d+)-(\d+)\}|cline\s*\{(\d+)-(\d+)\})/)
       if (!rule) break
       const name = rule[1].match(/^[a-z]+/)[0]
       if (name === 'cmidrule' || name === 'cline') pending.push({ kind: 'partial', from: Number(rule[2] ?? rule[4]), to: Number(rule[3] ?? rule[5]), ...(name === 'cline' ? { plain: true } : {}) })
@@ -1017,7 +1045,7 @@ export function parseTabular(source) {
         cell.align = columnSpec(multi[2])[0]?.align
         content = group ? group[0].trim() : content
       }
-      const row = content.match(/^\\multirow\s*(?:\[[^\]]*\])?\s*\{(-?\d+)\}\s*\{[^}]*\}\s*\{/)
+      const row = content.match(/^\\multirow\s*(?:\[[^\]]*\]\s*)?\{(-?\d+)\}\s*\{[^}]*\}\s*\{/)
       if (row) {
         const group = readGroup(content, row[0].length - 1)
         cell.rowspan = Math.abs(Number(row[1]))
@@ -1027,7 +1055,7 @@ export function parseTabular(source) {
       // colortbl and rotating say how the cell looks, not what it holds: `text` is the cell without them (`source` stays as written).
       let text = content.replace(new RegExp(`\\\\cellcolor${COLOUR_ARG}`, 'g'), (whole, model, value) => { cell.fill = [model ?? null, value]; return '' })
       text = text.replace(new RegExp(`^\\s*\\\\rowcolor${COLOUR_ARG}`), (whole, model, value) => { cell.rowFill = [model ?? null, value]; return '' }).trim()
-      const turned = text.match(/^\\rotatebox\s*(?:\[[^\]]*\])?\s*\{\s*(-?\d+)\s*\}\s*(?=\{)/)
+      const turned = text.match(/^\\rotatebox\s*(?:\[[^\]]*\]\s*)?\{\s*(-?\d+)\s*\}\s*(?=\{)/)
       const turnedText = turned && readGroup(text, turned[0].length)
       const angle = turned ? ((Number(turned[1]) % 360) + 360) % 360 : null
       const sideways = text.match(/^\\begin\{sideways\}([^]*)\\end\{sideways\}$/)
@@ -1044,11 +1072,11 @@ export function parseTabular(source) {
   }
   const prefix = source.slice(0, begin.index)
   // \rowcolors{first}{odd}{even} in front of the tabular: rows alternate from `first` on.
-  const striped = stripComments(prefix).match(/\\rowcolors\s*(?:\[[^\]]*\])?\s*\{(\d+)\}\s*\{([^{}]*)\}\s*\{([^{}]*)\}/)
+  const striped = stripComments(prefix).match(/\\rowcolors\s*(?:\[[^\]]*\]\s*)?\{(\d+)\}\s*\{([^{}]*)\}\s*\{([^{}]*)\}/)
   return { columns, rows, closing: pending, resize: /\\resizebox\s*\{[^}]*(?:width|hsize)\}/.test(prefix), prefix, ...(striped ? { stripes: [Number(striped[1]), striped[2], striped[3]] } : {}) }
 }
 
-const RULE = /^\s*\\(toprule|midrule|bottomrule|hline|specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|addlinespace(?:\[[^\]]*\])?|cmidrule\s*(?:\([lr]+\))?\s*\{(\d+)-(\d+)\}|cline\s*\{(\d+)-(\d+)\})/
+const RULE = /^\s*\\(toprule|midrule|bottomrule|hline|specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|addlinespace(?:\[[^\]]*\])?|cmidrule\s*(?:\([lr]+\)\s*)?\{(\d+)-(\d+)\}|cline\s*\{(\d+)-(\d+)\})/
 
 /**
  * Source offsets of every row and cell of the first tabular in `source`,
@@ -1116,7 +1144,7 @@ export function tabularCells(source) {
       while (start < end && /\s/.test(source[start])) start += 1
       while (end > start && /\s/.test(source[end - 1])) end -= 1
       const cell = { outerStart: start, outerEnd: end, start, end }
-      for (const pattern of [/^\\multicolumn\s*\{\d+\}\s*\{[^}]*\}\s*\{/, /^\\multirow\s*(?:\[[^\]]*\])?\s*\{-?\d+\}\s*\{[^}]*\}\s*\{/]) {
+      for (const pattern of [/^\\multicolumn\s*\{\d+\}\s*\{[^}]*\}\s*\{/, /^\\multirow\s*(?:\[[^\]]*\]\s*)?\{-?\d+\}\s*\{[^}]*\}\s*\{/]) {
         const wrapper = source.slice(cell.start, cell.end).match(pattern)
         if (!wrapper) continue
         const group = readGroup(source, cell.start + wrapper[0].length - 1)
@@ -1250,6 +1278,16 @@ export function splitRows(body) {
   let depth = 0
   let env = 0
   let from = 0
+  // The [2pt] after a row's \\, as body.slice(at).match(/^\s*\[[^\]]*\]/) finds it (its length, or 0): the ] is looked up
+  // (a display of thousands of `\\[` read its rest for one at every row).
+  let brackets = null
+  const gapAt = at => {
+    let open = at
+    while (open < body.length && /\s/.test(body[open])) open += 1
+    if (body[open] !== '[') return 0
+    const close = firstFrom(brackets ??= placesOf(body, ']'), open + 1)
+    return close < 0 ? 0 : close + 1 - at
+  }
   for (let i = 0; i < body.length; i += 1) {
     const char = body[i]
     if (char === '%') { while (i < body.length && body[i] !== '\n') i += 1; continue }
@@ -1262,8 +1300,7 @@ export function splitRows(body) {
         rows.push(body.slice(from, i))
         i += 1
         if (body[i + 1] === '*') i += 1
-        const gap = body.slice(i + 1).match(/^\s*\[[^\]]*\]/)
-        if (gap) i += gap[0].length
+        i += gapAt(i + 1)
         from = i + 1
         continue
       }
@@ -1271,8 +1308,61 @@ export function splitRows(body) {
     }
   }
   rows.push(body.slice(from))
-  while (rows.length > 1 && !rows[rows.length - 1].replace(/\\label\s*\{[^}]*\}/g, '').trim()) rows.pop()
+  while (rows.length > 1 && !withoutLabels(rows[rows.length - 1]).trim()) rows.pop()
   return rows
+}
+
+/** `text` less its labels, as text.replace(/\\label\s*\{[^}]*\}/g, '') leaves it, with each closing brace looked up (a row of labels that never close was read to its end for each). */
+function withoutLabels(text) {
+  const opener = /\\label\s*\{/g
+  let closes = null
+  let out = ''
+  let from = 0
+  for (let match; (match = opener.exec(text));) {
+    const close = firstFrom(closes ??= placesOf(text, '}'), opener.lastIndex)
+    if (close < 0) break
+    out += text.slice(from, match.index)
+    from = opener.lastIndex = close + 1
+  }
+  return from ? out + text.slice(from) : text
+}
+
+/** The keys of a row's labels, as [...text.matchAll(/\\label\s*\{([^}]+)\}/g)] finds them, with each closing brace looked up. */
+function labelKeys(text) {
+  const opener = /\\label\s*\{/g
+  let closes = null
+  const keys = []
+  for (let match; (match = opener.exec(text));) {
+    const from = opener.lastIndex
+    const close = firstFrom(closes ??= placesOf(text, '}'), from)
+    if (close < 0) break
+    // \label{} names nothing, and is read on from.
+    if (close === from) continue
+    keys.push(text.slice(from, close).trim())
+    opener.lastIndex = close + 1
+  }
+  return keys
+}
+
+/** `text` less its environments, as text.replace(/\\begin\{([a-zA-Z*]+)\}[^]*?\\end\{\1\}/g, '') leaves it: each \begin with the first \end of its name after it, looked up by name (a \begin with no such \end was read on to the end of the text). */
+function withoutEnvironments(text) {
+  const ends = new Map()
+  for (const match of text.matchAll(/\\end\{([a-zA-Z*]+)\}/g)) {
+    const list = ends.get(match[1])
+    if (list) list.push(match.index); else ends.set(match[1], [match.index])
+  }
+  if (!ends.size) return text
+  const begin = /\\begin\{([a-zA-Z*]+)\}/g
+  let out = ''
+  let from = 0
+  for (let match; (match = begin.exec(text));) {
+    const list = ends.get(match[1])
+    const end = list ? firstFrom(list, begin.lastIndex) : -1
+    if (end < 0) continue
+    out += text.slice(from, match.index)
+    from = begin.lastIndex = end + match[1].length + 6
+  }
+  return from ? out + text.slice(from) : text
 }
 
 const MULTI = /^(align|flalign|alignat|eqnarray|gather)$/
@@ -1306,7 +1396,7 @@ export function equationRows(source, env, numbered = true) {
     return {
       tex, words, tag: tag ? tag.text : null, bare: Boolean(tag?.bare),
       numbered: !tag && numbered && !/\\(nonumber|notag)(?![a-zA-Z])/.test(tex),
-      labels: [...tex.matchAll(/\\label\s*\{([^}]+)\}/g)].map(match => match[1].trim()),
+      labels: labelKeys(tex),
     }
   })
 }
@@ -1383,7 +1473,7 @@ export function sectionForms(preamble, layout, hasChapters = false) {
   }
   if (!hasChapters) {
     const declared = stripComments(preamble?.raw ?? '')
-    for (const match of declared.matchAll(/\\(?:renewcommand\*?|def|gdef)\s*\{?\s*\\the((?:sub){0,2}section)(dis)?\s*\}?\s*(?=\{)/g)) {
+    for (const match of declared.matchAll(/\\(?:renewcommand\*?|def|gdef)\s*(?:\{\s*)?\\the((?:sub){0,2}section)(dis)?\s*(?:\}\s*)?(?=\{)/g)) {
       const body = readGroup(declared, match.index + match[0].length)
       if (!body) continue
       if (match[2]) headingForms[match[1]] = body[0]
@@ -1475,11 +1565,17 @@ function collectCitations(ctx, source) {
  * Where a displayed formula opens in a line that starts with something else: the offset of its `\[`, `$$` or
  * `\begin{equation}` (and kin), or -1. Not inside a comment or an inline formula, and `\\[2pt]` is a line break.
  */
-function displayOpening(line, open = 0) {
+/** How deep environments are read into one another: TeX's grouping levels. */
+export const MAX_NESTING = 255
+const DISPLAY_BEGIN = /^\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath|flalign|alignat|subequations)\*?\}/
+function displayOpening(line, open = 0, pause = null) {
   let math = false
   let text = false
   let depth = open   // inside the braces of a command (a footnote, a definition) a display is that command's business
   for (let i = 0; i < line.length; i += 1) {
+    // `pause`: the reading is handed back as it stands, at a place (`at`) or once something printed (`text`), to be taken
+    // up from what an earlier reading of the same line found (parseRegion's firstOpening).
+    if (pause && (i === pause.at || (pause.text && text))) return { at: i, math, text, depth }
     const c = line[i]
     if (c === '%') return -1
     if (c === '{') { depth += 1; continue }
@@ -1488,7 +1584,7 @@ function displayOpening(line, open = 0) {
     if (c === '\\') {
       const next = line[i + 1]
       if (next === '[' && !math) { if (text) return i; return -1 }
-      if (!math && text && /^\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath|flalign|alignat|subequations)\*?\}/.test(line.slice(i))) return i
+      if (!math && text && DISPLAY_BEGIN.test(line.slice(i))) return i
       // A control word or symbol: its letters are not text of their own, but they do print (\noindent aside).
       const word = line.slice(i + 1).match(/^[a-zA-Z@]+/)?.[0]
       if (!(word && /^(noindent|centering|indent|par|small|footnotesize|normalsize|large|bigskip|medskip|smallskip)$/.test(word))) text = true
@@ -1548,6 +1644,25 @@ function continuesParagraph(ctx, source, block) {
   }
   // The end of a quotation, a centred block, a theorem: what was last inside it is the block before.
   return closed && previous.type !== 'heading' && previous.type !== 'title' && previous.type !== 'abstracthead'
+}
+
+/**
+ * Where each \begin{name} of a file ends: the place of the \end{name} that closes it and the place after that, by
+ * the place of the \begin — environments of one name nest, and an \end with nothing open closes nothing. Found for
+ * the whole file in one reading, as counting \begin and \end of that name from the \begin on finds it.
+ */
+function environmentEnds(ctx, file) {
+  const kept = (ctx.environments ??= {})[file]
+  if (kept) return kept
+  const ends = new Map()
+  const open = new Map()
+  for (const match of ctx.texts[file].matchAll(/\\(begin|end)\{([a-zA-Z*]+)\}/g)) {
+    let stack = open.get(match[2])
+    if (!stack) open.set(match[2], stack = [])
+    if (match[1] === 'begin') stack.push(match.index)
+    else if (stack.length) ends.set(stack.pop(), [match.index, match.index + match[0].length])
+  }
+  return (ctx.environments[file] = ends)
 }
 
 // A text less its commands and the { … } groups that follow each (the expression \\[a-zA-Z]+(\{[^}]*\})* replaced by nothing), with the closing braces looked up.
@@ -1618,19 +1733,94 @@ function parseRegion(ctx, file, from, to, flags) {
     paraText = ''
     paraOpen = 0
   }
+  // A line that holds many displays is read in as many goes, each from where the last display closed to the line's
+  // end. Where its comment starts is found at the first go and looked up at the others (each go read the whole rest
+  // of the line for it: a line of thousands of displays cost the square of its length).
+  // (Kept for the file, not for this region: environments nested on one line each read the same line on.)
+  const restOfLine = (start, end, rawLine) => {
+    const known = (ctx.lineRead ??= {})[file]
+    if (known && start > known.from && end <= known.end && known.comment >= start) {
+      // Read from here the comment starts at the same place, unless this character stands after a backslash that the first reading took with it.
+      let slashes = 0
+      for (let at = start - 1; at >= known.from && source[at] === '\\'; at -= 1) slashes += 1
+      return slashes % 2 ? stripComment(rawLine).trim() : source.slice(start, Math.min(known.comment, end)).trim()
+    }
+    const stripped = stripComment(rawLine)
+    ctx.lineRead[file] = { end, from: start, comment: start + stripped.length }
+    return stripped.trim()
+  }
+  // readGroup(source, at) for a file asked at many places: read for as far as a title goes, and looked up in the file's
+  // braces (braceIndex) where it has not closed by then (a heading whose brace never closes read the file to its end:
+  // thousands of them, each on its line, cost the square of the file's length).
+  const groupAt = at => {
+    if (source[at] !== '{') return null
+    const limit = Math.min(source.length, at + 2000)
+    let depth = 0
+    for (let j = at; j < limit; j += 1) {
+      const c = source[j]
+      if (c === '\\') { j += 1; continue }
+      if (c === '{') depth += 1
+      else if (c === '}') { depth -= 1; if (depth === 0) return [source.slice(at + 1, j), j + 1] }
+    }
+    return limit === source.length ? null : ((ctx.braces ??= {})[file] ??= braceIndex(source)).group(at)
+  }
+  // Where a mark of the file next stands (the closing of a display), from a list made once per file and mark.
+  const nextMark = (mark, at) => firstFrom(((ctx.marks ??= {})[file] ??= {})[mark] ??= placesOf(source, mark), at)
+  const noteAt = (at, end) => {
+    let open = at
+    while (open < end && /\s/.test(source[open])) open += 1
+    if (open >= end || source[open] !== '[') return null
+    const shut = nextMark(']', open + 1)
+    return shut >= 0 && shut < end ? [source.slice(at, shut + 1), source.slice(open + 1, shut)] : null
+  }
+  // displayOpening answers with the place of a \[, a $$ or a \begin{equation} (and kin), or with none: where a stretch
+  // holds none of the three, it is not read for one (every environment nested on one line read the rest of that line).
+  const displayBegins = () => ((ctx.displays ??= {})[file] ??= [...source.matchAll(/\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath|flalign|alignat|subequations)\*?\}/g)].map(match => match.index))
+  const within = (at, end) => at >= 0 && at < end
+  const mayOpenDisplay = (start, end) => within(nextMark('\\[', start), end) || within(nextMark('$$', start), end) || within(firstFrom(displayBegins(), start), end)
+  // Environments opened one in another on one line each read that line on for a display, from their own first
+  // character: hundreds of them before a long line cost their number times its length. The reading of the outer one is
+  // handed on instead (`handOn`): from the first character of the inner one it went on with something printed, in no
+  // formula and no braces, and found a display at `result` or none up to `end`. The inner reading differs from that
+  // only until something prints, so it is read that far and the rest is taken from the outer one (`firstOpening`).
+  const firstOpening = (start, end, rawLine, opened) => {
+    const known = (ctx.opened ??= {})[file]
+    if (known && known.at === start && start === from && !opened && end <= known.end) {
+      const state = displayOpening(rawLine, 0, { text: true })
+      if (typeof state === 'number') return state
+      if (known.result < 0) return -1
+      if (known.result >= start + state.at) {
+        const at = known.result
+        if (at >= end) return -1
+        // A display whose opening the end of this region cuts is none.
+        return (source[at] === '$' || source[at + 1] === '[' ? at + 2 <= end : DISPLAY_BEGIN.test(source.slice(at, end))) ? at - start : -1
+      }
+    }
+    return displayOpening(rawLine, opened)
+  }
+  const handOn = (inner, start, end, opening, opened) => {
+    if (inner >= end || (opening > 0 && inner > start + opening)) return
+    const state = displayOpening(source.slice(start, end), opened, { at: inner - start })
+    if (typeof state === 'object' && !state.math && state.text && !state.depth) (ctx.opened ??= {})[file] = { at: inner, end, result: opening > 0 ? start + opening : -1 }
+  }
   let cursor = from
   while (cursor < to) {
     if (ctx.deadline && performance.now() > ctx.deadline) throw new Error('parseDocument: out of time')
-    let lineEnd = source.indexOf('\n', cursor)
+    let lineEnd = firstFrom(breaks, cursor)
     if (lineEnd < 0 || lineEnd > to) lineEnd = to
     let rawLine = source.slice(cursor, lineEnd)
     const lineStart = cursor
     cursor = lineEnd + 1
     // A display that opens in the middle of a line ("so that \[ a = b \]"): the line ends in front of it, and the display is read next.
     // (Braces the paragraph opened on an earlier line and has not closed — a footnote over several lines — still count.)
-    const opening = displayOpening(rawLine, paraStart >= 0 ? Math.max(0, paraOpen) : 0)
+    const opened = paraStart >= 0 ? Math.max(0, paraOpen) : 0
+    const fullEnd = lineEnd
+    const scanned = mayOpenDisplay(lineStart, lineEnd)
+    const opening = scanned ? firstOpening(lineStart, lineEnd, rawLine, opened) : -1
+    // What this line's reading found is handed on to an environment that opens on it and is read as a region of its own.
+    const nested = inner => { if (scanned) handOn(inner, lineStart, fullEnd, opening, opened); return inner }
     if (opening > 0) { lineEnd = lineStart + opening; rawLine = rawLine.slice(0, opening); cursor = lineEnd }
-    const line = stripComment(rawLine).trim()
+    const line = restOfLine(lineStart, lineEnd, rawLine)
     if (!line) { if (!rawLine.trim() || paraStart < 0) flush(); continue }
 
     const env = line.match(/^\\begin\{([a-zA-Z*]+)\}/)
@@ -1641,34 +1831,49 @@ function parseRegion(ctx, file, from, to, flags) {
       let depth = 0
       let scan = lineStart
       let close = -1
-      const pattern = new RegExp(`\\\\(begin|end)\\{${name.replace('*', '\\*')}\\}`, 'g')
-      pattern.lastIndex = scan
-      for (let match; (match = pattern.exec(source)) && match.index < to;) {
-        depth += match[1] === 'begin' ? 1 : -1
-        if (depth === 0) { close = match.index + match[0].length; break }
+      if (name.indexOf('*') === name.lastIndexOf('*')) {
+        // Looked up in the file's list of environments (environmentEnds): read for from here, an environment that never ends cost the rest of the file.
+        const end = environmentEnds(ctx, file).get(lineStart + rawLine.length - rawLine.trimStart().length)
+        if (end && end[0] < to) close = end[1]
+      } else {
+        const pattern = new RegExp(`\\\\(begin|end)\\{${name.replace('*', '\\*')}\\}`, 'g')
+        pattern.lastIndex = scan
+        for (let match; (match = pattern.exec(source)) && match.index < to;) {
+          depth += match[1] === 'begin' ? 1 : -1
+          if (depth === 0) { close = match.index + match[0].length; break }
+        }
       }
       if (close < 0) close = to
-      let blockEnd = source.indexOf('\n', close)
+      let blockEnd = firstFrom(breaks, close)
       if (blockEnd < 0 || blockEnd > to) blockEnd = to
       const body = source.slice(lineStart, close)
       const base = name.replace('*', '')
       // thm-restate: \begin{restatable}[note]{theorem}{name} is a theorem of that kind.
-      const restated = base === 'restatable' ? source.slice(lineStart, close).match(/^\\begin\{restatable\}\s*(\[[^\]]*\])?\s*\{([a-zA-Z]+)\}\s*\{[^}]*\}/) : null
+      const restated = base === 'restatable' ? source.slice(lineStart, close).match(/^\\begin\{restatable\}\s*(?:(\[[^\]]*\])\s*)?\{([a-zA-Z]+)\}\s*\{[^}]*\}/) : null
       const keywords = /^(IEEEkeywords|keywords|keyword)$/.test(base) ? { title: base === 'IEEEkeywords' ? 'Index Terms' : 'Keywords', counter: null, upright: true, dash: true } : null
       const theorem = keywords ?? (/proof$/i.test(base) ? { title: 'Proof', counter: null, proof: true } : restated ? ctx.theorems[restated[2]] ?? { title: restated[2][0].toUpperCase() + restated[2].slice(1), counter: restated[2] } : ctx.theorems[base])
+      // Environments are read into one another MAX_NESTING deep (TeX's own limit on its grouping levels: what nests deeper
+      // does not compile). A deeper one is kept as source, like an environment the page does not know: the parser reads a
+      // file of any nesting without running out of stack, and no text is read once per level more than that many times.
+      const deep = (ctx.depth ?? 0) >= MAX_NESTING
       if (base === 'comment') {
         // comment environment: nothing is typeset
-      } else if (ALIGNED[base] && !/\\includegraphics|\\begin\{(?!tabular|itemize|enumerate|description)/.test(source.slice(lineStart + rawLine.indexOf(env[0]) + env[0].length, close))) {
+      } else if (!deep && ALIGNED[base] && !/\\includegraphics|\\begin\{(?!tabular|itemize|enumerate|description)/.test(source.slice(lineStart + rawLine.indexOf(env[0]) + env[0].length, close))) {
         // A name on a CV, a letterhead, a title set by hand: paragraphs (and tables) that are edited in place like any other.
-        parseRegion(ctx, file, lineStart + rawLine.indexOf(env[0]) + env[0].length, close - `\\end{${name}}`.length, { ...flags, align: ALIGNED[base] })
-      } else if (TRANSPARENT.test(base) && !/\\begin\{(tabular|tikzpicture)/.test(body.slice(0, 200))) {
+        ctx.depth = (ctx.depth ?? 0) + 1
+        parseRegion(ctx, file, nested(lineStart + rawLine.indexOf(env[0]) + env[0].length), close - `\\end{${name}}`.length, { ...flags, align: ALIGNED[base] })
+        ctx.depth -= 1
+      } else if (!deep && TRANSPARENT.test(base) && !/\\begin\{(tabular|tikzpicture)/.test(body.slice(0, 200))) {
         let inner = lineStart + rawLine.indexOf(env[0]) + env[0].length
         // Skip the environment's own arguments ({0.5\linewidth}, [t], {2}).
         for (let argument; (argument = source.slice(inner, close).match(/^\s*(\[[^\]\n]*\]|\{[^{}\n]*\})/));) inner += argument[0].length
-        parseRegion(ctx, file, inner, close - `\\end{${name}}`.length, flags)
-      } else if (theorem) {
+        ctx.depth = (ctx.depth ?? 0) + 1
+        parseRegion(ctx, file, nested(inner), close - `\\end{${name}}`.length, flags)
+        ctx.depth -= 1
+      } else if (!deep && theorem) {
         let inner = lineStart + rawLine.indexOf(env[0]) + env[0].length
-        const note = source.slice(inner, close).match(/^\s*\[([^\]]*)\]/)
+        // The [note] after the opening, as source.slice(inner, close).match(/^\s*\[([^\]]*)\]/) finds it, its ] looked up (theorems nested in one another, each with a [ that never closes, each read all the rest for one).
+        const note = noteAt(inner, close)
         if (note) inner += note[0].length
         if (restated) inner = lineStart + rawLine.indexOf(env[0]) + restated[0].length
         let number = null
@@ -1684,19 +1889,25 @@ function parseRegion(ctx, file, from, to, flags) {
         const outer = ctx.current
         if (number) ctx.current = { kind: 'theorem', number }
         ctx.lead = { title: theorem.title, number, note: restated ? (restated[1] ? restated[1].slice(1, -1) : null) : note ? note[1] : null, proof: Boolean(theorem.proof), dash: Boolean(theorem.dash) }
-        parseRegion(ctx, file, inner, close - `\\end{${name}}`.length, { ...flags, ...(theorem.proof || theorem.upright || UPRIGHT_THEOREMS.test(restated ? restated[2] : base) ? {} : { italic: true }) })
+        ctx.depth = (ctx.depth ?? 0) + 1
+        parseRegion(ctx, file, nested(inner), close - `\\end{${name}}`.length, { ...flags, ...(theorem.proof || theorem.upright || UPRIGHT_THEOREMS.test(restated ? restated[2] : base) ? {} : { italic: true }) })
+        ctx.depth -= 1
         ctx.current = outer
         if (ctx.lead) { push({ type: 'para', start: lineStart, end: lineStart + env[0].length, source: '', lead: ctx.lead, fixed: true }); ctx.lead = null }
         if (theorem.proof && ctx.blocks.length > before) ctx.blocks[ctx.blocks.length - 1].qed = true
         void before
-      } else if (base === 'titlepage') {
+      } else if (!deep && base === 'titlepage') {
         // A title page the author laid out by hand: its content is ordinary text on a page of its own.
         push({ type: 'break', kind: 'page', start: lineStart, end: lineStart + env[0].length })
-        parseRegion(ctx, file, lineStart + (rawLine.indexOf(env[0]) + env[0].length), close - `\\end{${name}}`.length, { ...flags, titlepage: true, ...(/\\centering\b|\\begin\{center\}/.test(body) ? { centered: true } : {}) })
+        ctx.depth = (ctx.depth ?? 0) + 1
+        parseRegion(ctx, file, nested(lineStart + (rawLine.indexOf(env[0]) + env[0].length)), close - `\\end{${name}}`.length, { ...flags, titlepage: true, ...(/\\centering\b|\\begin\{center\}/.test(body) ? { centered: true } : {}) })
+        ctx.depth -= 1
         push({ type: 'break', kind: 'page', start: close - `\\end{${name}}`.length, end: close })
-      } else if (base === 'abstract') {
+      } else if (!deep && base === 'abstract') {
         push({ type: 'abstracthead', start: lineStart, end: lineStart + env[0].length })
-        parseRegion(ctx, file, lineStart + (rawLine.indexOf(env[0]) + env[0].length), close - `\\end{${name}}`.length, { ...flags, abstract: true })
+        ctx.depth = (ctx.depth ?? 0) + 1
+        parseRegion(ctx, file, nested(lineStart + (rawLine.indexOf(env[0]) + env[0].length)), close - `\\end{${name}}`.length, { ...flags, abstract: true })
+        ctx.depth -= 1
       } else if (base === 'figure' || base === 'table' || base === 'algorithm') {
         const caption = floatCaption(body)
         push({
@@ -1705,7 +1916,7 @@ function parseRegion(ctx, file, from, to, flags) {
           caption: caption && { source: caption.value, start: lineStart + caption.start, end: lineStart + caption.end, ...(/^\\caption\*?\s*\[/.test(body.slice(caption.commandStart, caption.start)) ? { short: body.slice(caption.commandStart, caption.start).match(/\[([^\]]*)\]/)?.[1] ?? '' } : {}) },
           captionFirst: caption ? caption.commandStart < (body.search(/\\begin\{(tabular|tikzpicture|algorithmic)|\\includegraphics/) >>> 0) : false,
         })
-      } else if (base === 'subequations') {
+      } else if (!deep && base === 'subequations') {
         // The displays of the group share one number and letter their lines: (2a), (2b). A \label of the group itself names the number.
         const parent = String(stepCounter(ctx, 'equation'))
         const [outerGroup, outerCurrent] = [ctx.sub, ctx.current]
@@ -1713,8 +1924,17 @@ function parseRegion(ctx, file, from, to, flags) {
         ctx.current = { kind: 'equation', number: parent }
         const innerStart = lineStart + rawLine.indexOf(env[0]) + env[0].length
         const innerEnd = close - `\\end{${name}}`.length
-        parseRegion(ctx, file, innerStart, innerEnd, flags)
-        for (const match of labelsIn(stripComments(source.slice(innerStart, innerEnd)).replace(/\\begin\{([a-zA-Z*]+)\}[^]*?\\end\{\1\}/g, ''))) ctx.labels[match[1]] = { kind: 'equation', number: parent }
+        ctx.depth = (ctx.depth ?? 0) + 1
+        parseRegion(ctx, file, nested(innerStart), innerEnd, flags)
+        ctx.depth -= 1
+        // (Groups nested in one another each read what they hold: the time allowed is looked at between two of them.)
+        if (ctx.deadline && performance.now() > ctx.deadline) throw new Error('parseDocument: out of time')
+        // A group that holds no \label has no label of its own to name, unless taking an environment out puts one together
+        // (\la\begin{x}…\end{x}bel{key}: its end then stands right after an \end{…}). Both are looked up, not read for
+        // (groups nested in one another each read all they hold for a label).
+        const joined = (ctx.joined ??= {})[file] ??= [...source.matchAll(/\\end\{[a-zA-Z*]+\}(?:label|abel|bel|el|l)\{/g)].map(match => match.index)
+        const bare = !within(nextMark('\\label', innerStart), innerEnd) && !within(firstFrom(joined, innerStart), innerEnd)
+        if (!bare) for (const match of labelsIn(withoutEnvironments(stripComments(source.slice(innerStart, innerEnd))))) ctx.labels[match[1]] = { kind: 'equation', number: parent }
         ctx.sub = outerGroup
         ctx.current = outerCurrent
       } else if (EQUATION.test(name)) {
@@ -1737,20 +1957,20 @@ function parseRegion(ctx, file, from, to, flags) {
       flush()
       const closeToken = line.startsWith('\\[') ? '\\]' : '$$'
       const open = source.indexOf(closeToken === '\\]' ? '\\[' : '$$', lineStart)
-      let close = source.indexOf(closeToken, open + 2)
+      let close = nextMark(closeToken, open + 2)
       close = close < 0 || close > to ? to : close + 2
       pushEquation(open, close, source.slice(open, close), 'display', false)
-      const rest = source.indexOf('\n', close)
+      const rest = firstFrom(breaks, close)
       const lineClose = rest < 0 || rest > to ? to : rest
       cursor = wordsAfter(source.slice(close, lineClose)) ? close : lineClose + 1
       continue
     }
 
-    const heading = line.match(/^\\(part|chapter|section|subsection|subsubsection)(\*?)\s*(?:\[[^\]]*\])?\s*\{/)
+    const heading = line.match(/^\\(part|chapter|section|subsection|subsubsection)(\*?)\s*(?:\[[^\]]*\]\s*)?\{/)
     if (heading) {
       flush()
       const at = lineStart + rawLine.indexOf(heading[0])
-      const group = readGroup(source, at + heading[0].length - 1)
+      const group = groupAt(at + heading[0].length - 1)
       const depth = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3 }[heading[1]]
       const names = ctx.layout.names ?? {}
       let number = null

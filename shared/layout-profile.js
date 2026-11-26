@@ -140,7 +140,7 @@ export function layoutPreamble(main) {
 }
 
 /** The document class a main file names ('' when it names none). */
-const classOf = main => uncomment(preambleSource(main)).match(/\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/)?.[1].trim() ?? ''
+const classOf = main => uncomment(preambleSource(main)).match(/\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^}]+)\}/)?.[1].trim() ?? ''
 
 /**
  * The engine a probe runs under: the project's own when that is XeLaTeX or LuaLaTeX, else what the main file asks

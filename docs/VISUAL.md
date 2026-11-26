@@ -78,7 +78,7 @@ Saving is lossless and collaboration-safe: the inline parser keeps the exact sou
 - IEEEtran's third-level heading ("1) Title:") is a line of its own, where TeX runs it into the paragraph.
 - A cell turned by another angle than 90° or 270° is not turned; coloured rules (`\arrayrulecolor`) are black; a tabular nested in a cell is edited as part of that cell's source, not cell by cell.
 - algorithm2e floats named `algorithm2e`, `procedure` or `function`, and `\listofalgorithms`, are left to TeX.
-
+- Environments are read into one another 255 deep, TeX's own limit for groups; one nested deeper is shown as its source.
 
 ## Editing on the page
 

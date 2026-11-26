@@ -147,7 +147,20 @@ export function Project({ projectId, me, config }) {
     } catch (problem) { setError(problem.message) }
   }, [projectId])
   const loadComments = useCallback(() => get(`/api/projects/${projectId}/comments`).then(setComments), [projectId])
-  const loadProposals = useCallback(() => get(`/api/projects/${projectId}/proposals?status=open`).then(setProposals), [projectId])
+  // A long proposal is listed without its two texts (`texts: false`). One's own suggestions are edited further on the
+  // Visual page, which needs them: those are asked for by id, once per state of the suggestion.
+  const ownTexts = useRef(new Map())
+  const loadProposals = useCallback(async () => {
+    const list = await get(`/api/projects/${projectId}/proposals?status=open`)
+    const whole = await Promise.all(list.map(item => {
+      if (!(item.texts === false && item.source === 'user' && !item.commentId && item.userId === me.user.id)) return item
+      const kept = ownTexts.current.get(item.id)
+      if (kept?.updated === item.updated) return kept
+      return get(`/api/projects/${projectId}/proposals/${item.id}`).then(full => { ownTexts.current.set(item.id, full); return full }).catch(() => item)
+    }))
+    for (const id of ownTexts.current.keys()) if (!list.some(item => item.id === id)) ownTexts.current.delete(id)
+    setProposals(whole)
+  }, [projectId, me.user.id])
   const loadOntology = useCallback(() => get(`/api/projects/${projectId}/ontology`).then(setOntology), [projectId])
   const loadSymbols = useCallback(() => get(`/api/projects/${projectId}/symbols`).then(setSymbols).catch(() => {}), [projectId])
   const loadAgent = useCallback(() => get(`/api/projects/${projectId}/agent`).then(data => setAgent(state => ({ ...state, ...data }))), [projectId])

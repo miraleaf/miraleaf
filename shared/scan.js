@@ -110,7 +110,7 @@ export function summarizeCode(path, raw) {
     }
     for (const match of text.matchAll(/load_dataset\(\s*["']([^"']+)["'](?:\s*,\s*["']([^"']+)["'])?/g)) datasets.add(match[2] ? `${match[1]}:${match[2]}` : match[1])
     for (const match of text.matchAll(/add_argument\(\s*["'](--[\w-]+)["']/g)) args.add(match[1])
-    doc = text.match(/^\s*(?:#!.*\n)?\s*(?:"""|''')\s*([^\n]{3,200})/)?.[1]?.trim() ?? ''
+    doc = text.match(/^\s*(?:#!.*\n\s*)?(?:"""|''')\s*([^\n]{3,200})/)?.[1]?.trim() ?? ''
   } else if (language === 'javascript' || language === 'typescript') {
     for (const match of text.matchAll(/^(?:export\s+)?(?:async\s+)?(function|class)\s+([A-Za-z_$][\w$]*)/gm)) defs.push({ kind: match[1], name: match[2], line: text.slice(0, match.index).split('\n').length })
     for (const match of text.matchAll(/(?:from|require\()\s*["']([^"']+)["']/g)) imports.add(match[1])
