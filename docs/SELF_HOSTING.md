@@ -13,7 +13,7 @@ A self-hosted Miraleaf is the full product with no limits: collaboration, the ag
 ```bash
 git clone https://github.com/miraleaf/miraleaf.git && cd miraleaf
 cp .env.example .env
-#   MIRALEAF_PUBLIC_URL=https://miraleaf.example.org
+#   MIRALEAF_PUBLIC_URL=https://miraleaf.example.org   # also the address in a pasted link's preview card (title, description, /og.png)
 #   MIRALEAF_TRUST_PROXY=true
 #   DEEPSEEK_API_KEY=sk-...
 #   MIRALEAF_REGISTRATION=invite        # after you created your own account

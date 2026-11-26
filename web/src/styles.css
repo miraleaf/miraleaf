@@ -114,9 +114,6 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color:
 .auth-page { display: grid; grid-template-columns: 1.1fr 1fr; height: 100%; }
 .auth-art { background: radial-gradient(1200px 600px at 20% 10%, #4a4fc4 0%, #23266b 55%, #14163f 100%); position: relative; overflow: hidden; }
 .auth-art::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 28px 28px; }
-.auth-quote { position: absolute; left: 10%; right: 12%; bottom: 14%; color: #eeefff; }
-.auth-quote p { font-size: 38px; line-height: 1.15; margin: 0 0 18px; }
-.auth-quote span { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .auth-card { width: min(380px, 92vw); margin: auto; display: flex; flex-direction: column; gap: 14px; background: var(--card); padding: 30px; border-radius: 16px; border: 1px solid var(--line); box-shadow: var(--shadow); }
 .center-page { height: 100%; display: grid; place-items: center; }
 @media (max-width: 820px) { .auth-page { grid-template-columns: 1fr; } .auth-art { display: none; } }

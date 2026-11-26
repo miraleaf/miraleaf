@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react'
 import { get, post } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
+import { slot } from '../plugins.js'
+import { ShowReel } from '../landing/ShowReel.jsx'
+
+// What a deployment adds to the sign-up form, and does once an account is made (none in a plain install).
+const SignupFields = slot('SignupFields')
+const afterSignUp = slot('afterSignUp')
 
 export function Login({ config, onSignedIn, invite, register }) {
   const { t, lang, setLang } = useI18n()
@@ -47,7 +53,10 @@ export function Login({ config, onSignedIn, invite, register }) {
     setError('')
     try {
       if (mode === 'login') await post('/api/auth/login', { email: form.email, password: form.password })
-      else await post('/api/auth/register', { email: form.email, name: form.name, password: form.password, invite: invite ?? undefined, ...(coded ? { code: form.code } : {}) })
+      else {
+        await post('/api/auth/register', { email: form.email, name: form.name, password: form.password, invite: invite ?? undefined, ...(coded ? { code: form.code } : {}) })
+        afterSignUp?.({ config, invite })
+      }
       await onSignedIn()
     } catch (problem) {
       setError(problem.message)
@@ -58,12 +67,7 @@ export function Login({ config, onSignedIn, invite, register }) {
 
   return (
     <div className="auth-page">
-      <div className="auth-art" aria-hidden="true">
-        <div className="auth-quote">
-          <p className="serif">“Every number in the paper should point back to the run that produced it.”</p>
-          <span>Miraleaf · paper ⇄ code ⇄ experiments</span>
-        </div>
-      </div>
+      <div className="auth-art"><ShowReel /></div>
       <form className="auth-card" onSubmit={submit}>
         <a className="brand-row" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><span className="brand-mark" /><span className="brand-name serif">{config.siteName}</span></a>
         <p className="muted">{t('tagline')}</p>
@@ -83,6 +87,7 @@ export function Login({ config, onSignedIn, invite, register }) {
           </>
         )}
         <label>{t('password')}<input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? 1 : 8} value={form.password} onChange={update('password')} required /></label>
+        {mode === 'register' && SignupFields && <SignupFields config={config} />}
         {error && <div className="error-box">{error}</div>}
         <button className="primary wide" disabled={busy}>{mode === 'login' ? t('signIn') : t('signUp')}</button>
         {(config.registration === 'open' || invite) && (
