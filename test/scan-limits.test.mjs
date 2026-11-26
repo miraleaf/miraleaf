@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { boot, client } from './helpers.mjs'
 import { MAX_ENTRIES, createBibAudit, auditFindings } from '../lib/bibaudit.mjs'
 import { bibSpans, citedKeys } from '../lib/bibfile.mjs'
@@ -7,6 +8,7 @@ import { FILE_LIMIT, PAGES_LIMIT, PROJECT_LIMIT, citationsIn, sentenceKey } from
 import { paperIdentity } from '../lib/openreview.mjs'
 import { quoteMatch } from '../shared/capture.js'
 import { labelMap, proseNumbers, references } from '../shared/latex.js'
+import { parseCitations } from '../shared/ris.js'
 import { tokenChecks } from '../shared/paper-collab.js'
 import { changedSentences, headingBefore, joinLines, parseReviews, plainTex, responseTex } from '../shared/revision.js'
 import * as Y from 'yjs'
@@ -579,4 +581,150 @@ test('over HTTP, third pass: the Submit report of a megabyte, a request after th
   for (let index = 0; index < 20_000; index += 1) text.insert(index % 2 ? 0 : text.length, 'x')
   assert.equal((await report('GET submission after 20,000 updates')).status, 200)
   assert.equal(app.docs.text(main.id).length, 20_000)
+})
+
+/* ------------------------------------------------------------------ */
+/* The proposal listing, the local scan and the import readers          */
+/* (fourth pass).                                                       */
+
+// What the import readers made of two made-up files and of text with blank lines, before.
+const IMPORTED = JSON.parse("{\"XML\": \"<?xml version=\\\"1.0\\\"?><xml><records><record><ref-type name=\\\"Journal Article\\\">17</ref-type><contributors><authors><author><style face=\\\"normal\\\">Marlow, Edith</style></author><author>Quill, Tobias</author></authors></contributors><titles><title>Wheels of the Severn &amp; the Wye</title><secondary-title>Journal of Tidal Machines</secondary-title></titles><dates><year>1987</year></dates><volume>3</volume><pages>1-20</pages><electronic-resource-num>10.5555/tide.1987.001</electronic-resource-num></record><record><ref-type>6</ref-type><titles><title>Sluices</title></titles><contributors><authors><author>Ashdown, Rex</author></authors></contributors><dates><year>2003</year></dates><publisher>Estuary Press</publisher></record><record><titles><title>Never closed</title></titles></xml>\", \"BIB\": \"@string{jtm = \\\"Journal of Tidal Machines\\\"}\\n@article{marlow1987,\\n  title = {Wheels of the {S}evern --- and the Wye},\\n  author = {Marlow, Edith and Quill, Tobias},\\n  journal = jtm,\\n  year = 1987,\\n  volume = 3,\\n  pages = {1--20},\\n  note = {Plain   words\\n here}\\n}\\n\\n\\n\\n@misc{fenn2010, title = \\\"Yearly Output\\\", author = \\\"Ida Fenn\\\", year = \\\"2010\\\"}\\n\", \"xml\": {\"format\": \"endnote-xml\", \"items\": [{\"kind\": \"paper\", \"type\": \"article\", \"title\": \"Wheels of the Severn & the Wye\", \"authors\": [\"Edith Marlow\", \"Tobias Quill\"], \"date\": \"1987\", \"venue\": \"Journal of Tidal Machines\", \"volume\": \"3\", \"pages\": \"1-20\", \"url\": \"https://doi.org/10.5555/tide.1987.001\", \"ids\": {\"doi\": \"10.5555/tide.1987.001\"}}, {\"kind\": \"paper\", \"type\": \"book\", \"title\": \"Sluices\", \"authors\": [\"Rex Ashdown\"], \"date\": \"2003\", \"publisher\": \"Estuary Press\"}], \"skipped\": []}, \"bib\": {\"format\": \"bibtex\", \"items\": [{\"kind\": \"paper\", \"type\": \"article\", \"title\": \"Wheels of the Severn — and the Wye\", \"authors\": [\"Edith Marlow\", \"Tobias Quill\"], \"date\": \"1987\", \"venue\": \"Journal of Tidal Machines\", \"volume\": \"3\", \"pages\": \"1-20\", \"citeKey\": \"marlow1987\"}, {\"kind\": \"paper\", \"title\": \"Yearly Output\", \"authors\": [\"Ida Fenn\"], \"date\": \"2010\", \"citeKey\": \"fenn2010\"}], \"skipped\": []}, \"blank\": {\"format\": \"bibtex\", \"items\": [{\"kind\": \"paper\", \"title\": \"After blank lines\", \"authors\": [], \"citeKey\": \"k\"}], \"skipped\": []}, \"none\": {\"format\": null, \"items\": [], \"skipped\": []}}")
+
+test('import readers: ordinary files read as before, the largest import of any shape in time that grows with it', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(parseCitations(IMPORTED.XML, { filename: 'a.xml' }))), IMPORTED.xml)
+  assert.deepEqual(JSON.parse(JSON.stringify(parseCitations(IMPORTED.BIB, { filename: 'refs.bib' }))), IMPORTED.bib)
+  assert.deepEqual(JSON.parse(JSON.stringify(parseCitations('\n\n  \n@misc{k, title={After blank lines}}\n', {}))), IMPORTED.blank)
+  assert.deepEqual(JSON.parse(JSON.stringify(parseCitations('\n\n  \n not a bibliography @ all\n', {}))), IMPORTED.none)
+  // An import takes 7,000,000 characters. EndNote XML whose <record> never closes: 4.9 s for one megabyte, by the square of the length.
+  const most = piece => piece.repeat(Math.ceil(7_000_000 / piece.length)).slice(0, 7_000_000)
+  assert.equal(quick('XML, <record> never closed', () => parseCitations(`<xml><records>${most('<record>')}`, { filename: 'a.xml' })).items.length, 0)
+  assert.equal(quick('XML, <record with no >', () => parseCitations(`<xml><records>${most('<record ')}`, { filename: 'a.xml' })).items.length, 0)
+  assert.equal(quick('XML, < only', () => parseCitations(`<xml><records><record><title>${most('<')}`, { filename: 'a.xml' })).items.length, 0)
+  assert.equal(quick('XML, authors never closed', () => parseCitations(`<xml><records><record><titles><title>T</title></titles>${most('<author>')}</record>`, { filename: 'a.xml' })).items.length, 1)
+  // Blank lines in a file with no telling name: 200,000 of them took a minute (which format it is was asked of every run of them from each line).
+  assert.equal(quick('blank lines', () => parseCitations(most('\n'), {})).format, null)
+  assert.equal(quick('blank lines, then an entry', () => parseCitations(`${'\n'.repeat(190_000)}@misc{k, title={T}}`, {})).format, 'bibtex')
+})
+
+test('over HTTP, fourth pass: the proposal listing, the local scan, the audit read again', { timeout: 120_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const ada = client(app.base)
+  const user = await ada.register('ada@example.com', 'Ada')
+  const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Tides', template: 'blank' })
+  const main = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'main.tex')
+  const sentence = index => `Line ${index} says that 3.${index % 10} of the $x_${index}$ mills~\\cite{k${index}} stand, see \\ref{f${index}}.`
+  const text = Array.from({ length: 800 }, (_, index) => sentence(index)).join('\n')
+
+  await t.test('GET proposals: computed once per proposal, and again when its text changes', async () => {
+    app.docs.replace(main.id, text, null)
+    // 80 proposals on a file of 60 KB, a line changed in each (written through the store: the API joins one author's suggestions on a file into one).
+    for (let index = 0; index < 80; index += 1) {
+      const stamp = new Date(Date.now() + index).toISOString()
+      app.sql.run('INSERT INTO proposals (id,project_id,user_id,file_id,base,proposed,rationale,source,status,created,updated,comment_id,agent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        randomUUID(), projectId, user.id, main.id, text, text.replace(`Line ${index * 7} `, `Line ${index * 7}! `).replace(index % 2 ? '\\ref{f3}' : '\\ref{f5}', '\\ref{gone}'), '', 'agent', 'open', stamp, stamp, null, null)
+    }
+    const first = (await ada.get(`/api/projects/${projectId}/proposals`)).data
+    assert.equal(first.length, 80)
+    assert.deepEqual([first[0].hunks.length, first[0].checks.ok, first[0].checks.groups.refs.missing, first[0].checks.groups.refs.extra], [2, false, ['f3'], ['gone']])
+    assert.deepEqual(first[0].hunks[1].added, [sentence(553).replace('Line 553 ', 'Line 553! ')])
+    // Asked again: the same answer, without the 1.5 s of computing it took every time.
+    const again = await quickly('GET proposals again', () => ada.get(`/api/projects/${projectId}/proposals`))
+    assert.deepEqual(again.data, first)
+    // A hunk accepted: the proposal's texts change, and so does what is listed of it (the others are as they were).
+    const one = first[0]
+    assert.equal((await ada.post(`/api/projects/${projectId}/proposals/${one.id}/accept`, { hunk: 0 })).status, 200)
+    const after = (await ada.get(`/api/projects/${projectId}/proposals`)).data
+    const changed = after.find(proposal => proposal.id === one.id)
+    assert.deepEqual([changed.hunks.length, changed.checks.groups.refs.missing], [1, []])
+    assert.deepEqual(after.filter(proposal => proposal.id !== one.id).map(proposal => proposal.hunks), first.filter(proposal => proposal.id !== one.id).map(proposal => proposal.hunks))
+    // A suggestion of one's own, written further: one proposal, listed with both changes.
+    const mine = (await ada.post(`/api/projects/${projectId}/proposals`, { fileId: main.id, proposed: app.docs.text(main.id).replace('Line 700 ', 'Line 700 (mine) ') })).data
+    assert.equal(mine.hunks.length, 1)
+    const more = (await ada.post(`/api/projects/${projectId}/proposals`, { fileId: main.id, proposed: app.docs.text(main.id).replace('Line 20 ', 'Line 20 (mine too) ') })).data
+    assert.deepEqual([more.id, more.hunks.length], [mine.id, 2])
+    assert.equal((await ada.get(`/api/projects/${projectId}/proposals`)).data.find(proposal => proposal.id === mine.id).hunks.length, 2)
+  })
+
+  await t.test('POST ontology/scan on a megabyte of figures that never end', async () => {
+    const scan = { version: 1, name: 'tides', code: [], results: [{ path: 'results/a.json', metrics: { acc: 0.684 } }], figures: [{ path: 'figs/wheel.pdf' }], configs: [] }
+    // An ordinary paper first: its figure is found with its label.
+    app.docs.replace(main.id, SAMPLE, null)
+    assert.equal((await ada.post(`/api/projects/${projectId}/ontology/scan`, scan)).status, 201)
+    const figure = (await ada.get(`/api/projects/${projectId}/ontology`)).data.nodes.find(node => node.kind === 'artifact' && /wheel/.test(`${node.file ?? ''}${node.localPath ?? ''}${node.title}`))
+    assert.equal(figure?.label, 'fig:wheel')
+    // 18 ms at 30 KB and 245 ms at 120 KB: about 17 s for a megabyte.
+    for (const piece of ['\\begin{figure} x ', '\\begin{figure*}', '\\begin{table} We get 68.4 here. ', '\\begin{equation}']) {
+      app.docs.replace(main.id, `\\documentclass{article}\n\\begin{document}\n${megabyte(piece)}\n\\end{document}\n`, null)
+      assert.equal((await quickly(`POST ontology/scan ${piece}`, () => ada.post(`/api/projects/${projectId}/ontology/scan`, scan))).status, 201)
+    }
+  })
+
+  await t.test('the audit\'s state asked for again and again', async () => {
+    const entry = index => `@article{key${index},\n  title = {A Made-up Title About Topic ${index}},\n  author = {Person${index}, Alex and Other${index}, Sam},\n  journal = {Journal of Examples},\n  year = {${1990 + index % 30}}\n}\n`
+    await ada.post(`/api/projects/${projectId}/files`, { path: 'refs.bib', content: Array.from({ length: 3000 }, (_, index) => entry(index)).join('\n') })
+    const first = (await ada.get(`/api/projects/${projectId}/bibliography/audit`)).data
+    assert.deepEqual([first.entries.length, first.entries[2999].title, first.entries[2999].line], [3000, 'A Made-up Title About Topic 2999', 2999 * 7 + 1])
+    const started = performance.now()
+    for (let asked = 0; asked < 5; asked += 1) assert.deepEqual((await ada.get(`/api/projects/${projectId}/bibliography/audit`)).data, first)
+    assert.ok(performance.now() - started < QUICK, 'five more readings of 3,000 entries')
+    // An entry changed: read anew, the others as before.
+    const file = (await ada.get(`/api/projects/${projectId}`)).data.files.find(candidate => candidate.path === 'refs.bib')
+    app.docs.replace(file.id, app.docs.text(file.id).replace('Topic 7}', 'Topic Seven}'), null)
+    const after = (await ada.get(`/api/projects/${projectId}/bibliography/audit`)).data.entries
+    assert.deepEqual([after[7].title, after[8].title], ['A Made-up Title About Topic Seven', 'A Made-up Title About Topic 8'])
+  })
+})
+
+test('over HTTP, fifth pass: a file\'s symbols, a quote looked for word by word, how many proposals a project holds', { timeout: 120_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const ada = client(app.base)
+  await ada.register('ada-fifth@example.com', 'Ada')
+  const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Tides', template: 'blank' })
+  const main = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'main.tex')
+  const megabyte = piece => piece.repeat(Math.ceil(1_000_000 / piece.length)).slice(0, 1_000_000)
+
+  await t.test('GET symbols: labels, macros and .bib keys as before; a megabyte of openings', async () => {
+    app.docs.replace(main.id, '\\newcommand{\\mill}{M}\n\\section{A}\\label{sec:a} and \\label{sec:b}\\label{}\\label{sec:c\\label{inner}\n\\label{open\n', null)
+    await ada.post(`/api/projects/${projectId}/files`, { path: 'refs.bib', content: '@string{j = {Journal of Examples}}\n@article{tide2020,\n  title = {Tides of a Made-up Sea},\n  year = 2020\n}\n% @book{hidden, title = {Not this}}\n@book{mill1999, title = "Mills"}\n' })
+    const symbols = (await ada.get(`/api/projects/${projectId}/symbols`)).data
+    assert.deepEqual(symbols.labels.map(label => [label.key, label.line]), [['sec:a', 2], ['sec:b', 2], ['sec:c\\label{inner', 2]])
+    assert.deepEqual(symbols.commands, ['mill'])
+    assert.deepEqual(symbols.citations.map(entry => [entry.key, entry.title]), [['tide2020', 'Tides of a Made-up Sea'], ['mill1999', 'Mills']])
+    // 187 ms at 30 KB and 2.9 s at 120 KB of `\label{` on one line: minutes for a megabyte.
+    const bib = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'refs.bib')
+    for (const [file, piece] of [[main, '\\label{'], [main, '\\label{a'], [bib, '@a{'], [bib, '@a{k, title = {'], [bib, '@a{k,\n']]) {
+      app.docs.replace(file.id, megabyte(piece), null)
+      assert.equal((await quickly(`GET symbols ${piece}`, () => ada.get(`/api/projects/${projectId}/symbols`))).status, 200)
+    }
+  })
+
+  await t.test('a quote of 2,000 words against a megabyte of one word', async () => {
+    const token = (await ada.post('/api/tokens', { name: 'agent', projectId, scope: 'agent' })).data.token
+    const call = (tool, body) => fetch(`${app.base}/api/sdk/projects/${projectId}/tools/${tool}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    // Found across a line break and other white space, where it stands, as before.
+    app.docs.replace(main.id, 'The mills\n  of the tide   stand\tstill.\n', null)
+    const found = await call('add_comment', { path: 'main.tex', quote: 'mills of the tide stand still', text: 'Which mills?' })
+    assert.equal(found.status, 200, await found.clone().text())
+    const [comment] = (await ada.get(`/api/projects/${projectId}/comments`)).data
+    assert.match(JSON.stringify(comment), /Which mills\?/)
+    // 15.5 s before: every word of the quote tried at every place.
+    app.docs.replace(main.id, megabyte('word '), null)
+    const quote = `${Array.from({ length: 790 }, () => 'word').join('\n')} absent`
+    const missed = await quickly('add_comment with a quote that is not there', () => call('add_comment', { path: 'main.tex', quote, text: 'x' }))
+    assert.ok(missed.status >= 400)
+  })
+
+  await t.test('a project holds 200 open proposals; the next waits for some to be settled', async () => {
+    app.docs.replace(main.id, Array.from({ length: 260 }, (_, index) => `Line ${index}.`).join('\n') + '\n', null)
+    const user = (await ada.get('/api/me')).data.user
+    for (let index = 0; index < 200; index += 1) app.sql.run('INSERT INTO proposals (id,project_id,user_id,file_id,base,proposed,rationale,source,status,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)', randomUUID(), projectId, user.id, main.id, 'a\n', 'b\n', '', 'agent', 'open', new Date().toISOString(), new Date().toISOString())
+    const refused = await ada.post(`/api/projects/${projectId}/proposals`, { fileId: main.id, proposed: app.docs.text(main.id).replace('Line 3.', 'Line 3!') })
+    assert.deepEqual([refused.status, /too many open proposals/.test(refused.data.error)], [409, true])
+    // One settled: there is room again.
+    const [first] = (await ada.get(`/api/projects/${projectId}/proposals?status=open`)).data
+    assert.equal((await ada.post(`/api/projects/${projectId}/proposals/${first.id}/reject`, {})).status, 200)
+    assert.equal((await ada.post(`/api/projects/${projectId}/proposals`, { fileId: main.id, proposed: app.docs.text(main.id).replace('Line 3.', 'Line 3!') })).status, 201)
+  })
 })

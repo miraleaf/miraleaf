@@ -40,7 +40,8 @@ export function detectFormat(text, filename = '') {
   if (/^%0 \S/m.test(head)) return 'endnote'
   if (/^TY {1,2}- ?\S/m.test(head)) return 'ris'
   if (/^PMID ?- ?\d/m.test(head)) return 'medline'
-  if (/^\s*@[A-Za-z]+\s*[{(]/m.test(head)) return 'bibtex'
+  // White space before the @ on its own line only: `^\s*@` read every run of blank lines again from each of its lines (200,000 of them: a minute).
+  if (/^[^\S\n]*@[A-Za-z]+\s*[{(]/m.test(head)) return 'bibtex'
   // Refer / BibIX without a type line: "%T …" and "%A …" one per line.
   if (/^%T \S/m.test(head) && /^%[A-Z] \S/m.test(head.replace(/^%T .*$/m, ''))) return 'endnote'
   // The MEDLINE layout from another database than PubMed (ERIC's export starts "OWN - ERIC"): four-character tags and a title.
@@ -241,10 +242,48 @@ function endnoteItem(raw) {
 /* ------------------------------ EndNote XML ------------------------------ */
 
 const XML_ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }
-const xmlDecode = text => String(text ?? '').replace(/<[^>]+>/g, '')
+/** A text less its tags: `text.replace(/<[^>]+>/g, '')`, each tag's end looked up (a text of "<" that never close was read to its end from each). */
+function withoutTags(text) {
+  let out = ''
+  let from = 0
+  for (let at = text.indexOf('<'); at >= 0; at = text.indexOf('<', at + 1)) {
+    const end = text.indexOf('>', at + 1)
+    if (end < 0) break
+    if (end === at + 1) continue
+    out += text.slice(from, at)
+    from = end + 1
+    at = end
+  }
+  return out + text.slice(from)
+}
+const xmlDecode = text => withoutTags(String(text ?? ''))
   .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16))).replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
   .replace(/&(lt|gt|quot|apos|amp);/g, (_, name) => XML_ENTITIES[name])
-const xmlAll = (xml, tag) => [...String(xml ?? '').matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'g'))].map(match => match[1])
+/**
+ * What stands inside each <tag …>…</tag> of a text, the shortest from each opening: what the expression
+ * `<tag(?:\s[^>]*)?>([\s\S]*?)</tag>` captures. The closings are looked up: the expression read on to the end of the
+ * text from every element that never closes (seven megabytes of "<record>", the most an import takes, would take minutes).
+ */
+function xmlAll(xml, tag) {
+  const source = String(xml ?? '')
+  const [open, close] = [`<${tag}`, `</${tag}>`]
+  const out = []
+  for (let at = source.indexOf(open); at >= 0; at = source.indexOf(open, at + 1)) {
+    const next = source[at + open.length]
+    let start = at + open.length + 1
+    if (next !== '>') {
+      if (next === undefined || !/\s/.test(next)) continue
+      const end = source.indexOf('>', start)
+      if (end < 0) break
+      start = end + 1
+    }
+    const stop = source.indexOf(close, start)
+    if (stop < 0) break
+    out.push(source.slice(start, stop))
+    at = stop + close.length - 1
+  }
+  return out
+}
 const xmlTexts = (xml, tag) => xmlAll(xml, tag).map(value => clean(xmlDecode(value))).filter(Boolean)
 
 const ENDNOTE_NUMBERS = { 17: 'Journal Article', 19: 'Magazine Article', 23: 'Newspaper Article', 43: 'Electronic Article', 6: 'Book', 28: 'Edited Book', 44: 'Electronic Book', 5: 'Book Section', 60: 'Electronic Book Section',
@@ -338,7 +377,10 @@ export function untex(value) {
     .replace(/\\([&%$#_{}])/g, '$1').replace(/---/g, '—').replace(/--/g, '–').replace(/~/g, ' ')
     .replace(/\\([A-Za-z]+)\*?(\s*)/g, (_, name, space) => TEXT_MACROS[name] ? `${TEXT_MACROS[name]}${space}` : '')
     .replace(/[{}]/g, '')
-  return String(value ?? '').split(/(\$[^$]*\$)/).map((part, index) => index % 2 ? part : prose(part)).join('').replace(/\s+/g, ' ').trim()
+  const source = String(value ?? '')
+  // Nothing to compose or drop (most fields: a year, a volume, a plain name): the white space alone is tidied.
+  if (!/[\\{}~$]|--/.test(source)) return source.replace(/\s+/g, ' ').trim()
+  return source.split(/(\$[^$]*\$)/).map((part, index) => index % 2 ? part : prose(part)).join('').replace(/\s+/g, ' ').trim()
 }
 
 /** "Last, First and First Last and {The Group}" → names in reading order. */
