@@ -1,19 +1,19 @@
 {
- "id": "https://openalex.org/W2626778328",
- "doi": "https://doi.org/10.48550/arxiv.1706.03762",
- "title": "Attention Is All You Need",
+ "id": "https://openalex.org/W9926778328",
+ "doi": "https://doi.org/10.48550/arxiv.1706.90417",
+ "title": "Translation Without Recurrence",
  "publication_year": 2017,
  "type": "conference-paper",
  "biblio": {
   "volume": "30",
   "issue": null,
-  "first_page": "5998",
-  "last_page": "6008"
+  "first_page": "4410",
+  "last_page": "4421"
  },
  "locations": [
   {
    "doi": null,
-   "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html",
+   "landing_page_url": "https://proceedings.neurips.cc/paper_files/paper/2017/hash/7c1f0a93b25e4d68a1c7e05b9d3f2a64-Abstract.html",
    "version": "publishedVersion",
    "raw_source_name": "Advances in Neural Information Processing Systems 30",
    "source": {
@@ -23,7 +23,7 @@
   },
   {
    "doi": null,
-   "landing_page_url": "http://arxiv.org/abs/1706.03762",
+   "landing_page_url": "http://arxiv.org/abs/1706.90417",
    "version": "submittedVersion",
    "raw_source_name": null,
    "source": {
@@ -32,8 +32,8 @@
    }
   },
   {
-   "doi": "https://doi.org/10.48550/arxiv.1706.03762",
-   "landing_page_url": "https://doi.org/10.48550/arxiv.1706.03762",
+   "doi": "https://doi.org/10.48550/arxiv.1706.90417",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.1706.90417",
    "version": null,
    "raw_source_name": null,
    "source": {
@@ -43,7 +43,7 @@
   },
   {
    "doi": null,
-   "landing_page_url": "https://arxiv.org/pdf/1706.03762v5",
+   "landing_page_url": "https://arxiv.org/pdf/1706.90417v5",
    "version": null,
    "raw_source_name": "arXiv (Cornell University)",
    "source": {

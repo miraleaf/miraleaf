@@ -40,7 +40,7 @@ test('layout comes from class options, known templates, local style files and ge
 
 test('document blocks follow \\input, number sections and floats, and keep source ranges', () => {
   const texts = {
-    'main.tex': '\\documentclass{article}\n\\newcommand{\\method}{LEAF}\n\\title{T}\n\\begin{document}\n\\maketitle\n\\begin{abstract}\nShort abstract.\n\\end{abstract}\n\\section{Intro}\\label{sec:intro}\nFirst para % note\ncontinues \\cite{a}.\n\n\\input{sec/exp}\n\\bibliography{refs}\n\\end{document}',
+    'main.tex': '\\documentclass{article}\n\\newcommand{\\method}{BRINDLE}\n\\title{T}\n\\begin{document}\n\\maketitle\n\\begin{abstract}\nShort abstract.\n\\end{abstract}\n\\section{Intro}\\label{sec:intro}\nFirst para % note\ncontinues \\cite{a}.\n\n\\input{sec/exp}\n\\bibliography{refs}\n\\end{document}',
     'sec/exp.tex': '\\section{Experiments}\n\\begin{table*}[t]\n\\caption{Main.}\\label{tab:m}\n\\begin{tabular}{lr}\n\\toprule\nA & B \\\\\n\\midrule\n\\multicolumn{2}{c}{x} \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table*}\nSee Table~\\ref{tab:m}.\n',
   }
   const doc = parseDocument(texts, 'main.tex')
@@ -64,7 +64,7 @@ test('document blocks follow \\input, number sections and floats, and keep sourc
 
 test('inline parsing is lossless and bib entries give author-year labels', () => {
   const source = 'See \\citep[p.~3]{a,b}, $x_1$ and \\textbf{bold \\emph{it}} 5\\% \\method{} ok.'
-  const nodes = parseInline(source, { method: { args: 0, body: 'LEAF' } })
+  const nodes = parseInline(source, { method: { args: 0, body: 'BRINDLE' } })
   assert.deepEqual(nodes.filter(node => node.raw).map(node => node.raw), ['\\citep[p.~3]{a,b}', '$x_1$', '\\textbf{bold \\emph{it}}', '\\method{}'])
   const bib = parseBib('@inproceedings{a, author = {Smith, Jane and Doe, John and Roe, Rita}, year = 2024, title = {A {T}itle}}')
   assert.deepEqual([bib.a.authors[0], bib.a.year, bib.a.title], ['Smith', '2024', 'A Title'])
@@ -111,16 +111,16 @@ test('splice replaces one range, relocates it after concurrent edits, refuses st
 })
 
 test('tabularCells gives exact source ranges for every cell', () => {
-  const source = '\\begin{table}[t]\\centering\n\\begin{tabular}{lcc}\n\\toprule\nMethod & Recall & \\multicolumn{1}{c}{Cost (\\$)} \\\\ % head & not a cell\n\\midrule\nGreedy & 0.836 & 2.10 \\\\[2pt]\n\\textsc{Ours} & \\textbf{0.874} &  \\\\\n\\bottomrule\n\\end{tabular}\\caption{x}\\end{table}'
+  const source = '\\begin{table}[t]\\centering\n\\begin{tabular}{lcc}\n\\toprule\nMethod & Accuracy & \\multicolumn{1}{c}{Price (\\$)} \\\\ % head & not a cell\n\\midrule\nGreedy & 0.836 & 3.40 \\\\[2pt]\n\\textsc{Ours} & \\textbf{0.874} &  \\\\\n\\bottomrule\n\\end{tabular}\\caption{x}\\end{table}'
   const where = cellsOf(source)
   const text = cell => source.slice(cell.start, cell.end)
-  assert.deepEqual(where.rows.map(row => row.cells.map(text)), [['Method', 'Recall', 'Cost (\\$)'], ['Greedy', '0.836', '2.10'], ['\\textsc{Ours}', '\\textbf{0.874}', '']])
-  assert.equal(source.slice(where.rows[0].cells[2].outerStart, where.rows[0].cells[2].outerEnd), '\\multicolumn{1}{c}{Cost (\\$)}')
-  assert.equal(source.slice(where.rows[1].start, where.rows[1].end), 'Greedy & 0.836 & 2.10')
+  assert.deepEqual(where.rows.map(row => row.cells.map(text)), [['Method', 'Accuracy', 'Price (\\$)'], ['Greedy', '0.836', '3.40'], ['\\textsc{Ours}', '\\textbf{0.874}', '']])
+  assert.equal(source.slice(where.rows[0].cells[2].outerStart, where.rows[0].cells[2].outerEnd), '\\multicolumn{1}{c}{Price (\\$)}')
+  assert.equal(source.slice(where.rows[1].start, where.rows[1].end), 'Greedy & 0.836 & 3.40')
   assert.ok(where.rows.every((row, r) => row.cells.every((cell, c) => !cell.plain || text(cell) === tabularOf(source).rows[r].cells[c].source)))
   // Replacing one cell by its range changes nothing else.
   const cell = where.rows[1].cells[1]
-  assert.equal(source.slice(0, cell.start) + '0.800' + source.slice(cell.end), source.replace('0.836', '0.800'))
+  assert.equal(source.slice(0, cell.start) + '0.900' + source.slice(cell.end), source.replace('0.836', '0.900'))
   assert.equal(cellsOf('no table here'), null)
 })
 

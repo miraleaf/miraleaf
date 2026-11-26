@@ -3,26 +3,26 @@
  "message": {
   "items": [
    {
-    "DOI": "10.1109/cvpr.2016.90",
+    "DOI": "10.5555/cvpr.2016.90",
     "title": [
-     "Deep Residual Learning for Image Recognition"
+     "Deep Shortcut Networks for Image Recognition"
     ],
     "author": [
      {
-      "given": "Kaiming",
-      "family": "He"
+      "given": "Keira",
+      "family": "Hale"
      },
      {
-      "given": "Xiangyu",
-      "family": "Zhang"
+      "given": "Xavier",
+      "family": "Zimmer"
      },
      {
-      "given": "Shaoqing",
-      "family": "Ren"
+      "given": "Shreya",
+      "family": "Rao"
      },
      {
-      "given": "Jian",
-      "family": "Sun"
+      "given": "Jun",
+      "family": "Sato"
      }
     ],
     "container-title": [
@@ -39,30 +39,30 @@
     "type": "proceedings-article"
    },
    {
-    "DOI": "10.22541/au.170666177.72403547/v1",
+    "DOI": "10.22541/au.990666177.72403547/v1",
     "title": [
-     "Multiple butterflies recognition based on deep residual learning and image analyze"
+     "Multiple moth recognition based on deep shortcut networks and image analysis"
     ],
     "author": [
      {
-      "given": "Tianyu",
-      "family": "Xi"
+      "given": "Tianqi",
+      "family": "Xu"
      },
      {
-      "given": "Jiangning",
-      "family": "Wang"
+      "given": "Jianing",
+      "family": "Wen"
      },
      {
-      "given": "Yan",
-      "family": "Han"
+      "given": "Yue",
+      "family": "Hao"
      },
      {
-      "given": "Congtian",
-      "family": "Lin"
+      "given": "Congmin",
+      "family": "Liang"
      },
      {
-      "given": "Liqiang",
-      "family": "Ji"
+      "given": "Liqun",
+      "family": "Jia"
      }
     ],
     "issued": {
@@ -77,18 +77,18 @@
     "type": "posted-content"
    },
    {
-    "DOI": "10.3390/app12188972",
+    "DOI": "10.5555/app99188972",
     "title": [
-     "Deep Residual Learning for Image Recognition: A Survey"
+     "Deep Shortcut Networks for Image Recognition: A Survey"
     ],
     "author": [
      {
-      "given": "Muhammad",
-      "family": "Shafiq"
+      "given": "Mahmud",
+      "family": "Shafi"
      },
      {
-      "given": "Zhaoquan",
-      "family": "Gu"
+      "given": "Zhaohui",
+      "family": "Gao"
      }
     ],
     "container-title": [
@@ -106,30 +106,30 @@
     "type": "journal-article"
    },
    {
-    "DOI": "10.5220/0011270400003277",
+    "DOI": "10.5555/0099270400003277",
     "title": [
-     "RRConvNet: Recursive-residual Network for Real-life Character Image Recognition"
+     "RSConvNet: Recursive-shortcut Network for Real-life Glyph Image Recognition"
     ],
     "author": [
      {
-      "given": "Tadele",
-      "family": "Mengiste"
+      "given": "Tadesse",
+      "family": "Mengesha"
      },
      {
-      "given": "Birhanu",
-      "family": "Belay"
+      "given": "Biruk",
+      "family": "Bekele"
      },
      {
-      "given": "Bezawork",
-      "family": "Tilahun"
+      "given": "Bethel",
+      "family": "Tilaye"
      },
      {
-      "given": "Tsiyon",
-      "family": "Worku"
+      "given": "Tsion",
+      "family": "Worede"
      },
      {
-      "given": "Tesfa",
-      "family": "Tegegne"
+      "given": "Tesfaye",
+      "family": "Tegene"
      }
     ],
     "container-title": [
@@ -145,18 +145,18 @@
     "type": "proceedings-article"
    },
    {
-    "DOI": "10.1109/cvidl58838.2023.10167244",
+    "DOI": "10.5555/cvidl.2023.99167244",
     "title": [
-     "EEG-based Drowsiness and Alertness Recognition Using Feature Fusion and Deep Residual Networks"
+     "EEG-based Drowsiness and Alertness Recognition Using Feature Fusion and Deep Shortcut Networks"
     ],
     "author": [
      {
-      "given": "Wei",
-      "family": "Lu"
+      "given": "Wen",
+      "family": "Luo"
      },
      {
-      "given": "Wenjian",
-      "family": "Liu"
+      "given": "Wenjie",
+      "family": "Lai"
      }
     ],
     "container-title": [

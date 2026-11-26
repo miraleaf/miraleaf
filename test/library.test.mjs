@@ -17,43 +17,43 @@ const metas = pairs => {
 
 test('capture: page snapshots become items', () => {
   const arxiv = fromPage({
-    url: 'https://arxiv.org/abs/1706.03762v7', title: '[1706.03762] Attention Is All You Need',
-    metas: metas([['citation_title', 'Attention Is All You Need'], ['citation_author', 'Vaswani, Ashish'], ['citation_author', 'Shazeer, Noam'],
-      ['citation_date', '2017/06/12'], ['citation_pdf_url', 'http://arxiv.org/pdf/1706.03762v7'], ['citation_arxiv_id', '1706.03762'], ['citation_abstract', 'The dominant sequence transduction models…']]),
-    selection: 'Multi-head attention allows the model…',
+    url: 'https://arxiv.org/abs/1706.90417v7', title: '[1706.90417] Translation Without Recurrence',
+    metas: metas([['citation_title', 'Translation Without Recurrence'], ['citation_author', 'Brandão, Mateus'], ['citation_author', 'Solheim, Ingrid'],
+      ['citation_date', '2017/06/12'], ['citation_pdf_url', 'http://arxiv.org/pdf/1706.90417v7'], ['citation_arxiv_id', '1706.90417'], ['citation_abstract', 'Recurrent translation models are slow to train…']]),
+    selection: 'Without recurrence every position is read at once…',
   })
   assert.equal(arxiv.kind, 'paper')
-  assert.deepEqual(arxiv.authors, ['Ashish Vaswani', 'Noam Shazeer'])
-  assert.equal(arxiv.ids.arxiv, '1706.03762')
+  assert.deepEqual(arxiv.authors, ['Mateus Brandão', 'Ingrid Solheim'])
+  assert.equal(arxiv.ids.arxiv, '1706.90417')
   assert.equal(arxiv.date, '2017-06-12')
-  assert.equal(arxiv.url, 'https://arxiv.org/abs/1706.03762')
-  assert.equal(arxiv.quote, 'Multi-head attention allows the model…')
-  assert.equal(itemKey(arxiv), 'arxiv:1706.03762')
+  assert.equal(arxiv.url, 'https://arxiv.org/abs/1706.90417')
+  assert.equal(arxiv.quote, 'Without recurrence every position is read at once…')
+  assert.equal(itemKey(arxiv), 'arxiv:1706.90417')
 
-  const publisher = fromPage({ url: 'https://dl.acm.org/doi/10.1145/3292500.3330701', metas: metas([['dc.Title', 'Some KDD paper'], ['dc.Identifier', '10.1145/3292500.3330701'], ['dc.Creator', 'Jane Doe']]) })
+  const publisher = fromPage({ url: 'https://dl.acm.org/doi/10.5555/9992500.9930701', metas: metas([['dc.Title', 'Some KDD paper'], ['dc.Identifier', '10.5555/9992500.9930701'], ['dc.Creator', 'Jane Doe']]) })
   assert.equal(publisher.kind, 'paper')
-  assert.equal(itemKey(publisher), 'doi:10.1145/3292500.3330701')
+  assert.equal(itemKey(publisher), 'doi:10.5555/9992500.9930701')
 
   const blog = fromPage({
-    url: 'https://lilianweng.github.io/posts/2023-06-23-agent/?utm_source=feed', title: 'LLM Powered Agents',
-    metas: metas([['og:type', 'article'], ['og:title', 'LLM Powered Autonomous Agents'], ['og:site_name', "Lil'Log"]]),
-    jsonld: [{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: 'LLM Powered Autonomous Agents', author: { '@type': 'Person', name: 'Lilian Weng' }, datePublished: '2023-06-23T00:00:00Z' }],
-    text: 'Building agents with LLM as its core controller is a cool concept.',
+    url: 'https://blog.example.org/posts/2023-09-14-toolbox/?utm_source=feed', title: 'Small Toolboxes for Agents',
+    metas: metas([['og:type', 'article'], ['og:title', 'Small Toolboxes for Working Agents'], ['og:site_name', "Petra's Notes"]]),
+    jsonld: [{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: 'Small Toolboxes for Working Agents', author: { '@type': 'Person', name: 'Petra Vance' }, datePublished: '2023-09-14T00:00:00Z' }],
+    text: 'Giving an agent a small toolbox as its core loop is a tidy idea.',
   })
   assert.equal(blog.kind, 'blog')
-  assert.deepEqual(blog.authors, ['Lilian Weng'])
-  assert.equal(blog.date, '2023-06-23')
-  assert.equal(blog.url, 'https://lilianweng.github.io/posts/2023-06-23-agent')
-  assert.match(blog.excerpt, /core controller/)
+  assert.deepEqual(blog.authors, ['Petra Vance'])
+  assert.equal(blog.date, '2023-09-14')
+  assert.equal(blog.url, 'https://blog.example.org/posts/2023-09-14-toolbox')
+  assert.match(blog.excerpt, /core loop/)
 
   const post = fromPage({
-    url: 'https://x.com/karpathy/status/1617979122625712128?s=20', title: 'X',
-    x: { text: 'The hottest new programming language is English', author: 'Andrej Karpathy', handle: '@karpathy', time: '2023-01-24T20:59:00.000Z', images: [] },
+    url: 'https://x.com/example_reader/status/9900000000000000417?s=20', title: 'X',
+    x: { text: 'Read the figures first, then the abstract', author: 'Example Reader', handle: '@example_reader', time: '2023-02-03T10:15:00.000Z', images: [] },
   })
   assert.equal(post.kind, 'post')
-  assert.equal(post.url, 'https://x.com/karpathy/status/1617979122625712128')
-  assert.deepEqual(post.authors, ['Andrej Karpathy'])
-  assert.equal(itemKey(post), 'x:1617979122625712128')
+  assert.equal(post.url, 'https://x.com/example_reader/status/9900000000000000417')
+  assert.deepEqual(post.authors, ['Example Reader'])
+  assert.equal(itemKey(post), 'x:9900000000000000417')
 
   const note = fromPage({
     url: 'https://www.xiaohongshu.com/explore/65a1b2c3d4e5f60718293a4b?xsec_token=AB12&xsec_source=pc_feed', title: '读论文的方法 - 小红书',
@@ -71,16 +71,16 @@ test('capture: page snapshots become items', () => {
 })
 
 test('capture: pasted identifiers and share texts', () => {
-  assert.deepEqual(fromText('arXiv:1706.03762v5').ids, { arxiv: '1706.03762' })
-  assert.equal(fromText('https://arxiv.org/pdf/2401.01234v2').ids.arxiv, '2401.01234')
-  assert.equal(fromText('doi:10.1038/NATURE14539').ids.doi, '10.1038/nature14539')
+  assert.deepEqual(fromText('arXiv:1706.90417v5').ids, { arxiv: '1706.90417' })
+  assert.equal(fromText('https://arxiv.org/pdf/9901.01234v2').ids.arxiv, '9901.01234')
+  assert.equal(fromText('doi:10.5555/NATURE99539').ids.doi, '10.5555/nature99539')
   const xhs = fromText('64 某研究生发布了一篇小红书笔记，快来看吧！ 😆 Ab12Cd 😆 http://xhslink.com/a/AbCdEf，复制本条信息，打开【小红书】App查看精彩内容！')
   assert.equal(xhs.kind, 'post')
   assert.equal(xhs.site, 'xiaohongshu')
   assert.equal(xhs.url, 'http://xhslink.com/a/AbCdEf')
   assert.deepEqual(xhs.authors, ['某研究生'])
   assert.equal(xhs.title, '某研究生的小红书笔记', 'not 【小红书】, the app name')
-  assert.equal(fromText('arxiv 1706.03762').ids.arxiv, '1706.03762')
+  assert.equal(fromText('arxiv 1706.90417').ids.arxiv, '1706.90417')
   const titled = fromText('【三遍读论文法】 http://xhslink.com/a/Zz9，复制本条信息，打开【小红书】App查看精彩内容！')
   assert.equal(titled.title, '三遍读论文法')
   assert.equal(fromText('https://x.com/a/status/42 worth reading').kind, 'post')
@@ -88,42 +88,42 @@ test('capture: pasted identifiers and share texts', () => {
 })
 
 test('capture: arXiv and Crossref answers, BibTeX', () => {
-  const atom = `<feed><entry><id>http://arxiv.org/abs/1706.03762v7</id><published>2017-06-12T17:57:34Z</published>
-    <title>Attention Is All
-      You Need</title><summary>  The dominant models &amp; more. </summary>
-    <author><name>Ashish Vaswani</name></author><author><name>Noam Shazeer</name></author>
-    <arxiv:doi xmlns:arxiv="http://arxiv.org/schemas/atom">10.48550/arXiv.1706.03762</arxiv:doi></entry></feed>`
-  const paper = fromArxivAtom(atom, '1706.03762')
-  assert.equal(paper.title, 'Attention Is All You Need')
-  assert.equal(paper.abstract, 'The dominant models & more.')
-  assert.deepEqual(paper.authors, ['Ashish Vaswani', 'Noam Shazeer'])
-  assert.equal(paper.ids.doi, '10.48550/arxiv.1706.03762')
+  const atom = `<feed><entry><id>http://arxiv.org/abs/1706.90417v7</id><published>2017-06-12T09:30:00Z</published>
+    <title>Translation Without
+      Recurrence</title><summary>  Recurrent models &amp; more. </summary>
+    <author><name>Mateus Brandão</name></author><author><name>Ingrid Solheim</name></author>
+    <arxiv:doi xmlns:arxiv="http://arxiv.org/schemas/atom">10.48550/arXiv.1706.90417</arxiv:doi></entry></feed>`
+  const paper = fromArxivAtom(atom, '1706.90417')
+  assert.equal(paper.title, 'Translation Without Recurrence')
+  assert.equal(paper.abstract, 'Recurrent models & more.')
+  assert.deepEqual(paper.authors, ['Mateus Brandão', 'Ingrid Solheim'])
+  assert.equal(paper.ids.doi, '10.48550/arxiv.1706.90417')
   assert.equal(fromArxivAtom('<feed><entry><title>Error</title></entry></feed>', 'x'), null)
 
-  const work = fromCrossref({ title: ['Deep learning'], author: [{ given: 'Yann', family: 'LeCun' }], 'container-title': ['Nature'], issued: { 'date-parts': [[2015, 5, 27]] } }, '10.1038/nature14539')
+  const work = fromCrossref({ title: ['Layered inference'], author: [{ given: 'Yara', family: 'Lecomte' }], 'container-title': ['Nature'], issued: { 'date-parts': [[2015, 5, 28]] } }, '10.5555/nature99539')
   assert.equal(work.venue, 'Nature')
-  assert.equal(work.date, '2015-05-27')
+  assert.equal(work.date, '2015-05-28')
 
-  const bib = toBibtex([{ ...paper, venue: undefined }, work, { kind: 'blog', title: 'A_post & more', authors: ['Lilian Weng'], date: '2023-06-23', url: 'https://x.y/z' }])
-  assert.match(bib, /@misc\{vaswani2017attention,/)
-  assert.match(bib, /eprint = \{1706\.03762\}/)
-  assert.match(bib, /@article\{lecun2015deep,\n {2}title = \{Deep learning\}/)
+  const bib = toBibtex([{ ...paper, venue: undefined }, work, { kind: 'blog', title: 'A_post & more', authors: ['Petra Vance'], date: '2023-09-14', url: 'https://x.y/z' }])
+  assert.match(bib, /@misc\{brandao2017translation,/)
+  assert.match(bib, /eprint = \{1706\.90417\}/)
+  assert.match(bib, /@article\{lecomte2015layered,\n {2}title = \{Layered inference\}/)
   assert.match(bib, /title = \{A\\_post \\& more\}/)
 })
 
 test('capture: evidence quotes are checked against the text', () => {
   const text = paperText([
-    'Intro\nDistillation follows. Teacher is built on the 14B Wan2.2 A14B diffusion trans-\nformer and retains its high-noise and low-noise experts selected by timestep.',
-    'Normals are robust as pseudo labels. We therefore employ a monocular normal estimation teacher model to predict dense normals per view and use them as targets.\nReferences\n[1] A. Author. Wan: open video models. 2025.',
+    'Intro\nCompression follows. Encoder is built on the 12B Tern3.1 K12B diffusion trans-\nformer and keeps its coarse-step and fine-step heads chosen by timestep.',
+    'Edges are stable as pseudo labels. We therefore run a single-view edge detection teacher network to mark dense edges per frame and use them as targets.\nReferences\n[1] A. Author. Tern: shared video models. 2025.',
   ])
   assert.match(text, /^--- p\. 1 ---/)
   assert.doesNotMatch(text, /A\. Author/, 'the reference list is dropped')
-  assert.equal(quoteMatch(text, 'Teacher is built on the 14B Wan2.2 A14B diffusion transformer'), 'exact', 'hyphenation and line breaks do not matter')
-  assert.equal(quoteMatch(text, 'The Teacher is built on the 14B Wan2.2 A14B diffusion transformer and retains its high-noise experts'), 'close')
-  assert.equal(quoteMatch(text, 'we employ a monocular normal estimation teacher model to predict dense normals per view'), 'close', 'a dropped word')
-  assert.equal(quoteMatch(text, 'The Teacher is built on the 7B Cosmos backbone and retains its experts selected by a learned router'), null, 'a changed fact')
-  assert.equal(quoteMatch(text, 'the teacher model to predict dense normals is built on the 14B Wan2.2 A14B diffusion'), null, 'pieces from two passages')
-  assert.equal(quoteMatch(text, 'Wan: open video models'), null, 'a quote from the dropped references')
+  assert.equal(quoteMatch(text, 'Encoder is built on the 12B Tern3.1 K12B diffusion transformer'), 'exact', 'hyphenation and line breaks do not matter')
+  assert.equal(quoteMatch(text, 'The Encoder is built on the 12B Tern3.1 K12B diffusion transformer and keeps its coarse-step heads'), 'close')
+  assert.equal(quoteMatch(text, 'we run a single-view edge detection teacher network to mark dense edges per frame'), 'close', 'a dropped word')
+  assert.equal(quoteMatch(text, 'The Encoder is built on the 5B Brindle backbone and keeps its heads chosen by a learned gate'), null, 'a changed fact')
+  assert.equal(quoteMatch(text, 'the teacher network to mark dense edges is built on the 12B Tern3.1 K12B diffusion'), null, 'pieces from two passages')
+  assert.equal(quoteMatch(text, 'Tern: shared video models'), null, 'a quote from the dropped references')
 })
 
 test('library: resolve uses only arXiv and Crossref, and caches', async () => {
@@ -138,23 +138,23 @@ test('library: resolve uses only arXiv and Crossref, and caches', async () => {
   }
   const library = createLibrary(sql, { checkLibraryItems() {}, checkLibrarySharing() {} }, { fetch })
   try {
-    assert.equal((await library.resolve({ arxiv: 'https://arxiv.org/abs/2001.00001v3' })).title, 'T')
-    assert.equal((await library.resolve({ arxiv: '2001.00001' })).title, 'T')
+    assert.equal((await library.resolve({ arxiv: 'https://arxiv.org/abs/9901.00001v3' })).title, 'T')
+    assert.equal((await library.resolve({ arxiv: '9901.00001' })).title, 'T')
     assert.equal(calls.length, 1, 'the second answer comes from the cache')
-    assert.equal((await library.resolve({ doi: 'https://doi.org/10.1000/ABC' })).title, 'C')
-    assert.equal(calls[1], 'https://api.crossref.org/works/10.1000%2Fabc')
+    assert.equal((await library.resolve({ doi: 'https://doi.org/10.5555/ABC' })).title, 'C')
+    assert.equal(calls[1], 'https://api.crossref.org/works/10.5555%2Fabc')
     await assert.rejects(library.resolve({}), /arXiv id or a DOI/)
 
     // arXiv's API failing: the abstract page's citation tags are used instead.
     const slow = createLibrary(sql, { checkLibraryItems() {}, checkLibrarySharing() {} }, { fetch: async url => {
       if (url.startsWith('https://export.arxiv.org/')) throw new Error('The operation was aborted due to timeout')
-      if (url === 'https://arxiv.org/abs/1706.03762') return new Response(`<html><head><meta name="citation_title" content="Attention Is All You Need" />
-        <meta name="citation_author" content="Vaswani, Ashish" /><meta name="citation_date" content="2017/06/12" /><meta name="citation_abstract" content="The dominant &amp; models." /></head></html>`)
+      if (url === 'https://arxiv.org/abs/1706.90417') return new Response(`<html><head><meta name="citation_title" content="Translation Without Recurrence" />
+        <meta name="citation_author" content="Brandão, Mateus" /><meta name="citation_date" content="2017/06/12" /><meta name="citation_abstract" content="Recurrent &amp; slow models." /></head></html>`)
       return new Response('', { status: 404 })
     } })
-    const fallback = await slow.resolve({ arxiv: '1706.03762' })
-    assert.deepEqual([fallback.title, fallback.authors[0], fallback.date, fallback.abstract, fallback.pdfUrl], ['Attention Is All You Need', 'Ashish Vaswani', '2017-06-12', 'The dominant & models.', 'https://arxiv.org/pdf/1706.03762'])
-    await assert.rejects(slow.resolve({ arxiv: '2001.99999' }), /no such paper/)
+    const fallback = await slow.resolve({ arxiv: '1706.90417' })
+    assert.deepEqual([fallback.title, fallback.authors[0], fallback.date, fallback.abstract, fallback.pdfUrl], ['Translation Without Recurrence', 'Mateus Brandão', '2017-06-12', 'Recurrent & slow models.', 'https://arxiv.org/pdf/1706.90417'])
+    await assert.rejects(slow.resolve({ arxiv: '9901.99999' }), /no such paper/)
   } finally {
     sql.close()
     fs.rmSync(dir, { recursive: true, force: true })
@@ -178,28 +178,28 @@ test('library: save, dedupe, share metadata, scopes', async () => {
     const { data: { token } } = await owner.post('/api/tokens', { name: 'clipper', scope: 'library' })
     const bearer = { authorization: `Bearer ${token}` }
     const capture = body => fetch(`${app.base}/api/library/capture`, { method: 'POST', headers: { ...bearer, 'content-type': 'application/json' }, body: JSON.stringify(body) })
-    let response = await capture({ item: { kind: 'paper', title: 'Attention Is All You Need', authors: ['Ashish Vaswani'], date: '2017-06-12', ids: { arxiv: '1706.03762v7' }, url: 'https://arxiv.org/abs/1706.03762', tags: ['transformers'] } })
+    let response = await capture({ item: { kind: 'paper', title: 'Translation Without Recurrence', authors: ['Mateus Brandão'], date: '2017-06-12', ids: { arxiv: '1706.90417v7' }, url: 'https://arxiv.org/abs/1706.90417', tags: ['transformers'] } })
     assert.equal(response.status, 201)
     const first = (await response.json()).item
-    assert.equal(first.ids.arxiv, '1706.03762')
+    assert.equal(first.ids.arxiv, '1706.90417')
     assert.equal(first.collectionId, personal)
 
     // The same paper again (from its pdf page, with a note) updates the entry instead of duplicating it.
-    response = await capture({ item: { kind: 'paper', title: 'Attention Is All You Need', ids: { arxiv: '1706.03762' }, venue: 'NeurIPS', note: 'read §3', tags: ['attention'] } })
+    response = await capture({ item: { kind: 'paper', title: 'Translation Without Recurrence', ids: { arxiv: '1706.90417' }, venue: 'NeurIPS', note: 'read §3', tags: ['attention'] } })
     assert.equal(response.status, 200)
     const merged = (await response.json()).item
     assert.equal(merged.id, first.id)
     assert.equal(merged.venue, 'NeurIPS')
     assert.deepEqual(merged.tags, ['transformers', 'attention'])
-    assert.deepEqual(merged.authors, ['Ashish Vaswani'], 'what was saved before is kept')
+    assert.deepEqual(merged.authors, ['Mateus Brandão'], 'what was saved before is kept')
 
     // The same paper from the publisher's page (DOI and arXiv id): one entry, now known by its DOI.
-    response = await capture({ item: { kind: 'paper', title: 'Attention Is All You Need', ids: { doi: '10.5555/3295222.3295349', arxiv: '1706.03762' } } })
+    response = await capture({ item: { kind: 'paper', title: 'Translation Without Recurrence', ids: { doi: '10.5555/9995222.9995349', arxiv: '1706.90417' } } })
     assert.equal(response.status, 200)
     const byDoi = (await response.json()).item
     assert.equal(byDoi.id, first.id)
-    assert.equal(byDoi.key, 'doi:10.5555/3295222.3295349')
-    assert.equal((await capture({ item: { kind: 'paper', title: 'x', ids: { arxiv: '1706.03762v2' } } })).status, 200, 'and still found by its arXiv id')
+    assert.equal(byDoi.key, 'doi:10.5555/9995222.9995349')
+    assert.equal((await capture({ item: { kind: 'paper', title: 'x', ids: { arxiv: '1706.90417v2' } } })).status, 200, 'and still found by its arXiv id')
 
     for (const url of ['/api/projects', '/api/tokens', '/api/account']) {
       assert.equal((await fetch(app.base + url, { headers: bearer })).status, 403, url)
@@ -231,32 +231,32 @@ test('library: save, dedupe, share metadata, scopes', async () => {
     assert.equal((await friend.post(`/api/library/invitations/${shared}/accept`)).status, 200)
     assert.deepEqual((await friend.get('/api/library')).data.invitations, [])
     const seen = (await friend.get(`/api/library/collections/${shared}/items`)).data
-    assert.equal(seen[0].title, 'Attention Is All You Need')
+    assert.equal(seen[0].title, 'Translation Without Recurrence')
     assert.equal(seen[0].addedByName, 'Owner')
     assert.equal((await friend.post(`/api/library/collections/${shared}/items`, { title: 'x', url: 'https://example.com' })).status, 403)
     assert.equal((await owner.post(`/api/library/collections/${shared}/members`, { email: 'friend@example.com', role: 'editor' })).status, 201)
     const { data: added } = await friend.post(`/api/library/collections/${shared}/items`, {
-      kind: 'post', title: 'The hottest new programming language is English', url: 'https://twitter.com/karpathy/status/1617979122625712128?s=20', authors: ['Andrej Karpathy'],
+      kind: 'post', title: 'Read the figures first, then the abstract', url: 'https://twitter.com/example_reader/status/9900000000000000417?s=20', authors: ['Example Reader'],
     })
-    assert.equal(added.item.key, 'x:1617979122625712128')
+    assert.equal(added.item.key, 'x:9900000000000000417')
     assert.equal((await friend.get('/api/library')).data.collections.length, 2)
 
     // Links between items, search, BibTeX.
     assert.equal((await friend.post(`/api/library/collections/${shared}/links`, { kind: 'discusses', from: added.item.id, to: copied[0].id })).status, 201)
     assert.equal((await friend.post(`/api/library/collections/${shared}/links`, { kind: 'cites', from: added.item.id, to: first.id })).status, 400, 'both ends must be in the collection')
     assert.equal((await owner.get(`/api/library/collections/${shared}/links`)).data.length, 1)
-    assert.equal((await owner.get(`/api/library/collections/${shared}/items?q=english`)).data.length, 1)
+    assert.equal((await owner.get(`/api/library/collections/${shared}/items?q=figures`)).data.length, 1)
     assert.equal((await owner.get(`/api/library/collections/${shared}/items?kind=paper`)).data.length, 1)
     const bib = await owner.get(`/api/library/collections/${shared}/export.bib`)
     assert.equal(bib.status, 200)
-    assert.match(bib.data.toString(), /@inproceedings\{vaswani2017attention,[\s\S]*booktitle = \{NeurIPS\}/)
-    assert.match(bib.data.toString(), /url = \{https:\/\/x\.com\/karpathy\/status\/1617979122625712128\}/)
+    assert.match(bib.data.toString(), /@inproceedings\{brandao2017translation,[\s\S]*booktitle = \{NeurIPS\}/)
+    assert.match(bib.data.toString(), /url = \{https:\/\/x\.com\/example_reader\/status\/9900000000000000417\}/)
     assert.match(bib.headers.get('content-disposition'), /filename\*=UTF-8''Reading%20group\.bib/)
 
     // Editing: a changed source must not collide with another item; the owner can remove members; a member can leave.
     const { data: edited } = await owner.patch(`/api/library/items/${copied[0].id}`, { note: 'shared note', tags: ['nlp'] })
     assert.equal(edited.note, 'shared note')
-    assert.equal((await owner.patch(`/api/library/items/${copied[0].id}`, { url: 'https://x.com/karpathy/status/1617979122625712128', ids: {} })).status, 409)
+    assert.equal((await owner.patch(`/api/library/items/${copied[0].id}`, { url: 'https://x.com/example_reader/status/9900000000000000417', ids: {} })).status, 409)
     assert.equal((await friend.del(`/api/library/collections/${shared}/members/${(await owner.get('/api/me')).data.user.id}`)).status, 403)
     const friendId = (await friend.get('/api/me')).data.user.id
     assert.equal((await friend.del(`/api/library/collections/${shared}/members/${friendId}`)).status, 200)
@@ -302,31 +302,31 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     await owner.post(`/api/library/collections/${shared}/members`, { email: 'viewer@example.com', role: 'viewer' })
     await viewer.post(`/api/library/invitations/${shared}/accept`)
     const save = body => owner.post(`/api/library/collections/${shared}/items`, body).then(result => result.data.item)
-    const paper = await save({ kind: 'paper', title: 'Attention Is All You Need', authors: ['Ashish Vaswani'], date: '2017', ids: { arxiv: '1706.03762' }, abstract: 'We propose the Transformer.' })
-    const bert = await save({ kind: 'paper', title: 'BERT', authors: ['Jacob Devlin'], date: '2019' })
-    assert.equal(paper.citeKey, 'vaswani2017attention')
+    const paper = await save({ kind: 'paper', title: 'Translation Without Recurrence', authors: ['Mateus Brandão'], date: '2017', ids: { arxiv: '1706.90417' }, abstract: 'We translate without recurrence.' })
+    const larch = await save({ kind: 'paper', title: 'LARCH', authors: ['Jared Devine'], date: '2019' })
+    assert.equal(paper.citeKey, 'brandao2017translation')
     // A placeholder key (no year yet) settles once the year is known; a real key never changes.
-    const bare = await save({ kind: 'paper', title: 'Deep Residual Learning', authors: ['Kaiming He'] })
-    assert.equal(bare.citeKey, 'henddeep')
-    assert.equal((await owner.patch(`/api/library/items/${bare.id}`, { date: '2016' })).data.citeKey, 'he2016deep')
-    assert.equal((await owner.patch(`/api/library/items/${bare.id}`, { date: '2015' })).data.citeKey, 'he2016deep')
+    const bare = await save({ kind: 'paper', title: 'Deep Shortcut Networks', authors: ['Keira Hale'] })
+    assert.equal(bare.citeKey, 'halenddeep')
+    assert.equal((await owner.patch(`/api/library/items/${bare.id}`, { date: '2016' })).data.citeKey, 'hale2016deep')
+    assert.equal((await owner.patch(`/api/library/items/${bare.id}`, { date: '2015' })).data.citeKey, 'hale2016deep')
     await owner.del(`/api/library/items/${bare.id}`)
 
     // Ask about a passage: the passage, the page text and the metadata go to the model; usage is metered.
-    llm.queue({ final: 'Scaled dot-product attention divides by $\\sqrt{d_k}$ (p. 4).' })
+    llm.queue({ final: 'The step size is divided by $\\sqrt{n_s}$ (p. 4).' })
     const before = (await owner.get('/api/account')).data.usage.aiTokens
-    const { data: answer } = await owner.post(`/api/library/items/${paper.id}/ask`, { question: 'Why divide by sqrt(d_k)?', passage: 'We scale the dot products by 1/sqrt(d_k).', context: '--- p. 4 ---\nScaled Dot-Product Attention', page: 4, language: 'en' })
-    assert.match(answer.answer, /sqrt\{d_k\}/)
+    const { data: answer } = await owner.post(`/api/library/items/${paper.id}/ask`, { question: 'Why divide by sqrt(n_s)?', passage: 'We scale the step size by 1/sqrt(n_s).', context: '--- p. 4 ---\nScaled Step Sizes', page: 4, language: 'en' })
+    assert.match(answer.answer, /sqrt\{n_s\}/)
     const request = llm.requests.at(-1).body
     assert.match(request.messages[0].content, /selected-passage page="4"/)
-    assert.match(request.messages[0].content, /Attention Is All You Need/)
+    assert.match(request.messages[0].content, /Translation Without Recurrence/)
     assert.match(request.system, /English/)
     assert.ok((await owner.get('/api/account')).data.usage.aiTokens > before)
     llm.queue({ final: '一个回答' })
     assert.equal((await viewer.post(`/api/library/items/${paper.id}/ask`, { question: '讲了什么？' })).status, 200, 'viewers can ask on their own allowance')
 
     // Annotations are shared with the collection; only their authors change them.
-    const { data: highlight } = await owner.post(`/api/library/items/${paper.id}/annotations`, { page: 4, rects: [[72, 300, 200, 12]], text: 'We scale the dot products', note: 'key trick', color: 'green' })
+    const { data: highlight } = await owner.post(`/api/library/items/${paper.id}/annotations`, { page: 4, rects: [[72, 300, 200, 12]], text: 'We scale the step size', note: 'key trick', color: 'green' })
     assert.equal(highlight.authorName, 'Reader')
     assert.equal((await viewer.post(`/api/library/items/${paper.id}/annotations`, { text: 'x' })).status, 403)
     assert.equal((await viewer.get(`/api/library/items/${paper.id}/annotations`)).data[0].note, 'key trick')
@@ -342,11 +342,11 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     ] })
     assert.deepEqual(aspects.map(aspect => aspect.key), ['base', 'aspect_2', 'data'])
     assert.equal((await viewer.call('PUT', `/api/library/collections/${shared}/aspects`, { aspects })).status, 403)
-    const fullText = '--- p. 3 ---\nOur teacher is built on the 14B Wan2.2 A14B diffusion transformer and retains its high-noise expert.\n--- p. 4 ---\nFor camera control, we represent camera pose using Plücker embeddings, which encode the viewing ray of each pixel.'
+    const fullText = '--- p. 3 ---\nOur encoder is built on the 12B Tern3.1 K12B diffusion transformer and keeps its coarse-step head.\n--- p. 4 ---\nFor camera control, we write each camera pose as Plücker coordinates, which give the viewing ray of every pixel.'
     llm.queue({ final: 'Here you go:\n```json\n' + JSON.stringify({
       aspects: {
-        base: { stated: true, summary: '教师模型基于 Wan2.2 A14B。', concepts: [{ name: 'Wan2.2 A14B', type: 'model' }], evidence: [{ page: 3, quote: 'Our teacher is built on the 14B Wan2.2 A14B diffusion transformer' }] },
-        aspect_2: { stated: true, summary: '用 Plücker 嵌入表示相机位姿。', concepts: [{ name: 'Plücker embedding', type: 'representation' }, { name: 'self attention', type: 'method' }], evidence: [{ page: 4, quote: 'we represent camera pose using Plücker embeddings, which encode the viewing ray' }, { page: 4, quote: 'cameras are encoded as quaternions with a learned MLP head' }] },
+        base: { stated: true, summary: '编码器基于 Tern3.1 K12B。', concepts: [{ name: 'Tern3.1 K12B', type: 'model' }], evidence: [{ page: 3, quote: 'Our encoder is built on the 12B Tern3.1 K12B diffusion transformer' }] },
+        aspect_2: { stated: true, summary: '用 Plücker 坐标表示相机位姿。', concepts: [{ name: 'Plücker coordinates', type: 'representation' }, { name: 'self attention', type: 'method' }], evidence: [{ page: 4, quote: 'we write each camera pose as Plücker coordinates, which give the viewing ray' }, { page: 4, quote: 'cameras are written as quaternions with a learned linear head' }] },
         data: { stated: false, summary: '正文未说明训练数据。', concepts: [{ name: 'should be dropped', type: 'dataset' }], evidence: [] },
       },
       concepts: [{ name: 'Transformer', type: 'method', relation: 'proposes' }, { name: '', type: 'x' }],
@@ -359,7 +359,7 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     assert.match(prompt.messages[0].content, /--- p\. 4 ---/)
     assert.match(prompt.system, /THIS source itself/)
     const [base, camera, data] = proposal.facets
-    assert.deepEqual(base.concepts.map(concept => [concept.name, concept.relation, concept.type]), [['Wan2.2 A14B', 'builds_on', 'model']])
+    assert.deepEqual(base.concepts.map(concept => [concept.name, concept.relation, concept.type]), [['Tern3.1 K12B', 'builds_on', 'model']])
     assert.equal(base.evidence[0].verified, true)
     assert.deepEqual(camera.evidence.map(quote => quote.verified), [true, false], 'a quote that is not in the text is caught')
     assert.equal(camera.concepts[1].existingId !== null, true, 'an existing concept is reused')
@@ -368,31 +368,31 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     assert.deepEqual(proposal.concepts.map(concept => concept.name), ['Transformer'])
     assert.ok(proposal.links.every(link => link.to !== paper.id))
     assert.equal((await viewer.post(`/api/library/items/${paper.id}/extract`, {})).status, 403)
-    const { data: applied } = await owner.post(`/api/library/items/${paper.id}/extract/apply`, { facets: proposal.facets, concepts: proposal.concepts, links: proposal.links.filter(link => link.to === bert.id) })
+    const { data: applied } = await owner.post(`/api/library/items/${paper.id}/extract/apply`, { facets: proposal.facets, concepts: proposal.concepts, links: proposal.links.filter(link => link.to === larch.id) })
     assert.equal(applied.created, 3)
     const all = (await owner.get(`/api/library/collections/${shared}/items`)).data
     assert.equal(all.filter(entry => entry.kind === 'concept').length, 4)
     const stored = all.find(entry => entry.id === paper.id).facets
-    assert.equal(stored.base.summary, '教师模型基于 Wan2.2 A14B。')
+    assert.equal(stored.base.summary, '编码器基于 Tern3.1 K12B。')
     assert.equal(stored.aspect_2.evidence[1].verified, false)
     assert.equal(stored.data.stated, false)
     const edges = (await owner.get(`/api/library/collections/${shared}/links`)).data
-    const wan = all.find(entry => entry.title === 'Wan2.2 A14B')
-    assert.ok(edges.some(edge => edge.kind === 'builds_on' && edge.from === paper.id && edge.to === wan.id && edge.aspect === 'base'))
-    assert.equal(wan.conceptType, 'model')
+    const tern = all.find(entry => entry.title === 'Tern3.1 K12B')
+    assert.ok(edges.some(edge => edge.kind === 'builds_on' && edge.from === paper.id && edge.to === tern.id && edge.aspect === 'base'))
+    assert.equal(tern.conceptType, 'model')
     // Without full text only the abstract is read, and the answer says so.
     llm.queue({ final: '{"aspects":{}}' })
-    assert.equal((await owner.post(`/api/library/items/${bert.id}/extract`, {})).data.source, 'abstract')
+    assert.equal((await owner.post(`/api/library/items/${larch.id}/extract`, {})).data.source, 'abstract')
     // An answer that is not the expected JSON is retried once, then reported as an error — never as "not stated".
     const calls = llm.requests.length
     llm.queue({ final: '{"aspects": {"base": {"summary": "cut off' })
-    const broken = await owner.post(`/api/library/items/${bert.id}/extract`, {})
+    const broken = await owner.post(`/api/library/items/${larch.id}/extract`, {})
     assert.equal(broken.status, 502)
     assert.match(broken.data.error, /cut off|不完整/)
     assert.equal(llm.requests.length - calls, 2)
     assert.match(llm.requests.at(-1).body.messages[0].content, /previous answer was cut off/)
     const ld = (await owner.get(`/api/library/collections/${shared}/export.jsonld`)).data
-    const node = ld['@graph'].find(entry => entry.name === 'Attention Is All You Need')
+    const node = ld['@graph'].find(entry => entry.name === 'Translation Without Recurrence')
     assert.equal(node['@type'], 'ScholarlyArticle')
     assert.equal(node['sl:proposes'].length, 1)
     assert.equal(node['sl:builds_on'].length, 1)
@@ -407,13 +407,13 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     const bibFile = files.find(file => file.path === 'library.bib')
     const bib = (await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString()
     // In the conventions of the project's target (plain BibTeX here): a preprint as "arXiv preprint arXiv:…".
-    assert.match(bib, /@article\{vaswani2017attention,\n {2}title {3}= \{Attention Is All You Need\},[\s\S]*?journal = \{arXiv preprint arXiv:1706\.03762\}/)
-    assert.match(bib, /devlin2019bert/)
+    assert.match(bib, /@article\{brandao2017translation,\n {2}title {3}= \{Translation Without Recurrence\},[\s\S]*?journal = \{arXiv preprint arXiv:1706\.90417\}/)
+    assert.match(bib, /devine2019larch/)
     const symbols = (await owner.get(`/api/projects/${projectId}/symbols`)).data
-    assert.ok(symbols.citations.some(entry => entry.key === 'vaswani2017attention'))
+    assert.ok(symbols.citations.some(entry => entry.key === 'brandao2017translation'))
     await owner.patch(`/api/library/items/${paper.id}`, { venue: 'NeurIPS' })
     await owner.post(`/api/projects/${projectId}/library/sync`)
-    assert.match((await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString(), /@inproceedings\{vaswani2017attention,[\s\S]*booktitle = \{Advances in Neural Information Processing Systems\},\n {2}year {6}= \{2017\},\n {2}volume {4}= \{30\}/, 'the key stays when the entry changes; a venue typed as its acronym is written as its proceedings are titled')
+    assert.match((await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString(), /@inproceedings\{brandao2017translation,[\s\S]*booktitle = \{Advances in Neural Information Processing Systems\},\n {2}year {6}= \{2017\},\n {2}volume {4}= \{30\}/, 'the key stays when the entry changes; a venue typed as its acronym is written as its proceedings are titled')
     assert.equal((await owner.get(`/api/projects/${projectId}/library`)).data[0].items, 2)
     await owner.del(`/api/projects/${projectId}/library/${shared}`)
     assert.doesNotMatch((await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString(), /@/)
@@ -510,13 +510,13 @@ test('library: a project cites from a collection only while whoever mounted it c
 })
 
 test('capture: reference lists, numbered and author-year', () => {
-  const numbered = parseReferences(['Body text.\nReferences\n[1] Jake Bruce, Michael D. Dennis, and Ashley Edwards. Genie: Generative interactive environments. In ICML,\n2024.\n[2] Ruiqi Wu, Xuanhua He, et al. Infinite-World: Scaling interactive world models to 1000-frame horizons. arXiv preprint\narXiv:2602.02393, 2026.\n[3] Eduardo Arnold, Jamie Wynn, Vic-\ntor Prisacariu. Map-free visual relocalization: Metric pose relative to a single image. In ECCV, 2022.\nA More Ablations\nWe also tried ...'])
-  assert.deepEqual(numbered.map(reference => reference.title), ['Genie: Generative interactive environments', 'Infinite-World: Scaling interactive world models to 1000-frame horizons', 'Map-free visual relocalization: Metric pose relative to a single image'])
-  assert.equal(numbered[1].arxiv, '2602.02393')
+  const numbered = parseReferences(['Body text.\nReferences\n[1] Nils Brandt, Marta D. Dvorak, and Aoife Ennis. Lantern: Learned interactive playgrounds. In ICML,\n2024.\n[2] Ruolan Wei, Xinyi Hou, et al. Endless-Rooms: Stretching playable scene models to 1000-frame rollouts. arXiv preprint\narXiv:9902.02393, 2026.\n[3] Emilio Aranda, Josie Wren, Vik-\ntor Petrescu. Chart-free harbor localization: Metric heading relative to a single beacon. In ECCV, 2022.\nA More Ablations\nWe also tried ...'])
+  assert.deepEqual(numbered.map(reference => reference.title), ['Lantern: Learned interactive playgrounds', 'Endless-Rooms: Stretching playable scene models to 1000-frame rollouts', 'Chart-free harbor localization: Metric heading relative to a single beacon'])
+  assert.equal(numbered[1].arxiv, '9902.02393')
   assert.equal(numbered[2].year, '2022')
-  const authorYear = parseReferences(['References\nPhilip J. Ball, Jakob Bauer, Frank Belletti, et al. Genie 3: A new frontier for world models, 2025. https:\n//deepmind.google/blog/genie-3/.\nAmir Bar, Gaoyue Zhou, Danny Tran, Trevor Darrell, and Yann LeCun. Navigation world models. In CVPR,\n2025.\nKaipeng Zhang et al. arXiv preprint arXiv:2606.26740, 2026a.'])
-  assert.deepEqual(authorYear.map(reference => reference.title), ['Genie 3: A new frontier for world models', 'Navigation world models', ''])
-  assert.equal(authorYear[2].arxiv, '2606.26740', 'an entry with only an identifier is kept by its identifier')
+  const authorYear = parseReferences(['References\nPhoebe J. Baird, Jonas Becker, Franco Bellini, et al. Lantern 3: A new baseline for scene models, 2025. https:\n//labs.example.org/blog/lantern-3/.\nAnouk Barr, Guoliang Zhu, Dana Trent, Tobias Darnell, and Yves LeClair. Wayfinding scene models. In CVPR,\n2025.\nKexin Zhao et al. arXiv preprint arXiv:9906.26740, 2026a.'])
+  assert.deepEqual(authorYear.map(reference => reference.title), ['Lantern 3: A new baseline for scene models', 'Wayfinding scene models', ''])
+  assert.equal(authorYear[2].arxiv, '9906.26740', 'an entry with only an identifier is kept by its identifier')
 })
 
 test('library: latent relations between papers — citations, shared references, shared concept families', async () => {
@@ -526,60 +526,60 @@ test('library: latent relations between papers — citations, shared references,
     await user.register('map@example.com', 'Map')
     const { data: { id: collection } } = await user.post('/api/library/collections', { name: 'World models' })
     const add = body => user.post(`/api/library/collections/${collection}/items`, { kind: 'paper', ...body }).then(result => result.data.item)
-    const lingbot = await add({ title: 'Infinite Worlds with Versatile Interactions', ids: { arxiv: '2607.07534' } })
-    const solar = await add({ title: 'SolarWM: Open Data and Scalable Training', ids: { arxiv: '2609.02886' } })
-    const evoke = await add({ title: 'Alaya-EVOKE: From Linear-Scaling Supervision to Endless World', ids: { arxiv: '2608.13546' } })
+    const rooms = await add({ title: 'Endless Rooms with Flexible Controls', ids: { arxiv: '9907.07534' } })
+    const harbor = await add({ title: 'HarborWM: Shared Data and Staged Training', ids: { arxiv: '9909.02886' } })
+    const marlin = await add({ title: 'Marlin-ROAM: From Sparse-Frame Supervision to Unbounded Scenes', ids: { arxiv: '9908.13546' } })
     const refs = (id, references) => user.call('PUT', `/api/library/items/${id}/references`, { references })
-    assert.equal((await refs(solar.id, [
-      { title: 'Genie 3: A new frontier for world models', year: '2025' },
-      { title: 'Self forcing: Bridging the train-test gap in autoregressive video diffusion', arxiv: '2506.08009' },
-      { title: 'arXiv preprint arXiv:2607.07534', arxiv: '2607.07534' },
+    assert.equal((await refs(harbor.id, [
+      { title: 'Lantern 3: A new baseline for scene models', year: '2025' },
+      { title: 'Step replay: Closing the train-test gap in autoregressive video models', arxiv: '9906.08009' },
+      { title: 'arXiv preprint arXiv:9907.07534', arxiv: '9907.07534' },
       { title: '', year: '2020' },
     ])).data.count, 3, 'an entry with neither title nor identifier is dropped')
-    await refs(evoke.id, [
-      { title: 'Genie 3: A new frontier for world models' },
-      // Cited by title here, by arXiv id in SolarWM's list: one work.
-      { title: 'Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion' },
-      { title: 'Infinite worlds with versatile interactions', year: '2026' },
-      { title: 'Something only Evoke cites', arxiv: '2501.00001' },
+    await refs(marlin.id, [
+      { title: 'Lantern 3: A new baseline for scene models' },
+      // Cited by title here, by arXiv id in HarborWM's list: one work.
+      { title: 'Step Replay: Closing the Train-Test Gap in Autoregressive Video Models' },
+      { title: 'Endless rooms with flexible controls', year: '2026' },
+      { title: 'Something only Marlin cites', arxiv: '9905.00001' },
     ])
-    await refs(lingbot.id, [{ title: 'Self forcing: Bridging the train-test gap in autoregressive video diffusion', arxiv: '2506.08009' }])
+    await refs(rooms.id, [{ title: 'Step replay: Closing the train-test gap in autoregressive video models', arxiv: '9906.08009' }])
     // Concepts of one family on both sides, and one exact concept.
     const concept = body => user.post(`/api/library/collections/${collection}/items`, { kind: 'concept', ...body }).then(result => result.data.item)
-    const wan5 = await concept({ title: 'Wan2.2-5B', conceptType: 'model', family: 'Wan2.2' })
-    const wan14 = await concept({ title: 'Wan 2.2 I2V-A14B', conceptType: 'model', family: 'Wan 2.2' })
-    const sekai = await concept({ title: 'Sekai', conceptType: 'dataset' })
+    const tern4 = await concept({ title: 'Tern3.1-4B', conceptType: 'model', family: 'Tern3.1' })
+    const tern12 = await concept({ title: 'Tern 3.1 I2V-K12B', conceptType: 'model', family: 'Tern 3.1' })
+    const tidepool = await concept({ title: 'Tidepool', conceptType: 'dataset' })
     const link = (kind, from, to, aspect) => user.post(`/api/library/collections/${collection}/links`, { kind, from, to, aspect })
-    await link('builds_on', solar.id, wan5.id, 'base_model')
-    await link('builds_on', evoke.id, wan14.id, 'base_model')
-    await link('trained_on', solar.id, sekai.id, 'training_data')
-    await link('trained_on', evoke.id, sekai.id, 'training_data')
+    await link('builds_on', harbor.id, tern4.id, 'base_model')
+    await link('builds_on', marlin.id, tern12.id, 'base_model')
+    await link('trained_on', harbor.id, tidepool.id, 'training_data')
+    await link('trained_on', marlin.id, tidepool.id, 'training_data')
     // Both "use internal video data": not a shared dependency.
     const internal = await concept({ title: 'internal video data', conceptType: 'dataset' })
-    await link('trained_on', evoke.id, internal.id, 'training_data')
-    await link('trained_on', lingbot.id, internal.id, 'training_data')
+    await link('trained_on', marlin.id, internal.id, 'training_data')
+    await link('trained_on', rooms.id, internal.id, 'training_data')
 
     const { data: map } = await user.get(`/api/library/collections/${collection}/relations`)
     assert.equal(map.papers.length, 3)
     const between = (a, b) => map.pairs.find(entry => [entry.a, entry.b].sort().join() === [a, b].sort().join())
-    const se = between(solar.id, evoke.id)
-    assert.deepEqual(se.shared.map(work => work.title.toLowerCase()).sort(), ['genie 3: a new frontier for world models', 'self forcing: bridging the train-test gap in autoregressive video diffusion'])
-    assert.equal(se.shared.find(work => /self/i.test(work.title)).arxiv, '2506.08009', 'the title-only entry gets the identifier of the other')
-    assert.equal(se.concepts.length, 2)
-    const wan = se.concepts.find(entry => entry.type === 'model')
-    assert.equal(wan.same, false, 'Wan2.2-5B and Wan 2.2 I2V-A14B are one family, not one concept')
-    assert.deepEqual([...wan.a.names, ...wan.b.names].sort(), ['Wan 2.2 I2V-A14B', 'Wan2.2-5B'])
-    assert.deepEqual(wan.a.kinds, ['builds_on'])
-    assert.equal(se.concepts.find(entry => entry.type === 'dataset').same, true)
-    assert.deepEqual(between(solar.id, lingbot.id).cites, [{ from: solar.id, to: lingbot.id }], 'cited by arXiv id')
-    assert.deepEqual(between(evoke.id, lingbot.id).concepts, [], 'generic descriptions link nothing')
-    assert.deepEqual(between(evoke.id, lingbot.id).cites, [{ from: evoke.id, to: lingbot.id }], 'cited by title')
-    assert.equal(between(solar.id, lingbot.id).shared.length, 1, 'Self forcing, cited by both')
-    assert.ok(!map.topWorks.some(work => /Infinite worlds/i.test(work.title)), 'library papers are citations, not shared references')
-    assert.deepEqual(map.topWorks.find(work => /Self/.test(work.title)).citedBy.length, 3)
-    assert.equal(map.papers.find(paper => paper.id === lingbot.id).citedInCollection, 2)
-    assert.equal((await user.get(`/api/library/collections/${collection}/items`)).data.find(entry => entry.id === solar.id).referenceCount, 3)
-    assert.equal((await user.get(`/api/library/items/${evoke.id}/references`)).data.length, 4)
+    const hm = between(harbor.id, marlin.id)
+    assert.deepEqual(hm.shared.map(work => work.title.toLowerCase()).sort(), ['lantern 3: a new baseline for scene models', 'step replay: closing the train-test gap in autoregressive video models'])
+    assert.equal(hm.shared.find(work => /step/i.test(work.title)).arxiv, '9906.08009', 'the title-only entry gets the identifier of the other')
+    assert.equal(hm.concepts.length, 2)
+    const tern = hm.concepts.find(entry => entry.type === 'model')
+    assert.equal(tern.same, false, 'Tern3.1-4B and Tern 3.1 I2V-K12B are one family, not one concept')
+    assert.deepEqual([...tern.a.names, ...tern.b.names].sort(), ['Tern 3.1 I2V-K12B', 'Tern3.1-4B'])
+    assert.deepEqual(tern.a.kinds, ['builds_on'])
+    assert.equal(hm.concepts.find(entry => entry.type === 'dataset').same, true)
+    assert.deepEqual(between(harbor.id, rooms.id).cites, [{ from: harbor.id, to: rooms.id }], 'cited by arXiv id')
+    assert.deepEqual(between(marlin.id, rooms.id).concepts, [], 'generic descriptions link nothing')
+    assert.deepEqual(between(marlin.id, rooms.id).cites, [{ from: marlin.id, to: rooms.id }], 'cited by title')
+    assert.equal(between(harbor.id, rooms.id).shared.length, 1, 'Step replay, cited by both')
+    assert.ok(!map.topWorks.some(work => /Endless rooms/i.test(work.title)), 'library papers are citations, not shared references')
+    assert.deepEqual(map.topWorks.find(work => /Step/.test(work.title)).citedBy.length, 3)
+    assert.equal(map.papers.find(paper => paper.id === rooms.id).citedInCollection, 2)
+    assert.equal((await user.get(`/api/library/collections/${collection}/items`)).data.find(entry => entry.id === harbor.id).referenceCount, 3)
+    assert.equal((await user.get(`/api/library/items/${marlin.id}/references`)).data.length, 4)
   } finally {
     await app.stop()
   }

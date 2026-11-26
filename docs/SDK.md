@@ -231,13 +231,13 @@ From the record come the *AI use* card of Submit → Export and `ai_use_statemen
 }
 
 diff --git a/sections/method.tex b/sections/method.tex
-index 89ff280..ad96835 100644
+index 6273c17..46892a3 100644
 --- a/sections/method.tex
 +++ b/sections/method.tex
 @@ -9,5 +9,5 @@
    \label{eq:loss}
  \end{equation}
- We use a masking ratio of $\rho = 0.75$ as in~\cite{he2022mae}. After
+ We use a masking ratio of $\rho = 0.75$ as in~\cite{ito2022mpr}. After
 -pretraining, the decoder is discarded and a prototype classifier is fitted on
 -the support set.
 +pretraining, we discard the decoder and fit a prototype classifier on the support
@@ -365,7 +365,7 @@ const item = found.fulltext.papers[0].item
 const cited = await paper.cite([item.id], { path: 'sections/method.tex', after: 'the support set' })
 console.log(cited.command, cited.diff)                   // \cite{…}; the proposed BibTeX entry and the proposed \cite
 
-await library.add({ arxiv: '1706.03762', tags: ['transformers'] })
+await library.add({ arxiv: '1706.90417', tags: ['translation'] })
 await library.update(item.id, { addTags: ['few-shot'], appendNote: 'Uses a cosine margin.' })
 await library.link(item.id, { concept: 'Prototype rectification', type: 'method' }, 'proposes')
 await library.local.index()                              // read new PDFs; store missing reference lists
@@ -398,7 +398,7 @@ node miraleaf.mjs accept <proposal-id>       # token of scope full
 
 node miraleaf.mjs library search cosine margin              # saved items, and the pages inside the PDFs here
 node miraleaf.mjs cite <item-id> --in sections/method.tex --after "the support set"
-node miraleaf.mjs library add 1706.03762 --tag transformers
+node miraleaf.mjs library add 1706.90417 --tag translation
 node miraleaf.mjs library import ~/Downloads/papers         # PDFs into the library
 node miraleaf.mjs library index                             # read new PDFs, store reference lists
 node miraleaf.mjs library network                           # who cites whom, what is missing

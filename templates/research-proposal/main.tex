@@ -25,14 +25,14 @@ before any labels are collected, where a pretrained model will fail.
 \end{abstract}
 
 \section{Background and motivation}
-Vision transformers~\citep{dosovitskiy2021vit} pretrained without labels, by
-reconstructing masked patches~\citep{he2022mae} or by
-self-distillation~\citep{caron2021dino}, are now the usual starting point for
+Vision transformers~\citep{dvorak2021patches} pretrained without labels, by
+reconstructing masked patches~\citep{ito2022mpr} or by
+self-distillation~\citep{carrow2021emergent}, are now the usual starting point for
 recognition with few labelled examples. Few-shot methods themselves fall into
 two families: those that compare a query with class prototypes in a learned
-metric space~\citep{vinyals2016matching,snell2017prototypical} and those that
+metric space~\citep{vidal2016pairing,feld2017class} and those that
 learn an initialisation that adapts in a few gradient
-steps~\citep{finn2017maml}. \citet{chen2019closer} showed that a carefully
+steps~\citep{finch2017warm}. \citet{chua2019second} showed that a carefully
 trained baseline with fine-tuning is competitive with both, which points at the
 representation, rather than the adaptation rule, as the place to look.
 

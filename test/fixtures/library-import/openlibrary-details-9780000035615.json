@@ -1,0 +1,23 @@
+{
+ "ISBN:9780000035615": {
+  "bib_key": "ISBN:9780000035615",
+  "info_url": "http://openlibrary.org/books/OL99455783M/Layered_Inference",
+  "preview": "noview",
+  "preview_url": "http://openlibrary.org/books/OL99455783M/Layered_Inference",
+  "thumbnail_url": "https://covers.openlibrary.org/b/id/99183675-S.jpg",
+  "details": {
+   "publishers": [
+    "MIT Press"
+   ],
+   "title": "Layered Inference",
+   "physical_format": "Hardcover",
+   "publish_date": "3 January 2017",
+   "isbn_10": [
+    "0000035610"
+   ],
+   "isbn_13": [
+    "9780000035615"
+   ]
+  }
+ }
+}

@@ -1,0 +1,218 @@
+{
+ "notes": [
+  {
+   "id": "3BBhEp47n7",
+   "invitation": null,
+   "invitations": [
+    "OpenReview.net/Public_Article/DBLP.org/-/Record",
+    "OpenReview.net/Public_Article/-/Edit"
+   ],
+   "content": {
+    "venue": {
+     "value": "CAMSAP 2025"
+    },
+    "venueid": {
+     "value": "OpenReview.net/Public_Article"
+    },
+    "_bibtex": {
+     "value": "@inproceedings{DBLP:conf/camsap/Valcourt25,\n  author={Rémi Valcourt},\n  title={Translation: Self-Alignment Without Recurrence},\n  year={2025},\n  cdate={1735689600000},\n  pages={318-322},\n  url={https://doi.org/10.5555/CAMSAP.2025.99423977},\n  booktitle={CAMSAP},\n  crossref={conf/camsap/2025}\n}\n"
+    },
+    "title": {
+     "value": "Translation: Self-Alignment Without Recurrence"
+    },
+    "authors": {
+     "value": [
+      {
+       "fullname": "Rémi Valcourt",
+       "username": "~Rémi_Valcourt1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "FDUyWSGiVb",
+   "invitation": null,
+   "invitations": [
+    "NeurIPS.cc/2025/Conference/-/Submission",
+    "NeurIPS.cc/2025/Conference/-/Post_Submission",
+    "NeurIPS.cc/2025/Conference/Submission99518/-/Full_Submission",
+    "NeurIPS.cc/2025/Conference/-/Edit",
+    "NeurIPS.cc/2025/Conference/Submission99518/-/Camera_Ready_Revision"
+   ],
+   "content": {
+    "venue": {
+     "value": "NeurIPS 2025 spotlight"
+    },
+    "_bibtex": {
+     "value": "@inproceedings{\nzhao2025tensor,\ntitle={Tensor Product Translation Without Recurrence},\nauthor={Yiran Zhao and Yufei Lin and Huiying Yue and Zhe Qian and Yan Yu and Quan Gong and Anders C Yau},\nbooktitle={The Thirty-ninth Annual Conference on Neural Information Processing Systems},\nyear={2025},\nurl={https://openreview.net/forum?id=FDUyWSGiVb}\n}"
+    },
+    "title": {
+     "value": "Tensor Product Translation Without Recurrence"
+    },
+    "venueid": {
+     "value": "NeurIPS.cc/2025/Conference"
+    },
+    "authors": {
+     "value": [
+      "Yiran Zhao",
+      "Yufei Lin",
+      "Huiying Yue",
+      "Zhe Qian",
+      "Yan Yu",
+      "Quan Gong",
+      "Anders C Yau"
+     ]
+    }
+   }
+  },
+  {
+   "id": "p3qoFj76cY",
+   "invitation": null,
+   "invitations": [
+    "DBLP.org/-/Record",
+    "DBLP.org/-/Edit",
+    "DBLP.org/-/Author_Coreference"
+   ],
+   "content": {
+    "venue": {
+     "value": "CoRR 2025"
+    },
+    "venueid": {
+     "value": "dblp.org/journals/CORR/2025"
+    },
+    "_bibtex": {
+     "value": "@article{DBLP:journals/corr/abs-2501-96425,\n  publtype={informal},\n  author={Yiran Zhao and Yufei Lin and Huiying Yue and Zhe Qian and Yan Yu and Quan Gong and Anders Chi-Chung Yau},\n  title={Tensor Product Translation Without Recurrence},\n  year={2025},\n  month={January},\n  cdate={1735689600000},\n  journal={CoRR},\n  volume={abs/2501.96425},\n  url={https://doi.org/10.48550/arXiv.2501.96425}\n}\n"
+    },
+    "title": {
+     "value": "Tensor Product Translation Without Recurrence"
+    },
+    "authors": {
+     "value": [
+      "Yiran Zhao",
+      "Yufei Lin",
+      "Huiying Yue",
+      "Zhe Qian",
+      "Yan Yu",
+      "Quan Gong",
+      "Anders Chi-Chung Yau"
+     ]
+    }
+   }
+  },
+  {
+   "id": "NFVDpVvB6T",
+   "invitation": null,
+   "invitations": [
+    "ICML.cc/2025/Workshop/ES-FoMo-III/-/Submission",
+    "ICML.cc/2025/Workshop/ES-FoMo-III/-/Post_Submission",
+    "ICML.cc/2025/Workshop/ES-FoMo-III/-/Edit",
+    "ICML.cc/2025/Workshop/ES-FoMo-III/Submission99/-/Camera_Ready"
+   ],
+   "content": {
+    "venue": {
+     "value": "ES-FoMo III"
+    },
+    "venueid": {
+     "value": "ICML.cc/2025/Workshop/ES-FoMo-III"
+    },
+    "_bibtex": {
+     "value": "@inproceedings{\nzhao2025tensor,\ntitle={Tensor Product Translation Without Recurrence},\nauthor={Yiran Zhao and Yufei Lin and Huiying Yue and Zhe Qian and Yan Yu and Quan Gong and Anders C Yau},\nbooktitle={ES-FoMo III: 3rd Workshop on Efficient Systems for Foundation Models},\nyear={2025},\nurl={https://openreview.net/forum?id=NFVDpVvB6T}\n}"
+    },
+    "title": {
+     "value": "Tensor Product Translation Without Recurrence"
+    },
+    "authors": {
+     "value": [
+      "Yiran Zhao",
+      "Yufei Lin",
+      "Huiying Yue",
+      "Zhe Qian",
+      "Yan Yu",
+      "Quan Gong",
+      "Anders C Yau"
+     ]
+    }
+   }
+  },
+  {
+   "id": "JFElQsDMuF",
+   "invitation": null,
+   "invitations": [
+    "ICML.cc/2025/Conference/-/Submission",
+    "ICML.cc/2025/Conference/-/Post_Submission",
+    "ICML.cc/2025/Conference/Submission99679/-/Full_Submission",
+    "ICML.cc/2025/Conference/-/Edit"
+   ],
+   "content": {
+    "venue": {
+     "value": "Submitted to ICML 2025"
+    },
+    "_bibtex": {
+     "value": "@misc{\nanonymous2025tensor,\ntitle={Tensor Product Translation Without Recurrence},\nauthor={Anonymous},\nyear={2025},\nurl={https://openreview.net/forum?id=JFElQsDMuF}\n}"
+    },
+    "title": {
+     "value": "Tensor Product Translation Without Recurrence"
+    },
+    "venueid": {
+     "value": "ICML.cc/2025/Conference/Rejected_Submission"
+    },
+    "authors": {
+     "value": [
+      "Yiran Zhao",
+      "Yufei Lin",
+      "Huiying Yue",
+      "Zhe Qian",
+      "Yan Yu",
+      "Quan Gong",
+      "Anders C Yau"
+     ]
+    }
+   }
+  },
+  {
+   "id": "1sQjfMgWJd",
+   "invitation": null,
+   "invitations": [
+    "OpenReview.net/Public_Article/DBLP.org/-/Record",
+    "OpenReview.net/Public_Article/-/Edit",
+    "OpenReview.net/Public_Article/-/Authorship_Claim"
+   ],
+   "content": {
+    "venue": {
+     "value": "ICLR 2026"
+    },
+    "venueid": {
+     "value": "OpenReview.net/Public_Article"
+    },
+    "_bibtex": {
+     "value": "@inproceedings{DBLP:conf/iclr/ZadehZLZ26,\n  author={Samir Zand Zadeh and Xinyi Zhong and Siyu Lan and Dongmei Zhuo},\n  title={Translation Smoothing Without Recurrence For Unlearning},\n  year={2026},\n  cdate={1767225600000},\n  url={https://proceedings.iclr.cc/paper_files/paper/2026/hash/9a40cce27f6130d84be1a95c0d27e3b8-Abstract-Conference.html},\n  booktitle={ICLR},\n  crossref={conf/iclr/2026}\n}\n"
+    },
+    "title": {
+     "value": "Translation Smoothing Without Recurrence For Unlearning"
+    },
+    "authors": {
+     "value": [
+      {
+       "fullname": "Samir Zand Zadeh",
+       "username": "~Samir_Zand_Zadeh1"
+      },
+      {
+       "fullname": "Xinyi Zhong",
+       "username": ""
+      },
+      {
+       "fullname": "Siyu Lan",
+       "username": ""
+      },
+      {
+       "fullname": "Dongmei Zhuo",
+       "username": "~Dongmei_Zhuo1"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "count": 6
+}

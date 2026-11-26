@@ -47,14 +47,14 @@ test('desktop library: local PDF store, imports, WebDAV sync between two compute
   const server = 'https://miraleaf.example.org'
   try {
     // Download through a redirect; the same bytes for another item share one file.
-    const entry = await a.download(server, 'arxiv:1706.03762', `${base}/redirect`)
+    const entry = await a.download(server, 'arxiv:1706.90417', `${base}/redirect`)
     assert.equal(entry.size, pdf('paper').length)
     assert.equal(fs.readFileSync(a.pdfPath(entry.hash)).toString(), pdf('paper').toString())
     await a.download(server, 'doi:10.1/copy', `${base}/paper.pdf`)
     assert.equal(fs.readdirSync(path.join(roots[0], 'pdfs')).length, 1)
-    assert.deepEqual(Object.keys(await a.status(server, ['arxiv:1706.03762', 'url:none'])), ['arxiv:1706.03762', 'url:none'])
+    assert.deepEqual(Object.keys(await a.status(server, ['arxiv:1706.90417', 'url:none'])), ['arxiv:1706.90417', 'url:none'])
     assert.equal((await a.status(server, ['url:none']))['url:none'], null)
-    assert.equal((await a.status('https://other.example', ['arxiv:1706.03762']))['arxiv:1706.03762'], null, 'entries are per server')
+    assert.equal((await a.status('https://other.example', ['arxiv:1706.90417']))['arxiv:1706.90417'], null, 'entries are per server')
 
     // An item whose identity changed takes its PDF along; an entry already under the new identity is kept; nothing to move is said so.
     await a.download(server, 'title:a draft title', `${base}/paper.pdf`)
@@ -62,7 +62,7 @@ test('desktop library: local PDF store, imports, WebDAV sync between two compute
     assert.deepEqual(Object.entries(await a.status(server, ['title:a draft title', 'title:the final title'])).map(([key, value]) => [key, value?.hash ?? null]), [['title:a draft title', null], ['title:the final title', entry.hash]])
     assert.equal((await a.locate(server, 'title:the final title')).key, 'title:the final title')
     assert.equal(await a.rekey(server, 'title:a draft title', 'title:the final title'), false)
-    assert.equal(await a.rekey(server, 'title:the final title', 'arxiv:1706.03762'), true, 'the other entry stays as it is')
+    assert.equal(await a.rekey(server, 'title:the final title', 'arxiv:1706.90417'), true, 'the other entry stays as it is')
     assert.equal((await a.status(server, ['title:the final title']))['title:the final title'], null)
     assert.equal(fs.readdirSync(path.join(roots[0], 'pdfs')).length, 1)
 
@@ -88,19 +88,19 @@ test('desktop library: local PDF store, imports, WebDAV sync between two compute
     assert.ok(found && fs.existsSync(found.file), 'fetched on demand')
     const pulled = await b.sync()
     assert.equal(pulled.pulled, 2)
-    assert.ok((await b.status(server, ['arxiv:1706.03762']))['arxiv:1706.03762'])
+    assert.ok((await b.status(server, ['arxiv:1706.90417']))['arxiv:1706.90417'])
 
     // A tampered remote file is rejected.
     const [hashName] = [...dav.keys()].filter(key => key.startsWith('pdfs/') && key.endsWith('.pdf'))
     dav.set(hashName, pdf('tampered'))
     fs.rmSync(path.join(roots[1], 'pdfs'), { recursive: true })
     const third = createPdfStore({ root: () => roots[1], webdav: () => webdav })
-    const victims = await Promise.all(['arxiv:1706.03762', 'doi:10.1/paywalled'].map(key => third.locate(server, key)))
+    const victims = await Promise.all(['arxiv:1706.90417', 'doi:10.1/paywalled'].map(key => third.locate(server, key)))
     assert.equal(victims.filter(Boolean).length, 1, 'the tampered PDF is not accepted')
 
     await a.remove(server, 'doi:10.1/copy')
     assert.equal((await a.status(server, ['doi:10.1/copy']))['doi:10.1/copy'], null)
-    assert.ok((await a.status(server, ['arxiv:1706.03762']))['arxiv:1706.03762'], 'the shared file stays for the other entry')
+    assert.ok((await a.status(server, ['arxiv:1706.90417']))['arxiv:1706.90417'], 'the shared file stays for the other entry')
   } finally {
     await close()
     for (const root of roots) fs.rmSync(root, { recursive: true, force: true })

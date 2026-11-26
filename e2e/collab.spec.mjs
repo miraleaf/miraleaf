@@ -92,7 +92,7 @@ test('two people edit, comment, review agent proposals and link evidence togethe
     steps: [
       { tool: 'get_user_context' },
       { tool: 'read_file', input: { path: 'sections/method.tex' } },
-      { tool: 'propose_edit', input: { path: 'sections/method.tex', rationale: 'Use a more precise verb and keep the citation.', edits: [{ old_text: 'We use a masking ratio of', new_text: 'Following MAE, we adopt a masking ratio of' }] } },
+      { tool: 'propose_edit', input: { path: 'sections/method.tex', rationale: 'Use a more precise verb and keep the citation.', edits: [{ old_text: 'We use a masking ratio of', new_text: 'Following MPR, we adopt a masking ratio of' }] } },
     ],
     final: 'I proposed one edit to sections/method.tex — please review the diff.',
   }
@@ -100,12 +100,12 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await alice.locator('.compose-box textarea').press('Enter')
   await expect(alice.locator('.msg.assistant').last()).toContainText('I proposed one edit', { timeout: 90_000 })
   await expect(alice.locator('.review-card')).toHaveCount(1)
-  await expect(alice.locator('.review-card .hunk-body .add')).toContainText('Following MAE')
+  await expect(alice.locator('.review-card .hunk-body .add')).toContainText('Following MPR')
   await snap(alice, '04-agent-proposal')
   await alice.locator('.review-card').getByRole('button', { name: 'Accept all' }).click()
-  await expect.poll(() => editorText(alice)).toContain('Following MAE, we adopt a masking ratio')
+  await expect.poll(() => editorText(alice)).toContain('Following MPR, we adopt a masking ratio')
   await bob.locator('.tree-row', { hasText: 'method.tex' }).click()
-  await expect.poll(() => editorText(bob), { timeout: 5000 }).toContain('Following MAE, we adopt a masking ratio')
+  await expect.poll(() => editorText(bob), { timeout: 5000 }).toContain('Following MPR, we adopt a masking ratio')
 
   // Register a claim from a selection and see it in the graph.
   await alice.locator('.tree-row', { hasText: 'experiments.tex' }).click()
@@ -128,7 +128,7 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await alice.keyboard.type('Today, ')
   await alice.keyboard.press('ControlOrMeta+Enter')
   await bob.locator('.tree-row', { hasText: 'introduction.tex' }).click()
-  await expect.poll(() => editorText(bob), { timeout: 8000 }).toContain('Today, Self-supervised pretraining has become the default way to obtain transferable\nvisual features~\\cite{he2022mae,caron2021dino}')
+  await expect.poll(() => editorText(bob), { timeout: 8000 }).toContain('Today, Self-supervised pretraining has become the default way to obtain transferable\nvisual features~\\cite{ito2022mpr,carrow2021emergent}')
   await snap(alice, '06-visual')
 
   // Viewers cannot type.

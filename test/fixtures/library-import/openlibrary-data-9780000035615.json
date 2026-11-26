@@ -1,0 +1,49 @@
+{
+ "ISBN:9780000035615": {
+  "url": "http://openlibrary.org/books/OL99455783M/Layered_Inference",
+  "key": "/books/OL99455783M",
+  "title": "Layered Inference",
+  "authors": [
+   {
+    "url": "http://openlibrary.org/authors/OL99402121A/Iris_Goodwin",
+    "name": "Iris Goodwin"
+   },
+   {
+    "url": "http://openlibrary.org/authors/OL99781605A/Yusuf_Benali",
+    "name": "Yusuf Benali"
+   },
+   {
+    "url": "http://openlibrary.org/authors/OL99402122A/Anton_Courtois",
+    "name": "Anton Courtois"
+   },
+   {
+    "url": "http://openlibrary.org/authors/OL99063937A/Felix_Bachmann",
+    "name": "Felix Bachmann"
+   }
+  ],
+  "number_of_pages": 792,
+  "identifiers": {
+   "wikidata": [
+    "Q99986935"
+   ],
+   "amazon": [
+    "B0990000X4"
+   ],
+   "isbn_10": [
+    "0000035610"
+   ],
+   "isbn_13": [
+    "9780000035615"
+   ],
+   "openlibrary": [
+    "OL99455783M"
+   ]
+  },
+  "publishers": [
+   {
+    "name": "MIT Press"
+   }
+  ],
+  "publish_date": "3 January 2017"
+ }
+}

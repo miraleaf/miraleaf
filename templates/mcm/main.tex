@@ -117,7 +117,7 @@ $x_{ij}$ & 1 if zone $i$ is served by the station in zone $j$, otherwise 0 \\
 
 \section{The placement model}
 \label{sec:model}
-We minimise the demand-weighted walking distance~\cite{hakimi1964optimum}:
+We minimise the demand-weighted walking distance~\cite{halvorsen1964minimum}:
 \begin{equation}
 \min \sum_{i \in I} \sum_{j \in I} w_i \, d_{ij} \, x_{ij}
 \label{eq:objective}
@@ -132,7 +132,7 @@ x_{ij}, \; y_j &\in \{0, 1\}.
 Each zone is assigned to exactly one station, only zones with a station can
 serve, and exactly $p$ stations are built. With 60 zones the integer programme
 has 3660 binary variables and is solved to optimality in seconds; larger
-districts would need the heuristics surveyed by \cite{daskin2013network}.
+districts would need the heuristics surveyed by \cite{dalgaard2013siting}.
 
 \section{Estimating demand}
 \label{sec:demand}

@@ -34,7 +34,7 @@ const toolCaller = (app, projectId, token, headers = {}) => async (tool, body = 
 const PAPER = `\\documentclass{article}
 \\begin{document}
 \\section{Introduction}
-Masked autoencoders learn strong visual features~\\cite{he2022mae}. Transformers dominate language modelling \\cite{vaswani2017attention}.
+Masked patch recovery learns strong visual features~\\cite{ito2022mpr}. Transformers dominate language modelling \\cite{brandao2017translation}.
 
 \\section{Results}
 Our method reaches 68.4\\% accuracy on the benchmark, a gain of 2.1 points over the baseline.
@@ -45,16 +45,16 @@ We leave larger models to future work.
 \\bibliography{refs}
 \\end{document}
 `
-const REFS = `@inproceedings{he2022mae,
-  title = {Masked Autoencoders Are Scalable Vision Learners},
-  author = {He, Kaiming and Chen, Xinlei},
+const REFS = `@inproceedings{ito2022mpr,
+  title = {Masked Patch Recovery Scales Visual Pretraining},
+  author = {Ito, Hanae and Albers, Corin},
   booktitle = {CVPR},
   year = {2022}
 }
 
-@article{vaswani2017attention,
-  title = {Attention Is All You Need},
-  author = {Vaswani, Ashish},
+@article{brandao2017translation,
+  title = {Translation Without Recurrence},
+  author = {Brand{\\~a}o, Mateus},
   journal = {Advances in Neural Information Processing Systems},
   year = {2017}
 }
@@ -84,8 +84,8 @@ test('words written anew, statements named, run logs and citations read', () => 
   assert.equal(found[0].hash, citationsIn('We follow prior work~\\cite{a,b,d}.')[0].hash)
 
   // An entry against its record.
-  assert.deepEqual(compareEntry({ title: 'Attention is all you need', authors: ['Ashish Vaswani'], date: '2017' }, { title: 'Attention Is All You Need', authors: ['Ashish Vaswani', 'Noam Shazeer'], date: '2017' }), { fields: [], notes: [] })
-  assert.deepEqual(compareEntry({ title: 'Deep Learning', authors: ['Jane Smith'], date: '2010' }, { title: 'Deep Learning', authors: ['Yann LeCun'], date: '2015' }).fields.map(field => field.field), ['authors', 'year'])
+  assert.deepEqual(compareEntry({ title: 'Translation without recurrence', authors: ['Mateus Brandão'], date: '2017' }, { title: 'Translation Without Recurrence', authors: ['Mateus Brandão', 'Ingrid Solheim'], date: '2017' }), { fields: [], notes: [] })
+  assert.deepEqual(compareEntry({ title: 'Layered Inference', authors: ['Jane Smith'], date: '2010' }, { title: 'Layered Inference', authors: ['Yara Lecomte'], date: '2015' }).fields.map(field => field.field), ['authors', 'year'])
 })
 
 test('the AI-use record of a database from before it began', () => {
@@ -131,7 +131,7 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
 
     const edit = await call('propose_edit', { path: 'main.tex', rationale: 'clearer', edits: [{ old_text: 'We leave larger models to future work.', new_text: 'We leave larger models and longer schedules to future work.' }] })
     assert.equal(edit.status, 200)
-    const other = await call('propose_edit', { path: 'main.tex', rationale: 'bolder', edits: [{ old_text: 'Masked autoencoders learn strong', new_text: 'Masked autoencoders always learn the strongest' }] })
+    const other = await call('propose_edit', { path: 'main.tex', rationale: 'bolder', edits: [{ old_text: 'Masked patch recovery learns strong', new_text: 'Masked patch recovery always learns the strongest' }] })
     const { data: open } = await alice.get(`/api/projects/${projectId}/proposals?status=open`)
     assert.deepEqual(open.map(proposal => proposal.agentLabel), ['Claude Code 2.1.316 (claude-opus-5-5)', 'Claude Code 2.1.316 (claude-opus-5-5)'])
     // Proposed and not yet accepted is AI use too: the draft names it, and says to draft again before submitting.
@@ -167,7 +167,7 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
   author = {Smith, Jane},
   journal = {Journal of Examples},
   year = {2020},
-  doi = {10.1234/borrowed}
+  doi = {10.5555/borrowed}
 }
 
 @article{ghost2021,
@@ -195,12 +195,12 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
     const work = (title, authors, year, doi, venue) => ({ DOI: doi, title: [title], author: authors.map(([given, family]) => ({ given, family })), 'container-title': [venue], issued: { 'date-parts': [[year]] }, type: 'journal-article' })
     const stubFetch = async address => {
       const url = String(address)
-      if (url.includes('api.crossref.org/works/10.1234%2Fborrowed')) return Response.json({ message: work('Protein Folding in Crowded Cells', [['Ann', 'Other']], 2019, '10.1234/borrowed', 'Biophysics') })
+      if (url.includes('api.crossref.org/works/10.5555%2Fborrowed')) return Response.json({ message: work('Protein Folding in Crowded Cells', [['Ann', 'Other']], 2019, '10.5555/borrowed', 'Biophysics') })
       if (url.includes('export.arxiv.org/api/query?id_list=2399.99999')) return new Response(atom)
       if (url.includes('arxiv.org/abs/2399.99999')) return new Response('not found', { status: 404 })
-      if (url.includes('api.crossref.org/works?query.bibliographic=Masked')) return Response.json({ message: { items: [work('Masked Autoencoders Are Scalable Vision Learners', [['Kaiming', 'He'], ['Xinlei', 'Chen']], 2022, '10.1109/cvpr52688.2022.01553', 'CVPR')] } })
+      if (url.includes('api.crossref.org/works?query.bibliographic=Masked')) return Response.json({ message: { items: [work('Masked Patch Recovery Scales Visual Pretraining', [['Hanae', 'Ito'], ['Corin', 'Albers']], 2022, '10.5555/cvpr.2022.01553', 'CVPR')] } })
       // The entry's year is 2017; the record (a journal reprint) says 2020: three years apart.
-      if (url.includes('api.crossref.org/works?query.bibliographic=Attention')) return Response.json({ message: { items: [work('Attention Is All You Need', [['Ashish', 'Vaswani']], 2020, '10.5555/example', 'Advances in Neural Information Processing Systems')] } })
+      if (url.includes('api.crossref.org/works?query.bibliographic=Translation')) return Response.json({ message: { items: [work('Translation Without Recurrence', [['Mateus', 'Brandão']], 2020, '10.5555/example', 'Advances in Neural Information Processing Systems')] } })
       if (url.includes('export.arxiv.org/api/query?search_query')) return new Response(atom)
       if (url.includes('api.crossref.org')) return Response.json({ message: { items: [] } })
       if (url.includes('sparql.dblp.org')) return Response.json({ results: { bindings: [] } })
@@ -212,23 +212,23 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
     const user = app.sql.get('SELECT id, name FROM users WHERE email=?', 'alice-research@example.com')
     const result = await audit.run(user, projectId, {})
     const status = Object.fromEntries(result.entries.map(entry => [entry.key, entry.status]))
-    assert.deepEqual(status, { he2022mae: 'verified', vaswani2017attention: 'mismatch', smith2020wrong: 'hijacked', ghost2021: 'not-found', wang2019zh: 'unverifiable', fake2023arxiv: 'not-found' })
-    const vaswani = result.entries.find(entry => entry.key === 'vaswani2017attention')
-    assert.deepEqual(vaswani.fields.map(field => [field.field, field.entry, field.record]), [['year', '2017', '2020']])
-    assert.match(vaswani.fix, /^@article\{vaswani2017attention,[\s\S]*year +=\s\{2020\}/)
+    assert.deepEqual(status, { ito2022mpr: 'verified', brandao2017translation: 'mismatch', smith2020wrong: 'hijacked', ghost2021: 'not-found', wang2019zh: 'unverifiable', fake2023arxiv: 'not-found' })
+    const brandao = result.entries.find(entry => entry.key === 'brandao2017translation')
+    assert.deepEqual(brandao.fields.map(field => [field.field, field.entry, field.record]), [['year', '2017', '2020']])
+    assert.match(brandao.fix, /^@article\{brandao2017translation,[\s\S]*year +=\s\{2020\}/)
     assert.match(result.entries.find(entry => entry.key === 'smith2020wrong').reason, /Protein Folding in Crowded Cells/)
 
     // The Submit checks carry the audit; a person confirms the Chinese entry by hand.
     const ids = async () => (await alice.get(`/api/projects/${projectId}/submission`)).data.findings.filter(item => item.id.startsWith('bibaudit')).map(item => [item.id, item.level])
-    assert.deepEqual(await ids(), [['bibaudit.hijacked.smith2020wrong', 'error'], ['bibaudit.mismatch.vaswani2017attention', 'warn'], ['bibaudit.notfound.ghost2021', 'warn'], ['bibaudit.notfound.fake2023arxiv', 'warn'], ['bibaudit.unverifiable', 'info']])
+    assert.deepEqual(await ids(), [['bibaudit.hijacked.smith2020wrong', 'error'], ['bibaudit.mismatch.brandao2017translation', 'warn'], ['bibaudit.notfound.ghost2021', 'warn'], ['bibaudit.notfound.fake2023arxiv', 'warn'], ['bibaudit.unverifiable', 'info']])
     // Confirming is a person's: an agent token cannot reach the route.
     assert.equal((await fetch(`${app.base}/api/projects/${projectId}/bibliography/audit/confirm`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ key: 'wang2019zh' }) })).status, 403)
     const confirmed = (await alice.post(`/api/projects/${projectId}/bibliography/audit/confirm`, { key: 'wang2019zh', note: 'CNKI' })).data
     assert.equal(confirmed.entries.find(entry => entry.key === 'wang2019zh').status, 'confirmed')
     assert.ok(!(await ids()).some(([id]) => id === 'bibaudit.unverifiable'))
     // An entry that changes is not verified any more until it is checked again.
-    await upload(alice, projectId, 'refs.bib', (await fileText(alice, projectId, 'refs.bib')).replace('He, Kaiming and Chen, Xinlei', 'He, Kaiming'))
-    assert.equal((await alice.get(`/api/projects/${projectId}/bibliography/audit`)).data.entries.find(entry => entry.key === 'he2022mae').status, 'unchecked')
+    await upload(alice, projectId, 'refs.bib', (await fileText(alice, projectId, 'refs.bib')).replace('Ito, Hanae and Albers, Corin', 'Ito, Hanae'))
+    assert.equal((await alice.get(`/api/projects/${projectId}/bibliography/audit`)).data.entries.find(entry => entry.key === 'ito2022mpr').status, 'unchecked')
     // The tool is offered to agents.
     assert.ok((await (await fetch(`${app.base}/api/sdk/projects/${projectId}/tools`, { headers: { authorization: `Bearer ${token}` } })).json()).some(tool => tool.name === 'bib_audit'))
   })
@@ -236,33 +236,33 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
   await t.test('cited works held to the sentences that cite them', async () => {
     const { data: contexts } = await call('citation_contexts', {})
     assert.deepEqual(contexts.citations.map(item => [item.line, item.works.map(work => work.key), item.sentence]), [
-      [4, ['he2022mae'], 'Masked autoencoders learn strong visual features~\\cite{he2022mae}.'],
-      [4, ['vaswani2017attention'], 'Transformers dominate language modelling \\cite{vaswani2017attention}.'],
+      [4, ['ito2022mpr'], 'Masked patch recovery learns strong visual features~\\cite{ito2022mpr}.'],
+      [4, ['brandao2017translation'], 'Transformers dominate language modelling \\cite{brandao2017translation}.'],
     ])
-    assert.equal(contexts.citations[0].works[0].title, 'Masked Autoencoders Are Scalable Vision Learners')
+    assert.equal(contexts.citations[0].works[0].title, 'Masked Patch Recovery Scales Visual Pretraining')
     // A verdict needs the passage; the passage is checked against the pages that were read.
-    assert.equal((await call('citation_record', { path: 'main.tex', key: 'he2022mae', verdict: 'supported' })).status, 400)
-    const page = 'Abstract. This paper shows that masked autoencoders (MAE) are scalable self-supervised learners for computer vision and learn strong visual representations.'
-    const supported = await call('citation_record', { path: 'main.tex', key: 'he2022mae', verdict: 'supported', quote: 'masked autoencoders (MAE) are scalable self-supervised learners for computer vision', page: 1, pages: [page] })
+    assert.equal((await call('citation_record', { path: 'main.tex', key: 'ito2022mpr', verdict: 'supported' })).status, 400)
+    const page = 'Abstract. This paper shows that masked patch recovery (MPR) is a scalable self-supervised objective for visual pretraining and yields strong visual representations.'
+    const supported = await call('citation_record', { path: 'main.tex', key: 'ito2022mpr', verdict: 'supported', quote: 'masked patch recovery (MPR) is a scalable self-supervised objective for visual pretraining', page: 1, pages: [page] })
     assert.deepEqual([supported.data.verdict, supported.data.quoteFound], ['supported', 'exact'])
-    const doubt = await call('citation_record', { path: 'main.tex', key: 'vaswani2017attention', verdict: 'unsupported', note: 'The paper is about machine translation; it says nothing about dominance in language modelling.' })
+    const doubt = await call('citation_record', { path: 'main.tex', key: 'brandao2017translation', verdict: 'unsupported', note: 'The paper is about machine translation; it says nothing about dominance in language modelling.' })
     assert.ok(doubt.data.commentId)
     const { data: threads } = await alice.get(`/api/projects/${projectId}/comments`)
     const thread = threads.find(comment => comment.id === doubt.data.commentId)
-    assert.match(thread.content, /Citation check · vaswani2017attention: 不支持 \/ not supported/)
+    assert.match(thread.content, /Citation check · brandao2017translation: 不支持 \/ not supported/)
     assert.equal(thread.agentLabel, 'Claude Code 2.1.316 (claude-opus-5-5)')
     const findings = async () => (await alice.get(`/api/projects/${projectId}/submission`)).data.findings.filter(item => item.id.startsWith('citecheck'))
-    assert.deepEqual((await findings()).map(item => [item.id, item.level]), [['citecheck.vaswani2017attention.4', 'warn'], ['citecheck.summary', 'info']])
+    assert.deepEqual((await findings()).map(item => [item.id, item.level]), [['citecheck.brandao2017translation.4', 'warn'], ['citecheck.summary', 'info']])
     // The authors settle it by resolving the thread.
     await alice.patch(`/api/projects/${projectId}/comments/${doubt.data.commentId}`, { resolved: true })
     assert.deepEqual((await findings()).map(item => item.id), ['citecheck.summary'])
     // A citation added to the sentence keeps its verdict; changed words lose it.
     let source = await fileText(alice, projectId, 'main.tex')
-    await upload(alice, projectId, 'main.tex', source.replace('~\\cite{he2022mae}', '~\\cite{he2022mae,vaswani2017attention}'))
-    assert.equal((await call('citation_contexts', { key: 'he2022mae' })).data.citations[0].works[0].verdict.verdict, 'supported')
+    await upload(alice, projectId, 'main.tex', source.replace('~\\cite{ito2022mpr}', '~\\cite{ito2022mpr,brandao2017translation}'))
+    assert.equal((await call('citation_contexts', { key: 'ito2022mpr' })).data.citations[0].works[0].verdict.verdict, 'supported')
     source = await fileText(alice, projectId, 'main.tex')
-    await upload(alice, projectId, 'main.tex', source.replace('learn strong visual features', 'learn useful visual features'))
-    assert.equal((await call('citation_contexts', { key: 'he2022mae' })).data.citations[0].works[0].verdict, undefined)
+    await upload(alice, projectId, 'main.tex', source.replace('learns strong visual features', 'learns useful visual features'))
+    assert.equal((await call('citation_contexts', { key: 'ito2022mpr' })).data.citations[0].works[0].verdict, undefined)
   })
 
   await t.test('runs of an experiment loop in the graph; claims checked by agents, confirmed by people', async () => {

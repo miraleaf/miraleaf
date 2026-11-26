@@ -30,7 +30,7 @@ test('CLI and Python logger push runs linked to the current git commit', { timeo
     assert.match(out, /logged run baseline-1/)
     const python = `import sys; sys.path.insert(0, ${JSON.stringify(path.join(root, 'sdk'))})
 from miraleaf_logger import log_run
-print(log_run("mae-1", metrics={"acc": 0.684}, datasets=[("miniImageNet", "v2")], artifacts=[{"title": "Main table", "label": "tab:main"}]))`
+print(log_run("mpr-1", metrics={"acc": 0.684}, datasets=[("miniImageNet", "v2")], artifacts=[{"title": "Main table", "label": "tab:main"}]))`
     await run('python3', ['-c', python], env)
     const graph = (await user.get(`/api/projects/${projectId}/ontology`)).data
     const commits = graph.nodes.filter(node => node.kind === 'commit')

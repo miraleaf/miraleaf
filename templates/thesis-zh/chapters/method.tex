@@ -7,7 +7,7 @@
   \mathcal{L}(\theta,\phi) = \frac{1}{|M|}\sum_{i \in M} \lVert g_\phi(f_\theta(x_{\setminus M}))_i - x_i \rVert_2^2 .
   \label{eq:loss}
 \end{equation}
-掩码比例 $\rho$ 是方法的主要设置。本文参照文献\cite{he2022mae}取 $\rho = 0.75$，并在第~\ref{ch:experiments}~章中改变其取值。
+掩码比例 $\rho$ 是方法的主要设置。本文参照文献\cite{ito2022mpr}取 $\rho = 0.75$，并在第~\ref{ch:experiments}~章中改变其取值。
 
 \section{小样本分类器}
 预训练结束后丢弃解码器。对每个任务，取各类支持样本特征的均值作为该类的原型，查询样本归入最近的原型所在的类别。

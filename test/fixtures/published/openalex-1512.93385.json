@@ -1,8 +1,8 @@
 {
- "id": "https://openalex.org/W2896457183",
- "doi": "https://doi.org/10.48550/arxiv.1810.04805",
- "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
- "publication_year": 2018,
+ "id": "https://openalex.org/W9949650786",
+ "doi": "https://doi.org/10.48550/arxiv.1512.93385",
+ "title": "Deep Shortcut Networks for Image Recognition",
+ "publication_year": 2015,
  "type": "preprint",
  "biblio": {
   "volume": null,
@@ -13,7 +13,7 @@
  "locations": [
   {
    "doi": null,
-   "landing_page_url": "http://arxiv.org/abs/1810.04805",
+   "landing_page_url": "http://arxiv.org/abs/1512.93385",
    "version": "submittedVersion",
    "raw_source_name": null,
    "source": {
@@ -22,8 +22,8 @@
    }
   },
   {
-   "doi": "https://doi.org/10.48550/arxiv.1810.04805",
-   "landing_page_url": "https://doi.org/10.48550/arxiv.1810.04805",
+   "doi": "https://doi.org/10.48550/arxiv.1512.93385",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.1512.93385",
    "version": null,
    "raw_source_name": null,
    "source": {

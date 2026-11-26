@@ -815,7 +815,7 @@ async function firstPageText(url) {
  */
 async function completeFromPdf(hash, item, trustArxiv) {
   try {
-    const named = normalizeArxiv(item.title) // a file saved as "2104.08821.pdf"
+    const named = normalizeArxiv(item.title) // a file saved as "1706.90417.pdf"
     const ids = named ? { arxiv: named, doi: null } : paperIdsInText(await firstPageText(`miraleaf-library://pdf/${hash}.pdf`))
     const resolved = ids.arxiv || ids.doi ? await post('/api/library/resolve', ids.arxiv ? { arxiv: ids.arxiv } : { doi: ids.doi }) : null
     const agrees = resolved?.title && (titleOverlap(resolved.title, item.title) >= 0.6 || (ids.arxiv && (named || trustArxiv)))

@@ -1,0 +1,18 @@
+{
+ "ISBN:9787000042322": {
+  "url": "http://openlibrary.org/books/OL99727123M/Example_Machine_Learning_Course_(Chinese_Edition)",
+  "key": "/books/OL99727123M",
+  "title": "Example Machine Learning Course (Chinese Edition)",
+  "identifiers": {
+   "isbn_10": [
+    "700004232X"
+   ],
+   "isbn_13": [
+    "9787000042322"
+   ],
+   "openlibrary": [
+    "OL99727123M"
+   ]
+  }
+ }
+}

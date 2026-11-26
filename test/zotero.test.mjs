@@ -36,7 +36,7 @@ function zip(files, { stored = false } = {}) {
   return Buffer.concat([...locals, directory, end])
 }
 
-const prop = '<properties version="1"><mtime>1768445896279</mtime><hash>5e5ecb58fab1ac0a458809115bf839fa</hash></properties>'
+const prop = '<properties version="1"><mtime>1767000000123</mtime><hash>0f1e2d3c4b5a69788796a5b4c3d2e1f0</hash></properties>'
 
 /** A WebDAV server holding a Zotero folder (/dav/zotero/) and an empty one (/dav/other/); every method is logged. */
 async function davServer(zoteroFiles) {
@@ -61,14 +61,14 @@ async function davServer(zoteroFiles) {
 }
 
 test('zotero: file names → title, authors, year', () => {
-  assert.deepEqual(parseZoteroName('Chen et al. - 2025 - RM-R1 Reward Modeling as Reasoning.pdf'), { title: 'RM-R1 Reward Modeling as Reasoning', authors: ['Chen'], date: '2025', partialAuthors: true })
-  assert.deepEqual(parseZoteroName('Vaswani and Shazeer - 2017 - Attention Is All You Need.pdf'), { title: 'Attention Is All You Need', authors: ['Vaswani', 'Shazeer'], date: '2017', partialAuthors: false })
-  assert.equal(parseZoteroName('Ha - 2018 - World Models - Can agents learn inside their own dreams.pdf').title, 'World Models - Can agents learn inside their own dreams')
+  assert.deepEqual(parseZoteroName('Tan et al. - 2025 - GS-V2 Graph Sketching as Verification.pdf'), { title: 'GS-V2 Graph Sketching as Verification', authors: ['Tan'], date: '2025', partialAuthors: true })
+  assert.deepEqual(parseZoteroName('Brandão and Solheim - 2017 - Translation Without Recurrence.pdf'), { title: 'Translation Without Recurrence', authors: ['Brandão', 'Solheim'], date: '2017', partialAuthors: false })
+  assert.equal(parseZoteroName('Lund - 2018 - Tide Tables - Can mills run on their own forecasts.pdf').title, 'Tide Tables - Can mills run on their own forecasts')
   assert.deepEqual(parseZoteroName('张三 等 - 2024 - 大语言模型综述.pdf').authors, ['张三'])
   assert.deepEqual(parseZoteroName('Full Text PDF.pdf'), { title: 'Full Text PDF', authors: [] })
   assert.deepEqual(parseZoteroName('Some Title - with a dash.pdf'), { title: 'Some Title - with a dash', authors: [] })
-  assert.deepEqual(parseZoteroName('Wang et al. - A multimodal gesture recognition dataset for desk-.pdf'), { title: 'A multimodal gesture recognition dataset for desk-', authors: ['Wang'], partialAuthors: true })
-  assert.deepEqual(parseZoteroName('2104.08821.pdf'), { title: '2104.08821', authors: [] })
+  assert.deepEqual(parseZoteroName('Iwata et al. - A wearable posture tracking dataset for work-.pdf'), { title: 'A wearable posture tracking dataset for work-', authors: ['Iwata'], partialAuthors: true })
+  assert.deepEqual(parseZoteroName('9904.08821.pdf'), { title: '9904.08821', authors: [] })
 })
 
 test('zotero: unzip stored and deflated entries', () => {
@@ -81,10 +81,10 @@ test('zotero: unzip stored and deflated entries', () => {
 })
 
 test('zotero: reading a WebDAV folder only reads, and its PDFs land in the local store', async () => {
-  const one = pdf('rm-r1')
+  const one = pdf('gs-v2')
   const { base, methods, close } = await davServer({
-    'lastsync.txt': '1768445896',
-    'AAAA1111.zip': zip([{ name: 'Chen et al. - 2025 - RM-R1 Reward Modeling as Reasoning.pdf', bytes: one }]),
+    'lastsync.txt': '1767000000',
+    'AAAA1111.zip': zip([{ name: 'Tan et al. - 2025 - GS-V2 Graph Sketching as Verification.pdf', bytes: one }]),
     'AAAA1111.prop': prop,
     'BBBB2222.zip': zip([{ name: '2505.html', bytes: Buffer.from('<html><meta name="citation_title" content="A Paper"></html>') }]),
     'BBBB2222.prop': prop,
@@ -101,7 +101,7 @@ test('zotero: reading a WebDAV folder only reads, and its PDFs land in the local
     const list = await reader.list()
     assert.deepEqual(list.map(entry => entry.key), ['AAAA1111', 'BBBB2222', 'DDDD4444'], 'a zip without its .prop is not an attachment')
     const found = await reader.read('AAAA1111')
-    assert.equal(found.name, 'Chen et al. - 2025 - RM-R1 Reward Modeling as Reasoning.pdf')
+    assert.equal(found.name, 'Tan et al. - 2025 - GS-V2 Graph Sketching as Verification.pdf')
     assert.deepEqual(await reader.read('BBBB2222'), { snapshot: '<html><meta name="citation_title" content="A Paper"></html>' }, 'a web snapshot comes back as its page')
     assert.equal(await reader.read('DDDD4444'), null, 'neither a PDF nor a page')
     await assert.rejects(reader.read('../x'), /bad Zotero key/)
@@ -113,9 +113,9 @@ test('zotero: reading a WebDAV folder only reads, and its PDFs land in the local
     assert.equal(size, one.length)
     await assert.rejects(store.put(Buffer.from('<html>')), /not a PDF/)
     await assert.rejects(store.attach('https://s.example', 'title:x', 'f'.repeat(64), 'zotero:X'), /no such PDF/)
-    const entry = await store.attach('https://s.example', 'title:rm r1', hash, 'zotero:AAAA1111')
+    const entry = await store.attach('https://s.example', 'title:gs v2', hash, 'zotero:AAAA1111')
     assert.equal(entry.size, one.length)
-    assert.equal((await store.locate('https://s.example', 'title:rm r1')).hash, hash)
+    assert.equal((await store.locate('https://s.example', 'title:gs v2')).hash, hash)
     const source = `zotero:${base}/zotero/`
     assert.deepEqual(await store.importRecord(source), {})
     await store.saveImportRecord(source, { AAAA1111: { size: list[0].size, hash, name: found.name } })
@@ -157,27 +157,27 @@ test('zotero: Miraleaf sync refuses a Zotero folder as its own WebDAV folder', a
 })
 
 test('zotero: an arXiv abstract snapshot gives the paper', () => {
-  const html = '<html><head><meta name="citation_title" content="RM-R1: Reward Modeling as Reasoning"><meta name="citation_author" content="Chen, Xiusi"><meta name="citation_author" content="Zhang, Wenhao"><meta name="citation_date" content="2025/05/05"><meta name="citation_arxiv_id" content="2505.02387"><meta property="og:url" content="https://arxiv.org/abs/2505.02387v1"></head></html>'
-  const page = fromPage({ url: 'https://arxiv.org/abs/2505.02387v1', metas: metaTags(html) })
+  const html = '<html><head><meta name="citation_title" content="GS-V2: Graph Sketching as Verification"><meta name="citation_author" content="Tan, Weiling"><meta name="citation_author" content="Zhou, Minghui"><meta name="citation_date" content="2025/05/12"><meta name="citation_arxiv_id" content="9905.02387"><meta property="og:url" content="https://arxiv.org/abs/9905.02387v1"></head></html>'
+  const page = fromPage({ url: 'https://arxiv.org/abs/9905.02387v1', metas: metaTags(html) })
   assert.equal(page.kind, 'paper')
-  assert.equal(page.title, 'RM-R1: Reward Modeling as Reasoning')
+  assert.equal(page.title, 'GS-V2: Graph Sketching as Verification')
   assert.equal(page.authors.length, 2)
-  assert.equal(page.ids.arxiv, '2505.02387')
+  assert.equal(page.ids.arxiv, '9905.02387')
 })
 
 test('zotero: SingleFile snapshots (no meta tags) still name their paper', () => {
-  const abs = '<!DOCTYPE html> <html style lang=en><!-- Page saved with SingleFile url: https://arxiv.org/abs/2505.22617 saved date: Wed Jun 04 2025 --><meta charset=utf-8> <title>[2505.22617] The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models</title><link rel=canonical href=https://arxiv.org/abs/2505.22617>'
-  assert.deepEqual((({ metas, ...rest }) => rest)(snapshotPaper(abs)), { url: 'https://arxiv.org/abs/2505.22617', arxiv: '2505.22617', doi: null, title: 'The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models' })
-  const viewer = '<html><!-- Page saved with SingleFile url: https://arxiv.org/pdf/2509.16197v1 saved date: Sun Oct 05 2025 --><meta charset=utf-8><link rel=canonical href=https://arxiv.org/pdf/2509.16197v1>'
-  assert.equal(snapshotPaper(viewer).arxiv, '2509.16197')
-  assert.equal(snapshotPaper('<html><!-- Page saved with SingleFile url: https://dl.acm.org/doi/10.1145/3292500.3330701 --><title>Paper</title>').doi, '10.1145/3292500.3330701')
+  const abs = '<!DOCTYPE html> <html style lang=en><!-- Page saved with SingleFile url: https://arxiv.org/abs/9905.22617 saved date: Thu Jun 05 2025 --><meta charset=utf-8> <title>[9905.22617] The Plateau Mechanism of Curriculum Learning for Planning Language Models</title><link rel=canonical href=https://arxiv.org/abs/9905.22617>'
+  assert.deepEqual((({ metas, ...rest }) => rest)(snapshotPaper(abs)), { url: 'https://arxiv.org/abs/9905.22617', arxiv: '9905.22617', doi: null, title: 'The Plateau Mechanism of Curriculum Learning for Planning Language Models' })
+  const viewer = '<html><!-- Page saved with SingleFile url: https://arxiv.org/pdf/9909.16197v1 saved date: Sun Oct 05 2025 --><meta charset=utf-8><link rel=canonical href=https://arxiv.org/pdf/9909.16197v1>'
+  assert.equal(snapshotPaper(viewer).arxiv, '9909.16197')
+  assert.equal(snapshotPaper('<html><!-- Page saved with SingleFile url: https://dl.acm.org/doi/10.5555/9992500.9930701 --><title>Paper</title>').doi, '10.5555/9992500.9930701')
   assert.deepEqual([snapshotPaper('<html><title>Some blog</title></html>').arxiv, snapshotPaper('<html><title>Some blog</title></html>').doi], [null, null])
 })
 
 test('zotero: arXiv id and DOI on a first page; title agreement', () => {
-  assert.deepEqual(paperIdsInText('RM-R1: Reward Modeling as Reasoning\narXiv:2505.02387v1 [cs.CL] 5 May 2025'), { arxiv: '2505.02387', doi: null })
-  assert.deepEqual(paperIdsInText('Proc. KDD. https://doi.org/10.1145/3292500.3330701.'), { arxiv: null, doi: '10.1145/3292500.3330701' })
+  assert.deepEqual(paperIdsInText('GS-V2: Graph Sketching as Verification\narXiv:9905.02387v1 [cs.CL] 12 May 2025'), { arxiv: '9905.02387', doi: null })
+  assert.deepEqual(paperIdsInText('Proc. KDD. https://doi.org/10.5555/9992500.9930701.'), { arxiv: null, doi: '10.5555/9992500.9930701' })
   assert.deepEqual(paperIdsInText('no identifiers here'), { arxiv: null, doi: null })
-  assert.equal(titleOverlap('RM-R1 Reward Modeling as Reasoning', 'RM-R1: Reward Modeling as Reasoning'), 1)
-  assert.ok(titleOverlap('Attention Is All You Need', 'Deep Residual Learning for Image Recognition') < 0.3)
+  assert.equal(titleOverlap('GS-V2 Graph Sketching as Verification', 'GS-V2: Graph Sketching as Verification'), 1)
+  assert.ok(titleOverlap('Translation Without Recurrence', 'Deep Shortcut Networks for Image Recognition') < 0.3)
 })

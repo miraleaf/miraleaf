@@ -89,8 +89,8 @@ function ResultsTable({ s, edit = false }) {
       <table className="lp-table">
         <thead><tr><th>Method</th><th>1-shot</th><th>5-shot</th><th>10-shot</th></tr></thead>
         <tbody>
-          <tr><td>ProtoNet</td><td>49.4</td><td>68.2</td><td>74.1</td></tr>
-          <tr><td>MAE</td><td>54.6</td><td>71.8</td><td>77.0</td></tr>
+          <tr><td>ClassMean</td><td>49.4</td><td>68.2</td><td>74.1</td></tr>
+          <tr><td>MPR</td><td>54.6</td><td>71.8</td><td>77.0</td></tr>
           {edit ? (
             <tr className={s.rowSel ? 'picked' : ''}>
               <td>Ours</td>
@@ -127,7 +127,7 @@ function Paper({ s, text, page = 'method' }) {
           <span data-t="claim" className={`lp-claim${s.linked ? ' ok' : ''}${s.trace ? ' on' : ''}`}>
             {'Our model reaches '}
             <span data-t="num" className={s.lint ? 'lp-flag' : s.numSel ? 'lp-sel you' : ''}>{s.num}{s.numEdit && <span className="lp-caret you" />}</span>
-            % 5-shot accuracy, 4.1 points above MAE
+            % 5-shot accuracy, 4.1 points above MPR
           </span>
           {' (Table 1), and the margin is widest at 1-shot.'}
         </p>
@@ -167,7 +167,7 @@ function Paper({ s, text, page = 'method' }) {
                 {offers.map(([key, note], index) => <span key={key} className={index === 0 ? 'on' : ''} data-t={index === 0 ? 'cite-pick' : undefined}><b>{key}</b><em>{note}</em></span>)}
               </span>
             )}
-            {s.citeDone && <span className="lp-cited">{' (He et al., 2022)'}</span>}
+            {s.citeDone && <span className="lp-cited">{' (Ito et al., 2022)'}</span>}
           </span>
           {' and '}
           {!clean && (diff ? <del>also </del> : 'also ')}
@@ -383,7 +383,7 @@ function Docx({ text }) {
         <table>
           <tbody>
             <tr><td>Method</td><td>1-shot</td><td>5-shot</td><td>10-shot</td></tr>
-            <tr><td>MAE</td><td>54.6</td><td>71.8</td><td>77.0</td></tr>
+            <tr><td>MPR</td><td>54.6</td><td>71.8</td><td>77.0</td></tr>
             <tr><td>Ours</td><td>58.9</td><td>75.9</td><td>79.4</td></tr>
           </tbody>
         </table>
@@ -440,10 +440,10 @@ function Workspace({ s, text, t, at, page = 'method', tabs = ['agent', 'comments
 /* ---------- checking: the references, the citations, the numbers ---------- */
 
 const AUDIT = [
-  { key: 'he2022masked', title: 'Masked Autoencoders Are Scalable Vision Learners', meta: 'CVPR 2022', status: 'verified' },
-  { key: 'snell2017prototypical', title: 'Prototypical Networks for Few-shot Learning', meta: 'NeurIPS 2017', status: 'verified' },
-  { key: 'vaswani2017attention', title: 'Attention Is All You Need', meta: 'NeurIPS 2019', fixed: 'NeurIPS 2017', status: 'mismatch' },
-  { key: 'li2023episodic', title: 'Few-Shot Masked Autoencoders Are Universal Episodic Learners', meta: 'J. Visual Learning 2023', status: 'notfound' },
+  { key: 'ito2022masked', title: 'Masked Patch Recovery Scales Visual Pretraining', meta: 'CVPR 2022', status: 'verified' },
+  { key: 'feld2017class', title: 'Class-Mean Embeddings for Few-shot Learning', meta: 'NeurIPS 2017', status: 'verified' },
+  { key: 'brandao2017translation', title: 'Translation Without Recurrence', meta: 'NeurIPS 2019', fixed: 'NeurIPS 2017', status: 'mismatch' },
+  { key: 'li2023episodic', title: 'Few-Shot Masked Pretraining Yields Universal Episodic Learners', meta: 'J. Visual Learning 2023', status: 'notfound' },
 ]
 
 /** The Refs panel's "In paper" side: each entry held to its record. */
@@ -479,11 +479,11 @@ function CitesBody({ s, text }) {
   return (
     <div className="lp-threads lp-cites">
       <div className={`lp-cite-check${s.ciN >= 1 ? ' ok' : ''}`}>
-        <q>{ui.ciSentence1}<code>{'\\cite{he2022masked}'}</code></q>
+        <q>{ui.ciSentence1}<code>{'\\cite{ito2022masked}'}</code></q>
         {s.ciN >= 1 ? <p><Check size={12} /><span><strong>{ui.ciSupported} · p. 3</strong>{ui.ciQuote}</span></p> : <p className="dim"><Dots /></p>}
       </div>
       <div className={`lp-cite-check${s.ciN >= 2 ? ' bad' : ''}`}>
-        <q>{ui.ciSentence2}<code>{'\\cite{vaswani2017attention}'}</code></q>
+        <q>{ui.ciSentence2}<code>{'\\cite{brandao2017translation}'}</code></q>
         {s.ciN >= 2 ? <p><TriangleAlert size={12} /><span><strong>{ui.ciNot}</strong>{ui.ciNote}</span></p> : s.ciN >= 1 ? <p className="dim"><Dots /></p> : null}
       </div>
     </div>
@@ -518,18 +518,18 @@ function ClaimsBody({ s, text, t }) {
 /* ---------- the library and its reader ---------- */
 
 const PAPERS = [
-  ['Masked Autoencoders Are Scalable Vision Learners', 'Kaiming He, Xinlei Chen, Saining Xie et al.', '2022 · CVPR'],
-  ['SimMIM: A Simple Framework for Masked Image Modeling', 'Zhenda Xie, Zheng Zhang, Yue Cao et al.', '2022 · CVPR'],
-  ['BEiT: BERT Pre-Training of Image Transformers', 'Hangbo Bao, Li Dong, Songhao Piao, Furu Wei', '2022 · ICLR'],
-  ['Prototypical Networks for Few-shot Learning', 'Jake Snell, Kevin Swersky, Richard Zemel', '2017 · NeurIPS'],
+  ['Masked Patch Recovery Scales Visual Pretraining', 'Hanae Ito, Corin Albers, Sunniva Dahl et al.', '2022 · CVPR'],
+  ['BareMask: A Minimal Recipe for Masked Image Pretraining', 'Ruolan Qiu, Jinhe Shao, Meilin Fang et al.', '2022 · CVPR'],
+  ['Codebook Targets for Masked Image Pretraining', 'Anouk Bree, Emre Aksoy, Dalia Said, Jun Mori', '2022 · ICLR'],
+  ['Class-Mean Embeddings for Few-shot Learning', 'Nora Feld, Kwame Sarpong, Ruben Zeller', '2017 · NeurIPS'],
 ]
 /** One row per paper above: how it masks, what it reconstructs, which backbone it trains. */
 const ASPECTS = [
-  ['75% random', 'normalized pixels', 'ViT-B/L/H'],
-  ['60% random, 32 px', 'raw pixels, ℓ1', 'Swin, ViT'],
-  ['40% blockwise', 'visual tokens', 'ViT-B/L'],
+  ['75% random', 'raw pixels, ℓ2', 'plain S/B/L'],
+  ['50% random, 16 px', 'downsampled image', 'pyramid'],
+  ['35% blockwise', 'codebook indices', 'plain B/L'],
 ]
-const QUOTE = 'we mask random patches of the input image and reconstruct the missing pixels'
+const QUOTE = 'we hide most patches of an image and train an encoder to restore the pixels'
 
 function LibraryView({ s, text, t }) {
   const ui = text.ui
@@ -570,17 +570,17 @@ function LibraryView({ s, text, t }) {
           ) : (
             <div className="lp-lib-split">
               <div className="lp-items">
-                {s.clipped && <p className="fresh"><Rss size={14} /><span><b>The Illustrated Transformer</b><small>jalammar.github.io · {ui.kindBlog}</small></span></p>}
-                {s.added && <p className={`fresh${s.clipped ? '' : ' on'}`}><FileText size={14} /><span><b>Attention Is All You Need</b><small>Ashish Vaswani, Noam Shazeer, Niki Parmar et al. · 2017 · arXiv</small></span></p>}
+                {s.clipped && <p className="fresh"><Rss size={14} /><span><b>Patch Masking, Step by Step</b><small>patchnotes.example · {ui.kindBlog}</small></span></p>}
+                {s.added && <p className={`fresh${s.clipped ? '' : ' on'}`}><FileText size={14} /><span><b>Translation Without Recurrence</b><small>Mateus Brandão, Ingrid Solheim, Kofi Antwi et al. · 2017 · arXiv</small></span></p>}
                 {PAPERS.map(([title, authors, venue]) => <p key={title}><FileText size={14} /><span><b>{title}</b><small>{authors} · {venue}</small></span></p>)}
               </div>
               {s.added && (
                 <aside className="lp-detail">
                   <p><i>{ui.kindPaper}</i><code>arXiv</code><i className="read"><BookOpen size={12} />{t('libRead')}</i></p>
-                  <b className="serif">Attention Is All You Need</b>
-                  <small>Ashish Vaswani; Noam Shazeer; Niki Parmar; Jakob Uszkoreit; …</small>
-                  <code>{'\\cite{vaswani2017attention}'}</code>
-                  <code>arXiv:1706.03762</code>
+                  <b className="serif">Translation Without Recurrence</b>
+                  <small>Mateus Brandão; Ingrid Solheim; Kofi Antwi; Jana Urbanek; …</small>
+                  <code>{'\\cite{brandao2017translation}'}</code>
+                  <code>arXiv:1706.90417</code>
                   <span><Lock size={11} />{ui.pdfFetched}</span>
                 </aside>
               )}
@@ -590,8 +590,8 @@ function LibraryView({ s, text, t }) {
         {s.clip && (
           <div className="lp-clip">
             <p><Puzzle size={12} />{t('libClipper')}</p>
-            <b>The Illustrated Transformer</b>
-            <small>jalammar.github.io</small>
+            <b>Patch Masking, Step by Step</b>
+            <small>patchnotes.example</small>
             <span><Check size={12} />{ui.clipped} {ui.collection}</span>
           </div>
         )}
@@ -616,12 +616,12 @@ function ReaderView({ s, text, t }) {
         <div className="lp-desk">
           <div className="lp-page lp-pdf">
             <h3>{PAPERS[0][0]}</h3>
-            <p className="lp-authors">Kaiming He &nbsp; Xinlei Chen &nbsp; Saining Xie &nbsp; Yanghao Li &nbsp; Piotr Dollár &nbsp; Ross Girshick</p>
+            <p className="lp-authors">Hanae Ito &nbsp; Corin Albers &nbsp; Sunniva Dahl &nbsp; Tarik Yildiz &nbsp; Ilona Hrubá &nbsp; Rhys Calder</p>
             <div className="lp-abstract">
               <b>Abstract</b>
               <Lines n={2} last={100} />
               <p>
-                {'Our MAE approach is simple: '}
+                {'MPR takes two plain steps: '}
                 <span className="lp-pick-at">
                   <span data-t="pdf-sent" className={`${s.hl ? 'lp-hl' : ''}${s.psel ? ' lp-sel you' : ''}`}>{QUOTE}</span>
                   {s.psel && <span className="lp-tools lp-pick"><i data-t="pdf-explain"><Sparkles size={12} />{t('libExplain')}</i><i data-t="pdf-hl" className={s.hl ? 'on' : ''}>{t('libHighlight')}</i></span>}
@@ -774,7 +774,7 @@ export function Stage({ id, s, at, text, t }) {
     return <Workspace {...shared} page="results" tabs={['graph', 'agent', 'comments']} float over={at === 'log' && s.codeN > 0 && <Term title="train.py" className="over" lines={code.slice(0, s.codeN)} />} />
   }
   if (id === 'verify') {
-    const cites = [['dim', `miraleaf · MCP · ${ui.connected}`], ['', '● citation_contexts · 12'], ['', '● library_pdf_text he2022masked p. 3'], ['ok', `● citation_record supported · ${ui.ciFound}`], ['', '● library_pdf_text vaswani2017attention'], ['bad', '● citation_record unsupported']]
+    const cites = [['dim', `miraleaf · MCP · ${ui.connected}`], ['', '● citation_contexts · 12'], ['', '● library_pdf_text ito2022masked p. 3'], ['ok', `● citation_record supported · ${ui.ciFound}`], ['', '● library_pdf_text brandao2017translation'], ['bad', '● citation_record unsupported']]
     const shell = [['', '$ miraleaf log-run --from results.tsv'], ['ok', `✓ ${ui.loggedRuns}`]]
     const over = at === 'cites' && s.vt > 0 ? <Term title="Claude Code" className="over" lines={cites.slice(0, s.vt)} />
       : at === 'claims' && s.vt > 0 ? <Term title="autoresearch" className="over" lines={shell.slice(0, s.vt)} /> : null

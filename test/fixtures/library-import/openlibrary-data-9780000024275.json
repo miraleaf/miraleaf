@@ -1,0 +1,30 @@
+{
+ "ISBN:9780000024275": {
+  "url": "http://openlibrary.org/books/OL99248708M/Chartloom2",
+  "key": "/books/OL99248708M",
+  "title": "Chartloom2",
+  "subtitle": "Layered Graphics for Field Data",
+  "authors": [
+   {
+    "url": "http://openlibrary.org/authors/OL99110526A/Halvard_Winther",
+    "name": "Halvard Winther"
+   }
+  ],
+  "number_of_pages": 268,
+  "pagination": "xiv, 252",
+  "identifiers": {
+   "isbn_13": [
+    "9780000024275"
+   ],
+   "openlibrary": [
+    "OL99248708M"
+   ]
+  },
+  "publishers": [
+   {
+    "name": "Springer London, Limited"
+   }
+  ],
+  "publish_date": "2016"
+ }
+}

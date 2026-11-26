@@ -17,13 +17,13 @@ export const SUG_TEXT = 'for the first ten epochs'
 export const CITE_TYPED = '\\cite{mask'
 /** What the library offers after \cite{ — key, then authors, year and title, as the Visual view lists them. */
 export const CITE_ITEMS = [
-  ['finn2017model', 'Finn et al. 2017 — Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks'],
-  ['he2022masked', 'He et al. 2022 — Masked Autoencoders Are Scalable Vision Learners'],
-  ['snell2017prototypical', 'Snell et al. 2017 — Prototypical Networks for Few-shot Learning'],
-  ['xie2022simmim', 'Xie et al. 2022 — SimMIM: A Simple Framework for Masked Image Modeling'],
+  ['feld2017class', 'Feld et al. 2017 — Class-Mean Embeddings for Few-shot Learning'],
+  ['ito2022masked', 'Ito et al. 2022 — Masked Patch Recovery Scales Visual Pretraining'],
+  ['qiu2022baremask', 'Qiu et al. 2022 — BareMask: A Minimal Recipe for Masked Image Pretraining'],
+  ['varga2017learning', 'Varga et al. 2017 — Learning a Shared Initialization for Fast Adaptation of Deep Networks'],
 ]
 export const REVIEW_RATINGS = [5, 6, 7]
-export const ARXIV_ID = '1706.03762'
+export const ARXIV_ID = '1706.90417'
 export const NUM_FROM = '75.9'
 export const NUM_TO = '76.4'
 export const COMMANDS = ['cp .env.example .env', 'docker compose up -d --build']

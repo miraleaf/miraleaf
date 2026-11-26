@@ -164,8 +164,8 @@ test('the sample paper: headings, numbers, citations in the order of plain.bst, 
   assert.equal(styled('Abstract').length, 1)
   // plain.bst sorts the list by author, and \cite keeps the order the keys were written in.
   assert.ok(styled('Normal').some(text => text.includes('transferable visual features [2, 1].')))
-  assert.deepEqual(styled('Bibliography').map(text => text.slice(0, 20)), ['[1] Mathilde Caron, ', '[2] Kaiming He, Xinl'])
-  assert.match(styled('Bibliography')[0], /Hervé Jégou/)
+  assert.deepEqual(styled('Bibliography').map(text => text.slice(0, 20)), ['[1] Maren Carrow, Hu', '[2] Hanae Ito, Corin'])
+  assert.match(styled('Bibliography')[0], /René Bégin/)
   // The equation carries its number; the table and figure captions theirs; references are links to bookmarks.
   assert.match(paras.find(item => item.style === 'Equation').xml, /<m:eqArr>[^]*#[^]*\(1\)/)
   assert.deepEqual(styled('Caption'), ['Table 1: 5-way 1-shot accuracy on the evaluation split.', 'Figure 1: Accuracy as a function of the masking ratio ⟦ρ⟧.'])
@@ -224,7 +224,7 @@ test('every construct of the fixture', async () => {
     assert.match(intro.xml, new RegExp(`${mark.replace(/[/]/g, '\\/')}[^]{0,80}<w:t xml:space="preserve">${word}`), `${word} is set with ${mark}`)
   }
   assert.match(intro.xml, /, H<\/w:t><\/w:r><w:r><w:rPr><w:vertAlign w:val="subscript"\/><\/w:rPr><w:t xml:space="preserve">2<[^]*x<\/w:t><\/w:r><w:r><w:rPr><w:vertAlign w:val="superscript"\/>/)
-  has('Accents: Erdős, Schrödinger, François, naïve, Étude, Škoda, straße.')
+  has('Accents: Győri, Schönfeld, François, naïve, Étude, Škoda, straße.')
   has('Quotes “double” and ‘single’, dashes 1–2 and yes—no, 50% of $5 & more…')
   has('lives in ⟦Rn⟧ with ⟦α+β≤γ⟧ and a_b{c}.')
   assert.match(intro.xml, /<w:smallCaps\/><\/w:rPr><w:t xml:space="preserve">Brindle/)
@@ -233,15 +233,15 @@ test('every construct of the fixture', async () => {
   assert.deepEqual([...rels.matchAll(/Target="(https:[^"]+)" TargetMode="External"/g)].map(match => match[1]), ['https://example.org/a_b', 'https://example.org'])
 
   // Citations (natbib numbers, sorted and compressed; list sorted by plain.bst) and cross-references.
-  has('Citations: one [2], several [1–3], textual He et al. [1], and with a page [3, p. 3].')
+  has('Citations: one [2], several [1–3], textual Hale et al. [1], and with a page [3, p. 3].')
   has('See Section 2, figs. 1 and 2, Table 1, Equation (1), Theorem 1, Algorithm 1, eq. (3) and panel 2b.')
   has('Figure 3 is drawn, and fig. 2a is a panel.')
   has('is (4) of Appendix A.')
   for (const anchor of ['ml_section_2', 'ml_figure_1', 'ml_figure_2', 'ml_table_1', 'ml_equation_1', 'ml_equation_3', 'ml_algorithm_1', 'ml_section_A', 'ml_equation_4']) assert.ok(pack.document.includes(`w:anchor="${anchor}"`), `a reference links to ${anchor}`)
-  assert.deepEqual(styled('Bibliography').map(item => item.slice(0, 24)), ['[1] Kaiming He, Xiangyu ', '[2] Donald E. Knuth. The', '[3] Leslie Lamport. LaTe'])
+  assert.deepEqual(styled('Bibliography').map(item => item.slice(0, 24)), ['[1] Keira Hale, Xavier Z', '[2] Dorian E. Kessler. T', '[3] Lena Lindqvist. LaTe'])
   assert.ok(!text.some(item => item.includes('Never Cited')))
   // plain.bst sets the title of a paper in sentence case, whatever the .bib file writes.
-  assert.equal(styled('Bibliography')[0], '[1] Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. Deep residual learning for image recognition. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pages 770–778, 2016.')
+  assert.equal(styled('Bibliography')[0], '[1] Keira Hale, Xavier Zimmer, Shreya Rao, and Jun Sato. Deep shortcut networks for image recognition. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pages 1184–1192, 2016.')
 
   // Lists: real numbering; the nested enumerate counts 1, 2 one level in; a description has bold terms.
   const numbering = new TextDecoder().decode(pack.files['word/numbering.xml'])
@@ -372,10 +372,10 @@ test('numbers and citation labels are the ones LaTeX prints', { skip: !LATEX && 
       assert.ok(text.some(item => item.startsWith(caption)), `${name}: the Word file has the caption ${caption}`)
     }
     const list = paragraphs(pack.document).filter(item => item.style === 'Bibliography').map(item => flat(item.text))
-    assert.deepEqual(list.map(item => item.slice(0, 16)), ['[1] Kaiming He, ', '[2] Donald E. Kn', '[3] Leslie Lampo'])
-    for (const entry of ['[1] Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun.', '[2] Donald E. Knuth. The TEXbook. Addison-Wesley, Reading, MA, 1984.']) assert.ok(pdf.includes(entry), `LaTeX prints the entry ${entry}`)
-    assert.equal(list[1], '[2] Donald E. Knuth. The TeXbook. Addison-Wesley, Reading, MA, 1984.')
-    if (name === 'from the .bbl') assert.match(list[0], /Deep residual learning for image recognition\. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pages 770–778, 2016\.$/)
+    assert.deepEqual(list.map(item => item.slice(0, 16)), ['[1] Keira Hale, ', '[2] Dorian E. Ke', '[3] Lena Lindqvi'])
+    for (const entry of ['[1] Keira Hale, Xavier Zimmer, Shreya Rao, and Jun Sato.', '[2] Dorian E. Kessler. The TEXcraft Primer. Addison-Wesley, Reading, MA, 1984.']) assert.ok(pdf.includes(entry), `LaTeX prints the entry ${entry}`)
+    assert.equal(list[1], '[2] Dorian E. Kessler. The TeXcraft Primer. Addison-Wesley, Reading, MA, 1984.')
+    if (name === 'from the .bbl') assert.match(list[0], /Deep shortcut networks for image recognition\. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition, pages 1184–1192, 2016\.$/)
   }
   fs.rmSync(dir, { recursive: true, force: true })
 })
@@ -549,60 +549,60 @@ test('algorithms as lines: algorithmic, algpseudocode and algorithm2e, numbered 
 /* ------------------------------- bibliography ------------------------------ */
 
 test('BibTeX: names, the three generic layouts of an entry, author–year labels', async () => {
-  assert.deepEqual(parseName('Ludwig van Beethoven'), { first: 'Ludwig', von: 'van', last: 'Beethoven', jr: '' })
-  assert.deepEqual(parseName('de la Fontaine, Jean'), { von: 'de la', last: 'Fontaine', jr: '', first: 'Jean' })
-  assert.deepEqual(parseName('King, Jr., Martin Luther'), { von: '', last: 'King', jr: 'Jr.', first: 'Martin Luther' })
-  assert.deepEqual(parseName('{World Health Organization}'), { von: '', last: '{World Health Organization}', jr: '', first: '' })
+  assert.deepEqual(parseName('Ludo van Beekman'), { first: 'Ludo', von: 'van', last: 'Beekman', jr: '' })
+  assert.deepEqual(parseName('de la Combe, Jeanne'), { von: 'de la', last: 'Combe', jr: '', first: 'Jeanne' })
+  assert.deepEqual(parseName('Kingsley, Jr., Martin Lowell'), { von: '', last: 'Kingsley', jr: 'Jr.', first: 'Martin Lowell' })
+  assert.deepEqual(parseName('{Example Health Organization}'), { von: '', last: '{Example Health Organization}', jr: '', first: '' })
   const entries = parseBibtex(`
     @string{nips = "Advances in Neural Information Processing Systems"}
-    @article{vaswani2017, author = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and others}, title = {Attention Is All You Need}, journal = nips, volume = 30, number = {1}, pages = {5998--6008}, year = 2017, doi = {10.5555/3295222}}
-    @book{goodfellow2016, author = "Ian Goodfellow and Yoshua Bengio and Aaron Courville", title = "Deep Learning", publisher = "MIT Press", address = "Cambridge, MA", year = "2016"}
+    @article{brandao2017, author = {Brand{\\~a}o, Mateus and Solheim, Ingrid and Antwi, Kofi and others}, title = {Translation Without Recurrence}, journal = nips, volume = 30, number = {1}, pages = {4410--4421}, year = 2017, doi = {10.5555/9900417}}
+    @book{goodwin2016, author = "Iris Goodwin and Yusuf Benali and Anton Courtois", title = "Layered Inference", publisher = "MIT Press", address = "Cambridge, MA", year = "2016"}
     @phdthesis{doe2020, author = {Jane Doe}, title = {On Things}, school = {Some University}, year = {2020}}
     @article{zhang2021, author = {张三 and 李四 and 王五 and 赵六}, title = {一种新的方法}, journal = {计算机学报}, year = {2021}, volume = {44}, number = {3}, pages = {100-110}}
     @comment{ignored}
   `)
-  assert.deepEqual(Object.keys(entries), ['vaswani2017', 'goodfellow2016', 'doe2020', 'zhang2021'])
-  assert.equal(entries.vaswani2017.fields.journal, 'Advances in Neural Information Processing Systems')
-  assert.equal(shortNames(entries.vaswani2017), 'Vaswani et al.')
+  assert.deepEqual(Object.keys(entries), ['brandao2017', 'goodwin2016', 'doe2020', 'zhang2021'])
+  assert.equal(entries.brandao2017.fields.journal, 'Advances in Neural Information Processing Systems')
+  assert.equal(shortNames(entries.brandao2017), 'Brand{\\~a}o et al.')
   assert.equal(shortNames(entries.doe2020), 'Doe')
   assert.equal(shortNames(entries.zhang2021), '张三等')
   // plain.bst and IEEEtran set an article's title in sentence case (change.case$ "t"); the author–year layout leaves it as written.
-  assert.equal(formatEntry(entries.vaswani2017, 'plain'), 'Ashish Vaswani, Noam Shazeer, Niki Parmar, et al. Attention is all you need. \\emph{Advances in Neural Information Processing Systems}, 30(1):5998--6008, 2017.')
+  assert.equal(formatEntry(entries.brandao2017, 'plain'), 'Mateus Brand{\\~a}o, Ingrid Solheim, Kofi Antwi, et al. Translation without recurrence. \\emph{Advances in Neural Information Processing Systems}, 30(1):4410--4421, 2017.')
   // IEEEtran.bst: "et al." in italics with no comma before it; a paper with a place and a publisher, a chapter with editors,
   // a book, a thesis and a report as that style sets them (each compared with TeX's PDF: e2e/scratch/bst-lists.mjs).
-  assert.equal(formatEntry(entries.vaswani2017, 'ieee'), 'A. Vaswani, N. Shazeer, N. Parmar \\emph{et al.}, ``Attention is all you need,\'\' \\emph{Advances in Neural Information Processing Systems}, vol. 30, no. 1, pp. 5998--6008, 2017.')
-  const more = parseBibtex(`@inproceedings{c, author = {Caron, Mathilde and J{\\'e}gou, Herv{\\'e}}, title = {Emerging Properties in Vision Transformers}, booktitle = {Proceedings of ICCV}, publisher = {IEEE}, address = {Montreal}, pages = {9650--9660}, year = {2021}}
-    @incollection{r, author = {Rumelhart, David E. and Hinton, Geoffrey E.}, title = {Learning Internal Representations}, booktitle = {Parallel Distributed Processing}, editor = {Rumelhart, David E. and McClelland, James L.}, publisher = {MIT Press}, pages = {318--362}, year = {1986}}
-    @book{k, author = {Knuth, Donald E.}, title = {The Book}, publisher = {Addison-Wesley}, address = {Reading, MA}, year = {1984}}
-    @phdthesis{s, author = {Sutskever, Ilya}, title = {Training Recurrent Neural Networks}, school = {University of Toronto}, year = {2013}}
-    @techreport{t, author = {Krizhevsky, Alex}, title = {Learning Multiple Layers of Features}, institution = {University of Toronto}, year = {2009}}`)
+  assert.equal(formatEntry(entries.brandao2017, 'ieee'), 'M. Brand{\\~a}o, I. Solheim, K. Antwi \\emph{et al.}, ``Translation without recurrence,\'\' \\emph{Advances in Neural Information Processing Systems}, vol. 30, no. 1, pp. 4410--4421, 2017.')
+  const more = parseBibtex(`@inproceedings{c, author = {Carrow, Maren and B{\\'e}gin, Ren{\\'e}}, title = {Emergent Object Grouping in Vision Encoders}, booktitle = {Proceedings of ICCV}, publisher = {IEEE}, address = {Montreal}, pages = {8841--8851}, year = {2021}}
+    @incollection{r, author = {Renwick, Daniel E. and Holloway, Gareth E.}, title = {Forming Distributed Codes}, booktitle = {Connectionist Models of Cognition}, editor = {Renwick, Daniel E. and McAllister, Joan L.}, publisher = {MIT Press}, pages = {204--251}, year = {1986}}
+    @book{k, author = {Kessler, Dorian E.}, title = {The Primer}, publisher = {Addison-Wesley}, address = {Reading, MA}, year = {1984}}
+    @phdthesis{s, author = {Sutcliffe, Ilse}, title = {Training Recurrent Sequence Models}, school = {Example University}, year = {2013}}
+    @techreport{t, author = {Kravitz, Alec}, title = {Learning Stacked Layers of Features}, institution = {Example University}, year = {2009}}`)
   assert.deepEqual(['c', 'r', 'k', 's', 't'].map(key => formatEntry(more[key], 'ieee')), [
-    "M. Caron and H. J{\\'e}gou, ``Emerging properties in vision transformers,'' in \\emph{Proceedings of ICCV}. Montreal: IEEE, 2021, pp. 9650--9660.",
-    "D. E. Rumelhart and G. E. Hinton, ``Learning internal representations,'' in \\emph{Parallel Distributed Processing}, D. E. Rumelhart and J. L. McClelland, Eds. MIT Press, 1986, pp. 318--362.",
-    'D. E. Knuth, \\emph{The Book}. Reading, MA: Addison-Wesley, 1984.',
-    "I. Sutskever, ``Training recurrent neural networks,'' Ph.D. dissertation, University of Toronto, 2013.",
-    "A. Krizhevsky, ``Learning multiple layers of features,'' University of Toronto, Tech. Rep., 2009.",
+    "M. Carrow and R. B{\\'e}gin, ``Emergent object grouping in vision encoders,'' in \\emph{Proceedings of ICCV}. Montreal: IEEE, 2021, pp. 8841--8851.",
+    "D. E. Renwick and G. E. Holloway, ``Forming distributed codes,'' in \\emph{Connectionist Models of Cognition}, D. E. Renwick and J. L. McAllister, Eds. MIT Press, 1986, pp. 204--251.",
+    'D. E. Kessler, \\emph{The Primer}. Reading, MA: Addison-Wesley, 1984.',
+    "I. Sutcliffe, ``Training recurrent sequence models,'' Ph.D. dissertation, Example University, 2013.",
+    "A. Kravitz, ``Learning stacked layers of features,'' Example University, Tech. Rep., 2009.",
   ])
   // plain.bst: a paper in proceedings that names a place puts it before the year and the publisher after; a report's title is in roman and sentence case.
-  assert.equal(formatEntry(more.c, 'plain'), "Mathilde Caron and Herv{\\'e} J{\\'e}gou. Emerging properties in vision transformers. In \\emph{Proceedings of ICCV}, pages 9650--9660, Montreal, 2021. IEEE.")
-  assert.equal(formatEntry(more.t, 'plain'), 'Alex Krizhevsky. Learning multiple layers of features. Technical report, University of Toronto, 2009.')
-  assert.equal(formatEntry(entries.vaswani2017, 'authoryear', { year: '2017a' }), 'Vaswani, A., Shazeer, N., Parmar, N., et al. 2017a. Attention Is All You Need. \\emph{Advances in Neural Information Processing Systems}, 30(1):5998--6008. \\url{https://doi.org/10.5555/3295222}')
-  assert.equal(formatEntry(entries.goodfellow2016, 'plain'), 'Ian Goodfellow, Yoshua Bengio, and Aaron Courville. \\emph{Deep Learning}. MIT Press, Cambridge, MA, 2016.')
+  assert.equal(formatEntry(more.c, 'plain'), "Maren Carrow and Ren{\\'e} B{\\'e}gin. Emergent object grouping in vision encoders. In \\emph{Proceedings of ICCV}, pages 8841--8851, Montreal, 2021. IEEE.")
+  assert.equal(formatEntry(more.t, 'plain'), 'Alec Kravitz. Learning stacked layers of features. Technical report, Example University, 2009.')
+  assert.equal(formatEntry(entries.brandao2017, 'authoryear', { year: '2017a' }), 'Brand{\\~a}o, M., Solheim, I., Antwi, K., et al. 2017a. Translation Without Recurrence. \\emph{Advances in Neural Information Processing Systems}, 30(1):4410--4421. \\url{https://doi.org/10.5555/9900417}')
+  assert.equal(formatEntry(entries.goodwin2016, 'plain'), 'Iris Goodwin, Yusuf Benali, and Anton Courtois. \\emph{Layered Inference}. MIT Press, Cambridge, MA, 2016.')
   assert.equal(formatEntry(entries.doe2020, 'plain'), 'Jane Doe. \\emph{On Things}. PhD thesis, Some University, 2020.')
 
   // natbib in author–year mode: \citep, \citet, a note, two papers of the same authors and year.
-  const bib = `@article{a1, author = {He, Kaiming and Chen, Xinlei}, title = {First}, journal = {J}, year = {2020}}
-    @article{a2, author = {He, Kaiming and Chen, Xinlei}, title = {Second}, journal = {J}, year = {2020}}
-    @book{k, author = {Knuth, Donald E.}, title = {Book}, publisher = {P}, year = {1984}}`
+  const bib = `@article{a1, author = {Ito, Hanae and Dahl, Sunniva}, title = {First}, journal = {J}, year = {2020}}
+    @article{a2, author = {Ito, Hanae and Dahl, Sunniva}, title = {Second}, journal = {J}, year = {2020}}
+    @book{k, author = {Kessler, Dorian E.}, title = {Book}, publisher = {P}, year = {1984}}`
   const made = await convert('\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nSee \\citep{k,a1}, \\citet{a2}, \\citep[p.~3]{k} and \\citeauthor{k} in \\citeyear{k}.\n\\bibliographystyle{plainnat}\n\\bibliography{refs}\n\\end{document}\n', { texts: { 'refs.bib': bib } })
   const text = paragraphs(checkPackage(made.bytes).document).map(item => flat(item.text))
-  assert.equal(text[0], 'See (Knuth, 1984; He and Chen, 2020a), He and Chen (2020b), (Knuth, 1984, p. 3) and Knuth in 1984.')
-  assert.deepEqual(text.slice(2).map(item => item.slice(0, 34)), ['He, K. and Chen, X. 2020a. First. ', 'He, K. and Chen, X. 2020b. Second.', 'Knuth, D. E. 1984. Book. P.'])
+  assert.equal(text[0], 'See (Kessler, 1984; Ito and Dahl, 2020a), Ito and Dahl (2020b), (Kessler, 1984, p. 3) and Kessler in 1984.')
+  assert.deepEqual(text.slice(2).map(item => item.slice(0, 35)), ['Ito, H. and Dahl, S. 2020a. First. ', 'Ito, H. and Dahl, S. 2020b. Second.', 'Kessler, D. E. 1984. Book. P.'])
   assert.deepEqual(made.report.missingCitations, [])
 
   // A reference list written by hand, and a key nobody defined.
-  const items = parseBibitems('\\begin{thebibliography}{9}\n\\bibitem{x} A. Author. \\newblock \\emph{A Title}. 2001.\n\\bibitem[Lamport(1994)]{y} L. Lamport. \\LaTeX.\n\\end{thebibliography}')
-  assert.deepEqual(items.map(item => [item.key, item.text, item.names ?? null, item.year ?? null]), [['x', 'A. Author. \\emph{A Title}. 2001.', null, null], ['y', 'L. Lamport. \\LaTeX.', 'Lamport', '1994']])
+  const items = parseBibitems('\\begin{thebibliography}{9}\n\\bibitem{x} A. Author. \\newblock \\emph{A Title}. 2001.\n\\bibitem[Lindqvist(1994)]{y} L. Lindqvist. \\LaTeX.\n\\end{thebibliography}')
+  assert.deepEqual(items.map(item => [item.key, item.text, item.names ?? null, item.year ?? null]), [['x', 'A. Author. \\emph{A Title}. 2001.', null, null], ['y', 'L. Lindqvist. \\LaTeX.', 'Lindqvist', '1994']])
   const byHand = await convert(article('As in \\cite{x} and \\cite{nokey}.\n\n\\begin{thebibliography}{9}\n\\bibitem{x} A. Author. \\emph{A Title}. 2001.\n\\end{thebibliography}'))
   const handText = paragraphs(checkPackage(byHand.bytes).document).map(item => flat(item.text))
   assert.deepEqual(handText, ['As in [1] and [?].', 'References', '[1] A. Author. A Title. 2001.'])
@@ -634,37 +634,37 @@ test('GB/T 7714 and biblatex: the list and the labels are those of shared/bibsty
   const cited = ['zh-article', 'en-article', 'en-many', 'zh-book', 'zh-book-ed', 'en-conf', 'zh-conf', 'en-book']
   const paper = bst => `\\documentclass{ctexart}\n\\usepackage{gbt7714}\n\\bibliographystyle{${bst}}\n\\begin{document}\n单篇\\cite{zh-article}，多篇\\citep{en-article,en-many,zh-book}，带页码\\citep[25]{zh-book-ed}，\n作者\\citet{en-conf}，括号\\citep{zh-conf}，作者名\\citeauthor{en-book}。带页码的上标\\cite[30]{zh-book}，文中带页码\\citet[40]{en-conf}。\n\n\\nocite{*}\n\\bibliography{refs}\n\\end{document}\n`
   const numerical = await run(paper('gbt7714-numerical'), gb)
-  assert.equal(numerical.body[0], '单篇[1]，多篇[2-4]，带页码[5]25，作者He et al. [6]，括号[7]，作者名Goodfellow et al.。带页码的上标[4]30，文中带页码He et al. [6]40。')
+  assert.equal(numerical.body[0], '单篇[1]，多篇[2-4]，带页码[5]25，作者Hale et al. [6]，括号[7]，作者名Goodwin et al.。带页码的上标[4]30，文中带页码Hale et al. [6]40。')
   // \cite is raised, brackets and page with it; \citep stands on the line.
   const raisedRuns = xml => [...xml.matchAll(/<w:vertAlign w:val="superscript"\/><\/w:rPr><w:t xml:space="preserve">([^<]*)</g)].map(match => match[1])
   assert.deepEqual(raisedRuns(numerical.paras.find(item => item.text.startsWith('单篇')).xml), ['[1]', '25', '[4]30', '40'])
   assert.equal(numerical.list.length, 17)
   assert.deepEqual(numerical.list, numerical.expected([...cited, ...Object.keys(numerical.entries)]))
-  assert.equal(numerical.list[1], '[2]\tHINTON G E, SALAKHUTDINOV R R. Reducing the dimensionality of data with neural networks[J/OL]. Science, 2006, 313(5786): 504-507. DOI: 10.1126/science.1127647.')
+  assert.equal(numerical.list[1], '[2]\tHOLLOWAY G E, SADYKOV R R. Compressing tabular data with shallow networks[J/OL]. Science, 2006, 311(4971): 512-515. DOI: 10.5555/science.0127647.')
   const authorYear = await run(paper('gbt7714-author-year'), gb)
-  assert.equal(authorYear.body[0], '单篇张三 等 (2020)，多篇(Hinton et al., 2006; Silver et al., 2016; 周志华, 2016)，带页码(李航, 2019)25，作者He et al. (2016)，括号(陈一 等, 2021)，作者名Goodfellow et al.。带页码的上标(周志华, 2016)30，文中带页码He et al. (2016)40。')
+  assert.equal(authorYear.body[0], '单篇张三 等 (2020)，多篇(Holloway et al., 2006; Sievers et al., 2016; 周文澜, 2016)，带页码(李知远, 2019)25，作者Hale et al. (2016)，括号(陈一 等, 2021)，作者名Goodwin et al.。带页码的上标(周文澜, 2016)30，文中带页码Hale et al. (2016)40。')
   assert.deepEqual(raisedRuns(authorYear.paras.find(item => item.text.startsWith('单篇')).xml), ['25', '30', '40'])
   assert.deepEqual(authorYear.list, authorYear.expected(Object.keys(authorYear.entries)))
   // Chinese entries first, the year behind the names.
-  assert.match(authorYear.list[0], /^全国信息与文献标准化技术委员会, 2015\. /)
+  assert.match(authorYear.list[0], /^全国示例文献标准化技术委员会, 2015\. /)
   assert.deepEqual(numerical.made.report.missingCitations.concat(authorYear.made.report.missingCitations), [])
   // biblatex's gb7714-2015 and gb7714-2015ay (XeLaTeX and biber): the same list set by biblatex's rules, and their own forms of a page.
   const biblatexGb = style => `\\documentclass{ctexart}\n\\usepackage[backend=biber,style=${style}]{biblatex}\n\\addbibresource{refs.bib}\n\\begin{document}\n单篇\\cite{zh-article}，多篇\\parencite{en-article,en-many,zh-book}，带页码\\parencite[25]{zh-book-ed}，\n作者\\textcite{en-conf}，括号\\parencite{zh-conf}，作者名\\citeauthor{en-book}。带页码的上标\\cite[30]{zh-book}，文中带页码\\textcite[40]{en-conf}。\n\n\\nocite{*}\n\\printbibliography\n\\end{document}\n`
   const latexGb = await run(biblatexGb('gb7714-2015'), gb)
-  assert.equal(latexGb.body[0], '单篇[1]，多篇[2-4]，带页码[5]25，作者He et al. [6]，括号[7]，作者名Goodfellow et al.。带页码的上标[4]30，文中带页码He et al. [6, 40]。')
+  assert.equal(latexGb.body[0], '单篇[1]，多篇[2-4]，带页码[5]25，作者Hale et al. [6]，括号[7]，作者名Goodwin et al.。带页码的上标[4]30，文中带页码Hale et al. [6, 40]。')
   assert.deepEqual(latexGb.list, latexGb.expected([...cited, ...Object.keys(latexGb.entries)]))
-  assert.match(latexGb.list[1], /Reducing the Dimensionality of Data with Neural Networks\[J\]/)
+  assert.match(latexGb.list[1], /Compressing Tabular Data with Shallow Networks\[J\]/)
   const latexGbYear = await run(biblatexGb('gb7714-2015ay'), gb)
-  assert.equal(latexGbYear.body[0], '单篇(张三 等, 2020)，多篇(周志华, 2016; Hinton et al., 2006; Silver et al., 2016)，带页码(李航, 2019)p. 25，作者He et al. (2016)，括号(陈一 等, 2021)，作者名Goodfellow et al.。带页码的上标(周志华, 2016)30，文中带页码He et al. (2016, p. 40)。')
+  assert.equal(latexGbYear.body[0], '单篇(张三 等, 2020)，多篇(周文澜, 2016; Holloway et al., 2006; Sievers et al., 2016)，带页码(李知远, 2019)p. 25，作者Hale et al. (2016)，括号(陈一 等, 2021)，作者名Goodwin et al.。带页码的上标(周文澜, 2016)30，文中带页码Hale et al. (2016, p. 40)。')
   assert.deepEqual(latexGbYear.list, latexGbYear.expected(Object.keys(latexGbYear.entries)))
 
   // biblatex's standard styles. Each sentence and footnote is what pdfLaTeX and biber printed (biblatex 3.17).
   const en = bibFixture('references-biblatex.bib')
-  const latex = style => `\\documentclass{article}\n\\usepackage[style=${style}]{biblatex}\n\\addbibresource{refs.bib}\n\\begin{document}\nOne \\cite{eisenstein1979printing}, in parentheses \\parencite{jardine1990studied}, with a page \\parencite[23]{grafton1997footnote},\nin the text \\textcite{sherman2008used}, several \\parencite{blair2010too,hinton2006reducing,he2016deep}, a note\\footcite{jackson2001marginalia},\nautomatic \\autocite[30--32]{rumelhart1986learning}, the author \\citeauthor{smith2021study} in \\citeyear{smith2021study}, and \\citetitle{openai2023gpt4}.\nAgain \\parencite{eisenstein1979printing}.\n\n\\printbibliography\n\\end{document}\n`
+  const latex = style => `\\documentclass{article}\n\\usepackage[style=${style}]{biblatex}\n\\addbibresource{refs.bib}\n\\begin{document}\nOne \\cite{engelhardt1979printers}, in parentheses \\parencite{jarrett1990pen}, with a page \\parencite[23]{grantham1997notes},\nin the text \\textcite{shepley2008marked}, several \\parencite{blaine2010order,holloway2006compressing,hale2016deep}, a note\\footcite{jacoby2001margin},\nautomatic \\autocite[30--32]{renwick1986forming}, the author \\citeauthor{smith2021study} in \\citeyear{smith2021study}, and \\citetitle{northwindai2023nwl4}.\nAgain \\parencite{engelhardt1979printers}.\n\n\\printbibliography\n\\end{document}\n`
   const printed = {
-    numeric: ['One [2], in parentheses [7], with a page [3, p. 23], in the text Sherman [10], several [1, 5, 4], a note†, automatic [9, pp. 30–32], the author Smith in 2021, and GPT-4 Technical Report. Again [2].', ['6.']],
-    authoryear: ['One Eisenstein 1979, in parentheses (Jardine and Grafton 1990), with a page (Grafton 1997, p. 23), in the text Sherman (2008), several (Blair 2010; Hinton and Salakhutdinov 2006; He et al. 2016), a note†, automatic (Rumelhart, Hinton, and Williams 1986, pp. 30–32), the author Smith in 2021, and GPT-4 Technical Report. Again (Eisenstein 1979).', ['Jackson 2001.']],
-    alphabetic: ['One [Eis79], in parentheses [JG90], with a page [Gra97, p. 23], in the text Sherman [She08], several [Bla10; HS06; He+16], a note†, automatic [RHW86, pp. 30–32], the author Smith in 2021, and GPT-4 Technical Report. Again [Eis79].', ['Jac01.']],
+    numeric: ['One [2], in parentheses [7], with a page [3, p. 23], in the text Shepley [10], several [1, 5, 4], a note†, automatic [9, pp. 30–32], the author Smith in 2021, and NWL-4 Technical Report. Again [2].', ['6.']],
+    authoryear: ['One Engelhardt 1979, in parentheses (Jarrett and Grantham 1990), with a page (Grantham 1997, p. 23), in the text Shepley (2008), several (Blaine 2010; Holloway and Sadykov 2006; Hale et al. 2016), a note†, automatic (Renwick, Holloway, and Wilkes 1986, pp. 30–32), the author Smith in 2021, and NWL-4 Technical Report. Again (Engelhardt 1979).', ['Jacoby 2001.']],
+    alphabetic: ['One [Eng79], in parentheses [JG90], with a page [Gra97, p. 23], in the text Shepley [She08], several [Bla10; HS06; Hal+16], a note†, automatic [RHW86, pp. 30–32], the author Smith in 2021, and NWL-4 Technical Report. Again [Eng79].', ['Jac01.']],
   }
   for (const [style, [sentence, notes]] of Object.entries(printed)) {
     const made = await run(latex(style), en)
@@ -675,14 +675,14 @@ test('GB/T 7714 and biblatex: the list and the labels are those of shared/bibsty
   }
   // Titles of books are italic, as in the Visual view; the label and the entry are parted by a tab.
   const numeric = await run(latex('numeric'), en)
-  assert.equal(numeric.list[1], '[2]\tElizabeth L. Eisenstein. The Printing Press as an Agent of Change. Cambridge: Cambridge University Press, 1979.')
-  assert.match(paragraphs(numeric.pack.document).filter(item => item.style === 'Bibliography')[1].xml, /<w:i\/><w:iCs\/><\/w:rPr><w:t xml:space="preserve">The Printing Press as an Agent of Change</)
+  assert.equal(numeric.list[1], '[2]\tEdith L. Engelhardt. Printers, Paper and the Trade in Books. Cambridge: Cambridge University Press, 1979.')
+  assert.match(paragraphs(numeric.pack.document).filter(item => item.style === 'Bibliography')[1].xml, /<w:i\/><w:iCs\/><\/w:rPr><w:t xml:space="preserve">Printers, Paper and the Trade in Books</)
   // A verbose style gives the whole reference the first time and author and title after that; \textcite and \autocite make notes.
   const verbose = await run(latex('verbose'), en)
-  assert.match(verbose.body[0], /^One Elizabeth L\. Eisenstein\. The Printing Press as an Agent of Change\. Cambridge: Cambridge University Press, 1979, in parentheses \(Lisa Jardine and Anthony Grafton\. /)
-  assert.match(verbose.body[0], /in the text Sherman†, .* a note†, automatic †, .* Again \(Eisenstein, The Printing Press as an Agent of Change\)\.$/)
-  assert.deepEqual(verbose.notes.map(note => note.slice(0, 22)), ['William H. Sherman. Us', 'H. J. Jackson. Margina', 'David E. Rumelhart, Ge'])
-  assert.match(verbose.notes[2], /pp\. 318–362, pp\. 30–32\.$/)
+  assert.match(verbose.body[0], /^One Edith L\. Engelhardt\. Printers, Paper and the Trade in Books\. Cambridge: Cambridge University Press, 1979, in parentheses \(Lois Jarrett and Andrew Grantham\. /)
+  assert.match(verbose.body[0], /in the text Shepley†, .* a note†, automatic †, .* Again \(Engelhardt, Printers, Paper and the Trade in Books\)\.$/)
+  assert.deepEqual(verbose.notes.map(note => note.slice(0, 22)), ['Walter H. Shepley. Mar', 'H. R. Jacoby. In the M', 'Daniel E. Renwick, Gar'])
+  assert.match(verbose.notes[2], /pp\. 204–251, pp\. 30–32\.$/)
 
   // A paper on plain BibTeX keeps the generic layout, and a .bbl beside the main file is still the list as TeX wrote it.
   const withBbl = await exportDocx({ texts: { 'main.tex': paper('gbt7714-numerical'), 'refs.bib': gb, 'main.bbl': '\\begin{thebibliography}{1}\n\\bibitem{zh-article} 张三. 由 BibTeX 写出的条目[J]. 学报, 2020.\n\\end{thebibliography}\n' }, main: 'main.tex' })

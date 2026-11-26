@@ -17,24 +17,24 @@
    {
     "pub": {
      "type": "uri",
-     "value": "https://dblp.org/rec/conf/icml/RadfordKHRGASAM21"
+     "value": "https://dblp.org/rec/conf/nips/BrandaoSAUJGKP17"
     },
     "title": {
      "type": "literal",
-     "value": "Learning Transferable Visual Models From Natural Language Supervision."
+     "value": "Translation without Recurrence."
     },
     "venue": {
      "type": "literal",
-     "value": "ICML"
+     "value": "NIPS"
     },
     "year": {
      "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
      "type": "literal",
-     "value": "2021"
+     "value": "2017"
     },
     "pages": {
      "type": "literal",
-     "value": "8748-8763"
+     "value": "4410-4421"
     },
     "type": {
      "type": "uri",
@@ -42,21 +42,21 @@
     },
     "page": {
      "type": "uri",
-     "value": "http://proceedings.mlr.press/v139/radford21a.html"
+     "value": "https://proceedings.neurips.cc/paper/2017/hash/7c1f0a93b25e4d68a1c7e05b9d3f2a64-Abstract.html"
     },
     "authors": {
      "type": "literal",
-     "value": "Jack Clark|Alec Radford|Ilya Sutskever|Girish Sastry|Sandhini Agarwal|Aditya Ramesh|Amanda Askell|Gretchen Krueger|Gabriel Goh|Chris Hallacy|Pamela Mishkin|Jong Wook Kim"
+     "value": "Mateus Brandão|Łucja Kowal|Aiden N. Gorski|Ingrid Solheim|Jana Urbanek|Lowri Jenks|Kofi Antwi|Ivo Pollak"
     }
    },
    {
     "pub": {
      "type": "uri",
-     "value": "https://dblp.org/rec/journals/corr/abs-2103-00020"
+     "value": "https://dblp.org/rec/journals/corr/BrandaoSAUJGKP17"
     },
     "title": {
      "type": "literal",
-     "value": "Learning Transferable Visual Models From Natural Language Supervision."
+     "value": "Translation Without Recurrence."
     },
     "venue": {
      "type": "literal",
@@ -65,7 +65,7 @@
     "year": {
      "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
      "type": "literal",
-     "value": "2021"
+     "value": "2017"
     },
     "type": {
      "type": "uri",
@@ -73,21 +73,21 @@
     },
     "doi": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.2103.00020"
+     "value": "https://doi.org/10.48550/ARXIV.1706.90417"
     },
     "page": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.2103.00020"
+     "value": "https://doi.org/10.48550/ARXIV.1706.90417"
     },
     "authors": {
      "type": "literal",
-     "value": "Ilya Sutskever|Aditya Ramesh|Gabriel Goh|Jong Wook Kim|Pamela Mishkin|Chris Hallacy|Gretchen Krueger|Amanda Askell|Sandhini Agarwal|Girish Sastry|Alec Radford|Jack Clark"
+     "value": "Lowri Jenks|Ingrid Solheim|Łucja Kowal|Kofi Antwi|Jana Urbanek|Aiden N. Gorski|Ivo Pollak|Mateus Brandão"
     }
    }
   ]
  },
  "meta": {
-  "query-time-ms": 9229,
+  "query-time-ms": 577,
   "result-size-total": 2
  }
 }

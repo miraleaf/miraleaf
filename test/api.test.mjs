@@ -279,22 +279,22 @@ test('ontology: ingest a run with a personal access token, lint and export PROV-
   const ingest = await fetch(`${app.base}/api/projects/${projectId}/ontology/runs`, {
     method: 'POST', headers,
     body: JSON.stringify({
-      runId: 'mae-vit6-r075', title: 'MAE ρ=0.75', config: { mask_ratio: 0.75, epochs: 200 }, metrics: { acc_1shot: 0.684 },
-      commit: { commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', repo: 'https://github.com/example/mae-fewshot' },
+      runId: 'mpr-enc6-r075', title: 'MPR ρ=0.75', config: { mask_ratio: 0.75, epochs: 200 }, metrics: { acc_1shot: 0.684 },
+      commit: { commit: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', repo: 'https://github.com/example/mpr-fewshot' },
       datasets: [{ title: 'miniImageNet', version: 'v2-2024' }],
       artifacts: [{ title: 'Main table', label: 'tab:main', metrics: { ours: 68.4, baseline: 61.2 }, supports: [claim.data.id] }],
     }),
   })
   assert.equal(ingest.status, 201, await ingest.clone().text())
   // Same runId again updates instead of duplicating.
-  await fetch(`${app.base}/api/projects/${projectId}/ontology/runs`, { method: 'POST', headers, body: JSON.stringify({ runId: 'mae-vit6-r075', metrics: { acc_1shot: 0.684, loss: 0.21 } }) })
+  await fetch(`${app.base}/api/projects/${projectId}/ontology/runs`, { method: 'POST', headers, body: JSON.stringify({ runId: 'mpr-enc6-r075', metrics: { acc_1shot: 0.684, loss: 0.21 } }) })
   // The ontology-scoped token cannot touch anything else.
   assert.equal((await fetch(`${app.base}/api/projects/${projectId}`, { headers })).status, 403)
   const graph = await alice.get(`/api/projects/${projectId}/ontology`)
   assert.equal(graph.data.nodes.filter(node => node.kind === 'run').length, 1)
   assert.equal(graph.data.nodes.find(node => node.kind === 'run').metrics.loss, 0.21)
   const trace = graph.data.trace.find(item => item.claim.id === claim.data.id)
-  assert.equal(trace.evidence[0].runs[0].run.runId, 'mae-vit6-r075')
+  assert.equal(trace.evidence[0].runs[0].run.runId, 'mpr-enc6-r075')
   assert.deepEqual(trace.evidence[0].runs[0].inputs.map(node => node.kind).sort(), ['commit', 'dataset'])
   assert.ok(!graph.data.lint.issues.some(issue => issue.rule === 'claim-unsupported' && issue.node === claim.data.id))
   assert.ok(!graph.data.lint.issues.some(issue => issue.rule === 'number-mismatch'))

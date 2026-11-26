@@ -44,22 +44,22 @@ function zoteroFolder(root) {
 
   // An arXiv preprint with its PDF in storage/.
   item(1, 'preprint', 'PREPRINT')
-  set(1, 'title', 'DKN: Deep Knowledge-Aware Network for News Recommendation'); set(1, 'date', '2018-01-29 2018-01-29'); set(1, 'repository', 'arXiv')
-  set(1, 'archiveID', 'arXiv:1801.08284'); set(1, 'url', 'http://arxiv.org/abs/1801.08284'); set(1, 'abstractNote', 'Online news recommender systems…')
-  creator(1, 'Hongwei', 'Wang', 0); creator(1, 'Fuzheng', 'Zhang', 1)
+  set(1, 'title', 'PIN: Deep Pantry-Aware Network for Recipe Recommendation'); set(1, 'date', '2018-03-08 2018-03-08'); set(1, 'repository', 'arXiv')
+  set(1, 'archiveID', 'arXiv:9901.08284'); set(1, 'url', 'http://arxiv.org/abs/9901.08284'); set(1, 'abstractNote', 'Recipe recommenders rank what a pantry already holds…')
+  creator(1, 'Wenjie', 'Tao', 0); creator(1, 'Fangzhou', 'Zheng', 1)
   db.prepare('INSERT INTO tags VALUES (1, ?)').run('recsys'); db.prepare('INSERT INTO itemTags VALUES (1, 1, 0)').run()
-  attach(11, 1, 'ATTPDF01', 0, 'storage:Wang et al. - 2018 - DKN.pdf')
+  attach(11, 1, 'ATTPDF01', 0, 'storage:Tao et al. - 2018 - PIN.pdf')
   fs.mkdirSync(path.join(dataDir, 'storage', 'ATTPDF01'), { recursive: true })
-  fs.writeFileSync(path.join(dataDir, 'storage', 'ATTPDF01', 'Wang et al. - 2018 - DKN.pdf'), pdf('dkn'))
+  fs.writeFileSync(path.join(dataDir, 'storage', 'ATTPDF01', 'Tao et al. - 2018 - PIN.pdf'), pdf('pin'))
   // A journal article whose PDF is a linked file under the base folder; an institution as author.
   item(2, 'journalArticle', 'ARTICLE1')
-  set(2, 'title', 'Faith and Fate'); set(2, 'date', '2023-00-00 2023'); set(2, 'publicationTitle', 'NeurIPS'); set(2, 'DOI', 'https://doi.org/10.5555/ABC.123')
-  creator(2, '', 'OpenAI', 0, 1)
-  attach(12, 2, 'ATTPDF02', 2, 'attachments:LLM reasoning/Dziri et al_2023_Faith and Fate.pdf')
-  fs.writeFileSync(path.join(linked, 'LLM reasoning', 'Dziri et al_2023_Faith and Fate.pdf'), pdf('faith'))
+  set(2, 'title', 'Salt and Stone'); set(2, 'date', '2023-00-00 2023'); set(2, 'publicationTitle', 'NeurIPS'); set(2, 'DOI', 'https://doi.org/10.5555/ABC.123')
+  creator(2, '', 'Example Lab', 0, 1)
+  attach(12, 2, 'ATTPDF02', 2, 'attachments:LLM reasoning/Novak et al_2023_Salt and Stone.pdf')
+  fs.writeFileSync(path.join(linked, 'LLM reasoning', 'Novak et al_2023_Salt and Stone.pdf'), pdf('salt'))
   // A web page without a PDF; an item whose PDF is not on this computer; a deleted item; a standalone PDF.
-  item(3, 'webpage', 'WEBPAGE1'); set(3, 'title', 'What are Diffusion Models?'); set(3, 'url', 'https://lilianweng.github.io/posts/2021-07-11-diffusion-models/'); creator(3, 'Lilian', 'Weng', 0)
-  item(4, 'preprint', 'MISSING1'); set(4, 'title', "Let's Verify Step by Step"); attach(14, 4, 'ATTPDF04', 1, 'storage:gone.pdf')
+  item(3, 'webpage', 'WEBPAGE1'); set(3, 'title', 'What are Tide Models?'); set(3, 'url', 'https://blog.example.org/posts/2021-08-02-tide-models/'); creator(3, 'Petra', 'Vance', 0)
+  item(4, 'preprint', 'MISSING1'); set(4, 'title', "Let's Check Line by Line"); attach(14, 4, 'ATTPDF04', 1, 'storage:gone.pdf')
   item(5, 'preprint', 'DELETED1'); set(5, 'title', 'Deleted'); db.prepare('INSERT INTO deletedItems VALUES (5)').run()
   attach(16, null, 'LOOSEPDF', 0, 'storage:2404.pdf')
   fs.mkdirSync(path.join(dataDir, 'storage', 'LOOSEPDF'), { recursive: true })
@@ -93,12 +93,12 @@ test('zotero local: items with metadata and PDF paths, the folder left untouched
     assert.deepEqual(Object.keys(byKey).sort(), ['ARTICLE1', 'LOOSEPDF', 'MISSING1', 'PREPRINT', 'WEBPAGE1'])
 
     assert.deepEqual(byKey.PREPRINT.item, {
-      kind: 'paper', title: 'DKN: Deep Knowledge-Aware Network for News Recommendation', authors: ['Hongwei Wang', 'Fuzheng Zhang'], date: '2018-01-29', venue: 'arXiv',
-      url: 'https://arxiv.org/abs/1801.08284', ids: { arxiv: '1801.08284' }, pdfUrl: 'https://arxiv.org/pdf/1801.08284', abstract: 'Online news recommender systems…', tags: ['recsys'],
+      kind: 'paper', title: 'PIN: Deep Pantry-Aware Network for Recipe Recommendation', authors: ['Wenjie Tao', 'Fangzhou Zheng'], date: '2018-03-08', venue: 'arXiv',
+      url: 'https://arxiv.org/abs/9901.08284', ids: { arxiv: '9901.08284' }, pdfUrl: 'https://arxiv.org/pdf/9901.08284', abstract: 'Recipe recommenders rank what a pantry already holds…', tags: ['recsys'],
     })
-    assert.equal(byKey.PREPRINT.pdf, path.join(dataDir, 'storage', 'ATTPDF01', 'Wang et al. - 2018 - DKN.pdf'))
-    assert.deepEqual([byKey.ARTICLE1.item.authors, byKey.ARTICLE1.item.date, byKey.ARTICLE1.item.venue, byKey.ARTICLE1.item.ids], [['OpenAI'], '2023', 'NeurIPS', { doi: '10.5555/abc.123' }])
-    assert.equal(byKey.ARTICLE1.pdf, path.join(basePath, 'LLM reasoning', 'Dziri et al_2023_Faith and Fate.pdf'), 'a linked file under the base folder')
+    assert.equal(byKey.PREPRINT.pdf, path.join(dataDir, 'storage', 'ATTPDF01', 'Tao et al. - 2018 - PIN.pdf'))
+    assert.deepEqual([byKey.ARTICLE1.item.authors, byKey.ARTICLE1.item.date, byKey.ARTICLE1.item.venue, byKey.ARTICLE1.item.ids], [['Example Lab'], '2023', 'NeurIPS', { doi: '10.5555/abc.123' }])
+    assert.equal(byKey.ARTICLE1.pdf, path.join(basePath, 'LLM reasoning', 'Novak et al_2023_Salt and Stone.pdf'), 'a linked file under the base folder')
     assert.deepEqual([byKey.WEBPAGE1.item.kind, byKey.WEBPAGE1.pdf, byKey.WEBPAGE1.missing], ['web', null, false])
     assert.deepEqual([byKey.MISSING1.pdf, byKey.MISSING1.missing], [null, true])
     assert.equal(byKey.LOOSEPDF.item.title, '2404')
@@ -108,12 +108,12 @@ test('zotero local: items with metadata and PDF paths, the folder left untouched
 
     const store = createPdfStore({ root: () => path.join(root, 'store'), webdav: () => null })
     const { hash, size } = await store.putFile(byKey.PREPRINT.pdf)
-    assert.equal(size, pdf('dkn').length)
-    assert.equal(fs.readFileSync(store.pdfPath(hash)).toString(), pdf('dkn').toString())
-    await store.attach('https://s.example', 'arxiv:1801.08284', hash, 'zotero:PREPRINT', { push: false })
-    assert.equal((await store.locate('https://s.example', 'arxiv:1801.08284')).hash, hash)
+    assert.equal(size, pdf('pin').length)
+    assert.equal(fs.readFileSync(store.pdfPath(hash)).toString(), pdf('pin').toString())
+    await store.attach('https://s.example', 'arxiv:9901.08284', hash, 'zotero:PREPRINT', { push: false })
+    assert.equal((await store.locate('https://s.example', 'arxiv:9901.08284')).hash, hash)
     // The same PDF for several items at once (Zotero duplicates): every write lands, no half-written file left.
-    const results = await Promise.allSettled(Array.from({ length: 8 }, (_, index) => store.putFile(byKey.PREPRINT.pdf).then(({ hash: same }) => store.attach('https://s.example', index % 2 ? 'arxiv:1801.08284' : `title:copy ${index}`, same, 'zotero:PREPRINT', { push: false }))))
+    const results = await Promise.allSettled(Array.from({ length: 8 }, (_, index) => store.putFile(byKey.PREPRINT.pdf).then(({ hash: same }) => store.attach('https://s.example', index % 2 ? 'arxiv:9901.08284' : `title:copy ${index}`, same, 'zotero:PREPRINT', { push: false }))))
     assert.deepEqual(results.filter(result => result.status === 'rejected').map(result => result.reason.message), [])
     assert.ok(!fs.readdirSync(path.join(root, 'store', 'pdfs')).some(name => name.endsWith('.tmp')))
     assert.ok(!fs.readdirSync(path.join(root, 'store', 'index')).some(name => name.endsWith('.tmp')))

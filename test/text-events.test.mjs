@@ -30,7 +30,7 @@ test('text changes are announced to the project, and a block is written where it
     const texts = () => phone.events.filter(event => event.type === 'text')
 
     const before = await read()
-    const block = 'We use a masking ratio of $\\rho = 0.75$ as in~\\cite{he2022mae}. After\npretraining, the decoder is discarded and a prototype classifier is fitted on\nthe support set.'
+    const block = 'We use a masking ratio of $\\rho = 0.75$ as in~\\cite{ito2022mpr}. After\npretraining, the decoder is discarded and a prototype classifier is fitted on\nthe support set.'
     const at = before.indexOf(block)
     assert.ok(at > 0)
 

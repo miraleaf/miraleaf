@@ -1,8 +1,8 @@
 {
- "id": "https://openalex.org/W3135367836",
- "doi": "https://doi.org/10.48550/arxiv.2103.00020",
- "title": "Learning Transferable Visual Models From Natural Language Supervision",
- "publication_year": 2021,
+ "id": "https://openalex.org/W9996457183",
+ "doi": "https://doi.org/10.48550/arxiv.1810.94805",
+ "title": "LARCH: Pre-training of Deep Bidirectional Encoders for Language Understanding",
+ "publication_year": 2018,
  "type": "preprint",
  "biblio": {
   "volume": null,
@@ -13,7 +13,7 @@
  "locations": [
   {
    "doi": null,
-   "landing_page_url": "http://arxiv.org/abs/2103.00020",
+   "landing_page_url": "http://arxiv.org/abs/1810.94805",
    "version": "submittedVersion",
    "raw_source_name": null,
    "source": {
@@ -22,8 +22,8 @@
    }
   },
   {
-   "doi": "https://doi.org/10.48550/arxiv.2103.00020",
-   "landing_page_url": "https://doi.org/10.48550/arxiv.2103.00020",
+   "doi": "https://doi.org/10.48550/arxiv.1810.94805",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.1810.94805",
    "version": null,
    "raw_source_name": null,
    "source": {

@@ -1,7 +1,7 @@
 {
- "id": "https://openalex.org/W1522301498",
- "doi": "https://doi.org/10.48550/arxiv.1412.6980",
- "title": "Adam: A Method for Stochastic Optimization",
+ "id": "https://openalex.org/W9922301498",
+ "doi": "https://doi.org/10.48550/arxiv.1412.9980",
+ "title": "Mars: A Method for Adaptive Step Sizes",
  "publication_year": 2014,
  "type": "preprint",
  "biblio": {
@@ -13,7 +13,7 @@
  "locations": [
   {
    "doi": null,
-   "landing_page_url": "http://arxiv.org/abs/1412.6980",
+   "landing_page_url": "http://arxiv.org/abs/1412.9980",
    "version": "submittedVersion",
    "raw_source_name": null,
    "source": {
@@ -23,17 +23,17 @@
   },
   {
    "doi": null,
-   "landing_page_url": "https://dare.uva.nl/personal/pure/en/publications/adam-a-method-for-stochastic-optimization(a20791d3-1aff-464a-8544-268383c33a75).html",
+   "landing_page_url": "https://repository.example.org/personal/pure/en/publications/mars-a-method-for-adaptive-step-sizes(0b6f2c1e-3a47-4d95-8e21-7c5d9a0f4b36).html",
    "version": "submittedVersion",
    "raw_source_name": "ICLR 2015: accepted papers - Main Conference - Poster Presentations",
    "source": {
-    "display_name": "Data Archiving and Networked Services (DANS)",
+    "display_name": "Example University Research Portal",
     "type": "repository"
    }
   },
   {
-   "doi": "https://doi.org/10.48550/arxiv.1412.6980",
-   "landing_page_url": "https://doi.org/10.48550/arxiv.1412.6980",
+   "doi": "https://doi.org/10.48550/arxiv.1412.9980",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.1412.9980",
    "version": null,
    "raw_source_name": null,
    "source": {

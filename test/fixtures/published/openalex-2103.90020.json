@@ -1,8 +1,8 @@
 {
- "id": "https://openalex.org/W2949650786",
- "doi": "https://doi.org/10.48550/arxiv.1512.03385",
- "title": "Deep Residual Learning for Image Recognition",
- "publication_year": 2015,
+ "id": "https://openalex.org/W9935367836",
+ "doi": "https://doi.org/10.48550/arxiv.2103.90020",
+ "title": "Learning Portable Visual Features From Caption Supervision",
+ "publication_year": 2021,
  "type": "preprint",
  "biblio": {
   "volume": null,
@@ -13,7 +13,7 @@
  "locations": [
   {
    "doi": null,
-   "landing_page_url": "http://arxiv.org/abs/1512.03385",
+   "landing_page_url": "http://arxiv.org/abs/2103.90020",
    "version": "submittedVersion",
    "raw_source_name": null,
    "source": {
@@ -22,8 +22,8 @@
    }
   },
   {
-   "doi": "https://doi.org/10.48550/arxiv.1512.03385",
-   "landing_page_url": "https://doi.org/10.48550/arxiv.1512.03385",
+   "doi": "https://doi.org/10.48550/arxiv.2103.90020",
+   "landing_page_url": "https://doi.org/10.48550/arxiv.2103.90020",
    "version": null,
    "raw_source_name": null,
    "source": {

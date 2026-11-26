@@ -17,42 +17,42 @@
    {
     "pub": {
      "type": "uri",
-     "value": "https://dblp.org/rec/journals/corr/KingmaW13"
+     "value": "https://dblp.org/rec/journals/corr/SchullerWDRK17"
     },
     "title": {
      "type": "literal",
-     "value": "Auto-Encoding Variational Bayes."
+     "value": "Bounded Policy Improvement Algorithms."
     },
     "venue": {
      "type": "literal",
-     "value": "ICLR"
+     "value": "CoRR"
     },
     "year": {
      "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
      "type": "literal",
-     "value": "2014"
+     "value": "2017"
     },
     "type": {
      "type": "uri",
-     "value": "https://dblp.org/rdf/schema#Inproceedings"
+     "value": "https://dblp.org/rdf/schema#Informal"
     },
     "doi": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.1312.6114"
+     "value": "https://doi.org/10.48550/ARXIV.1707.96347"
     },
     "page": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.1312.6114"
+     "value": "https://doi.org/10.48550/ARXIV.1707.96347"
     },
     "authors": {
      "type": "literal",
-     "value": "Max Welling|Diederik P. Kingma"
+     "value": "Pravin Dhawan|Filipa Wolak|Olga Klimek|Jonas Schuller|Alec Rademaker"
     }
    }
   ]
  },
  "meta": {
-  "query-time-ms": 491,
+  "query-time-ms": 497,
   "result-size-total": 1
  }
 }

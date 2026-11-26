@@ -17,42 +17,42 @@
    {
     "pub": {
      "type": "uri",
-     "value": "https://dblp.org/rec/journals/corr/SchulmanWDRK17"
+     "value": "https://dblp.org/rec/journals/corr/KuiperW13"
     },
     "title": {
      "type": "literal",
-     "value": "Proximal Policy Optimization Algorithms."
+     "value": "Auto-Tuning Variational Bayes."
     },
     "venue": {
      "type": "literal",
-     "value": "CoRR"
+     "value": "ICLR"
     },
     "year": {
      "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
      "type": "literal",
-     "value": "2017"
+     "value": "2014"
     },
     "type": {
      "type": "uri",
-     "value": "https://dblp.org/rdf/schema#Informal"
+     "value": "https://dblp.org/rdf/schema#Inproceedings"
     },
     "doi": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.1707.06347"
+     "value": "https://doi.org/10.48550/ARXIV.1312.9914"
     },
     "page": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.1707.06347"
+     "value": "https://doi.org/10.48550/ARXIV.1312.9914"
     },
     "authors": {
      "type": "literal",
-     "value": "Prafulla Dhariwal|Filip Wolski|Oleg Klimov|John Schulman|Alec Radford"
+     "value": "Mara Wellens|Daan P. Kuiper"
     }
    }
   ]
  },
  "meta": {
-  "query-time-ms": 497,
+  "query-time-ms": 491,
   "result-size-total": 1
  }
 }

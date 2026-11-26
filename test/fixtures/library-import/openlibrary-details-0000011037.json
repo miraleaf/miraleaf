@@ -1,0 +1,40 @@
+{
+ "ISBN:0000011037": {
+  "bib_key": "ISBN:0000011037",
+  "info_url": "http://openlibrary.org/books/OL99030445M/The_Tarn_Programming_Language",
+  "preview": "restricted",
+  "preview_url": "https://archive.org/details/tarnprogramminglang00kerr",
+  "thumbnail_url": "https://covers.openlibrary.org/b/id/99732572-S.jpg",
+  "details": {
+   "title": "The Tarn Programming Language",
+   "authors": [
+    {
+     "key": "/authors/OL99946967A",
+     "name": "Brenna W. Kerrigan"
+    }
+   ],
+   "publish_date": "1988",
+   "publishers": [
+    "Prentice Hall"
+   ],
+   "isbn_10": [
+    "000001107X",
+    "0000011037"
+   ],
+   "publish_places": [
+    "Englewood Cliffs, N.J"
+   ],
+   "contributions": [
+    "Rourke, Declan M., 1947-"
+   ],
+   "languages": [
+    {
+     "key": "/languages/eng"
+    }
+   ],
+   "edition_name": "2nd ed.",
+   "publish_country": "nju",
+   "by_statement": "Brenna W. Kerrigan, Declan M. Rourke."
+  }
+ }
+}

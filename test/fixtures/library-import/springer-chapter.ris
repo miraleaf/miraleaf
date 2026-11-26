@@ -1,16 +1,16 @@
 TY  - CHAP
-AU  - Wickham, Hadley
-A2  - Wickham, Hadley
+AU  - Winther, Halvard
+A2  - Winther, Halvard
 PY  - 2016
 DA  - 2016//
-TI  - Getting Started with ggplot2
-BT  - ggplot2: Elegant Graphics for Data Analysis
-SP  - 11
-EP  - 31
+TI  - First Steps with chartloom2
+BT  - chartloom2: Layered Graphics for Field Data
+SP  - 9
+EP  - 27
 PB  - Springer International Publishing
 CY  - Cham
-SN  - 978-3-319-24277-4
-UR  - https://doi.org/10.1007/978-3-319-24277-4_2
-DO  - 10.1007/978-3-319-24277-4_2
-ID  - Wickham2016
+SN  - 978-0-0000-2427-5
+UR  - https://doi.org/10.5555/978-0-0000-2427-5_2
+DO  - 10.5555/978-0-0000-2427-5_2
+ID  - Winther2016
 ER  - 

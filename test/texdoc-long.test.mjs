@@ -48,7 +48,7 @@ test('a book: chapters, numbering within the chapter, front and back matter, the
   assert.deepEqual(doc.blocks.filter(block => block.type === 'toc').map(block => block.kind), ['toc'])
   assert.equal(doc.blocks.find(block => block.type === 'title').page, true)
   assert.equal(doc.blocks.find(block => block.type === 'bibliography').matter, 'back')
-  assert.deepEqual(doc.citations, ['sherman2008used', 'eisenstein1979printing', 'jardine1990studied', 'jackson2001marginalia', 'blair2010too', 'grafton1997footnote'])
+  assert.deepEqual(doc.citations, ['shepley2008marked', 'engelhardt1979printers', 'jarrett1990pen', 'jacoby2001margin', 'blaine2010order', 'grantham1997notes'])
   // every source range still points at what it says
   for (const block of headings) assert.equal(doc.blocks[0] && template('thesis')[block.file].slice(block.text.start, block.text.end), block.text.source)
 })
@@ -143,18 +143,18 @@ test('Chinese, Japanese and other languages: what the class and the packages say
 })
 
 test('a .bib entry keeps every field, full names and its language', () => {
-  const entries = parseBib(String.raw`@article{k, author = "Laurens van der Maaten and Geoffrey Hinton and others", title = {Visualizing {D}ata using t-{SNE}}, journal = jmlr # " extra", year = 2008, pages={2579--2605}}
-@book{g, author={G{\"o}del, Kurt and Erd\H{o}s, P\'al and {\L}ukasz Kaiser and {World Health Organization}}, title={X}, date={1931-05}, publisher={Springer}, address={Berlin}}
-@book{z, author={周志华 and 李, 航}, title={机器学习}, edition={2}, year={2016}}`)
-  assert.deepEqual(entries.k.people, [{ family: 'van der Maaten', given: 'Laurens' }, { family: 'Hinton', given: 'Geoffrey' }, { others: true, family: 'others', given: '' }])
-  assert.deepEqual(entries.k.fields, { title: 'Visualizing Data using t-SNE', journal: 'jmlr extra', year: '2008', pages: '2579–2605' })
-  assert.equal(entries.k.rawTitle, 'Visualizing {D}ata using t-{SNE}')
-  assert.deepEqual(entries.g.people.map(person => `${person.given} ${person.family}`.trim()), ['Kurt Gödel', 'Pál Erdős', 'Łukasz Kaiser', 'World Health Organization'])
+  const entries = parseBib(String.raw`@article{k, author = "Joris van der Velden and Greta Hinds and others", title = {Projecting {D}ata using q-{MAP}}, journal = jmlr # " extra", year = 2008, pages={2114--2139}}
+@book{g, author={M{\"o}ller, Kurt and Gy\H{o}ri, P\'al and {\L}ucja Kowal and {Example Health Organization}}, title={X}, date={1934-05}, publisher={Springer}, address={Berlin}}
+@book{z, author={周文澜 and 李, 知远}, title={示例机器学习教程}, edition={2}, year={2016}}`)
+  assert.deepEqual(entries.k.people, [{ family: 'van der Velden', given: 'Joris' }, { family: 'Hinds', given: 'Greta' }, { others: true, family: 'others', given: '' }])
+  assert.deepEqual(entries.k.fields, { title: 'Projecting Data using q-MAP', journal: 'jmlr extra', year: '2008', pages: '2114–2139' })
+  assert.equal(entries.k.rawTitle, 'Projecting {D}ata using q-{MAP}')
+  assert.deepEqual(entries.g.people.map(person => `${person.given} ${person.family}`.trim()), ['Kurt Möller', 'Pál Győri', 'Łucja Kowal', 'Example Health Organization'])
   assert.equal(entries.g.people[3].literal, true)
-  assert.deepEqual([entries.g.year, entries.g.venue, entries.g.lang], ['1931', 'Springer', 'en'])
-  assert.deepEqual([entries.z.lang, entries.z.people.map(person => `${person.family}${person.given}`).join('、'), entries.z.fields.edition], ['zh', '周志华、李航', '2'])
+  assert.deepEqual([entries.g.year, entries.g.venue, entries.g.lang], ['1934', 'Springer', 'en'])
+  assert.deepEqual([entries.z.lang, entries.z.people.map(person => `${person.family}${person.given}`).join('、'), entries.z.fields.edition], ['zh', '周文澜、李知远', '2'])
   // what short labels have always used is unchanged
-  assert.deepEqual([entries.k.authors, entries.k.authorText, entries.k.title, entries.k.venue], [['Maaten', 'Hinton', 'others'], 'Laurens van der Maaten; Geoffrey Hinton; others', 'Visualizing Data using t-SNE', 'jmlr extra'])
+  assert.deepEqual([entries.k.authors, entries.k.authorText, entries.k.title, entries.k.venue], [['Velden', 'Hinds', 'others'], 'Joris van der Velden; Greta Hinds; others', 'Projecting Data using q-MAP', 'jmlr extra'])
 })
 
 test('Chinese text is compared character by character', () => {

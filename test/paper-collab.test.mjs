@@ -44,15 +44,15 @@ test('applyLocalEdit rejects a same-paragraph edit', () => {
 });
 
 test('tokenChecks accepts preserved tokens', () => {
-  const original = 'See \\cite{knuth1984} and \\ref{eq:x} with $x^2$ and 85.';
-  const draft = 'As shown in \\cite{knuth1984} and \\ref{eq:x}, with $x^2$ and 85.';
+  const original = 'See \\cite{kessler1984} and \\ref{eq:x} with $x^2$ and 85.';
+  const draft = 'As shown in \\cite{kessler1984} and \\ref{eq:x}, with $x^2$ and 85.';
   assert.equal(tokenChecks(original, draft).ok, true);
 });
 
 test('tokenChecks flags a dropped citation key', () => {
-  const checks = tokenChecks('See \\cite{knuth1984} and \\cite{shapiro2011crdt}.', 'See \\cite{knuth1984}.');
+  const checks = tokenChecks('See \\cite{kessler1984} and \\cite{sharpe2011merge}.', 'See \\cite{kessler1984}.');
   assert.equal(checks.ok, false);
-  assert.deepEqual(checks.groups.cites.missing, ['shapiro2011crdt']);
+  assert.deepEqual(checks.groups.cites.missing, ['sharpe2011merge']);
 });
 
 test('tokenChecks flags a changed number', () => {

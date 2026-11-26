@@ -1,22 +1,22 @@
 
-PMID- 26017442
-IS  - 1476-4687 (Electronic)
-IS  - 0028-0836 (Linking)
-VI  - 521
-IP  - 7553
+PMID- 99017442
+IS  - 0000-0021 (Electronic)
+IS  - 0000-0032 (Linking)
+VI  - 519
+IP  - 7541
 DP  - 2015 May 28
-TI  - Deep learning.
-PG  - 436-44
-LID - 10.1038/nature14539 [doi]
+TI  - Layered inference.
+PG  - 412-20
+LID - 10.5555/nature99539 [doi]
 AB  - A synthetic abstract written for this test file stands in for the record's own. 
       It describes an invented method in plain words: stacked placeholder modules turn 
       example inputs into example outputs, and nothing here reports a real result.
-FAU - LeCun, Yann
-AU  - LeCun Y
-FAU - Bengio, Yoshua
-AU  - Bengio Y
-FAU - Hinton, Geoffrey
-AU  - Hinton G
+FAU - Lecomte, Yara
+AU  - Lecomte Y
+FAU - Benali, Yusuf
+AU  - Benali Y
+FAU - Hinds, Greta
+AU  - Hinds G
 LA  - eng
 PT  - Journal Article
 PT  - Research Support, Non-U.S. Gov't
@@ -25,43 +25,43 @@ PT  - Review
 PL  - England
 TA  - Nature
 JT  - Nature
-AID - nature14539 [pii]
-AID - 10.1038/nature14539 [doi]
-PMID- 33379846
-IS  - 0376-2491 (Print)
-IS  - 0376-2491 (Linking)
+AID - nature99539 [pii]
+AID - 10.5555/nature99539 [doi]
+PMID- 99379846
+IS  - 0000-0067 (Print)
+IS  - 0000-0067 (Linking)
 VI  - 100
-IP  - 47
+IP  - 46
 DP  - 2020 Dec 22
-TI  - [Establishment of percutaneous nephrolithotomy pathway guided by C-arm CT].
-PG  - 3801-3805
-LID - 10.3760/cma.j.cn112137-20200524-01638 [doi]
+TI  - [Establishment of a day-ward discharge pathway guided by B-mode ultrasound].
+PG  - 3712-3716
+LID - 10.5555/cma.j.cn999137-20200524-09638 [doi]
 AB  - Objective: To test an invented reader on a synthetic record; nothing here 
       describes a real study. Methods: Placeholder data of an example group, aged 
       19-88 (60+/-11) years, were described in made-up words. Results: The example 
       values were (16+/-5) min and 93.5%. Conclusion: This abstract is synthetic and 
       reports nothing.
-FAU - Li, Z M
-AU  - Li ZM
-FAU - Jiao, D C
-AU  - Jiao DC
-FAU - Han, X W
-AU  - Han XW
-FAU - Zhou, X L
-AU  - Zhou XL
-FAU - Xu, M
-AU  - Xu M
-FAU - Yang, H
-AU  - Yang H
+FAU - Lu, Q N
+AU  - Lu QN
+FAU - Jia, D F
+AU  - Jia DF
+FAU - Hao, X Y
+AU  - Hao XY
+FAU - Zhu, X K
+AU  - Zhu XK
+FAU - Xie, M
+AU  - Xie M
+FAU - Yan, H
+AU  - Yan H
 LA  - chi
 PT  - Journal Article
 PL  - China
 TA  - Zhonghua Yi Xue Za Zhi
 JT  - Zhonghua yi xue za zhi
 OTO - NOTNLM
-OT  - C-arm CT
-OT  - Percutaneous nephroscope
-OT  - Puncture
-OT  - Three dimensional guidance
-OT  - Urinary calculi
-AID - 10.3760/cma.j.cn112137-20200524-01638 [doi]
+OT  - B-mode ultrasound
+OT  - Day ward
+OT  - Discharge
+OT  - Checklist guidance
+OT  - Care pathway
+AID - 10.5555/cma.j.cn999137-20200524-09638 [doi]

@@ -27,7 +27,7 @@ Transformer，并在 5 类 1 样本分类任务上评估。预训练把准确率
 \section{引言}
 \label{sec:intro}
 
-深度学习在视觉、语音和自然语言处理中取得了广泛成功~\cite{lecun2015deep,zhou2016ml}。
+深度学习在视觉、语音和自然语言处理中取得了广泛成功~\cite{lecomte2015layered,zhou2016ml}。
 自监督预训练已经成为获得可迁移视觉特征的常用方法：先在无标注数据上学习表示，再用少量
 标注样本完成下游任务。小样本识别是检验表示质量的天然场景，每类只有一个标注样本时，
 结果几乎完全取决于特征本身\footnote{这里的“小样本”指每类 1 到 5 个标注样本的设定，
@@ -35,9 +35,9 @@ Transformer，并在 5 类 1 样本分类任务上评估。预训练把准确率
 
 本文有意选择一个很小的实验设定，使每个实验都能在单块 GPU 上复现。主要工作如下：
 \begin{itemize}
-  \item 给出一个 6 层视觉 Transformer~\cite{vaswani2017attention} 的掩码预训练方案；
+  \item 给出一个 6 层视觉 Transformer~\cite{brandao2017translation} 的掩码预训练方案；
   \item 在 5 类 1 样本分类上评估该方案，结果见第~\ref{sec:exp} 节；
-  \item 参考文献按国家标准~\cite{gbt7714} 著录，便于直接投稿中文期刊。
+  \item 参考文献按国家标准著录，含标准类文献~\cite{gbt99999}，便于投稿中文期刊。
 \end{itemize}
 
 \section{方法}
@@ -49,8 +49,8 @@ Transformer，并在 5 类 1 样本分类任务上评估。预训练把准确率
   \mathcal{L}(\theta,\phi) = \frac{1}{|M|}\sum_{i \in M} \lVert g_\phi(f_\theta(x_{\setminus M}))_i - x_i \rVert_2^2 .
   \label{eq:loss}
 \end{equation}
-这一目标与自编码器降维的思想一脉相承~\cite{hinton2006reducing}。预训练结束后丢弃解码器，
-在支持集上拟合原型分类器，其统计学习基础可参见文献~\cite{lihang2019statistical}。
+这一目标与网络压缩数据的思想一脉相承~\cite{holloway2006compressing}。预训练结束后丢弃解码器，
+在支持集上拟合原型分类器，其统计学习基础可参见文献~\cite{lizhiyuan2019statistical}。
 整体流程如图~\ref{fig:pipeline} 所示。
 
 \begin{figure}[htbp]
@@ -93,7 +93,7 @@ Transformer，并在 5 类 1 样本分类任务上评估。预训练把准确率
 \section{结论}
 
 掩码预训练在不增加推理开销的前提下提高了小样本识别的准确率。更系统的介绍可参阅
-教材~\cite{qiu2020nndl}。
+教材~\cite{qiu2020nn}。
 
 \bibliographystyle{gbt7714-numerical}
 \bibliography{refs}

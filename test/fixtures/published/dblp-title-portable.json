@@ -17,24 +17,24 @@
    {
     "pub": {
      "type": "uri",
-     "value": "https://dblp.org/rec/conf/nips/VaswaniSPUJGKP17"
+     "value": "https://dblp.org/rec/conf/icml/RadcliffeKHRGASAM21"
     },
     "title": {
      "type": "literal",
-     "value": "Attention is All you Need."
+     "value": "Learning Portable Visual Features From Caption Supervision."
     },
     "venue": {
      "type": "literal",
-     "value": "NIPS"
+     "value": "ICML"
     },
     "year": {
      "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
      "type": "literal",
-     "value": "2017"
+     "value": "2021"
     },
     "pages": {
      "type": "literal",
-     "value": "5998-6008"
+     "value": "7214-7229"
     },
     "type": {
      "type": "uri",
@@ -42,21 +42,21 @@
     },
     "page": {
      "type": "uri",
-     "value": "https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html"
+     "value": "http://proceedings.mlr.press/v139/radcliffe21a.html"
     },
     "authors": {
      "type": "literal",
-     "value": "Ashish Vaswani|Lukasz Kaiser|Aidan N. Gomez|Noam Shazeer|Jakob Uszkoreit|Llion Jones|Niki Parmar|Illia Polosukhin"
+     "value": "Jago Clarke|Alma Radcliffe|Ilya Suskov|Giri Shastri|Sunita Agarwala|Aditi Raman|Amanda Askew|Greta Kruger|Gareth Gill|Carys Hallam|Paloma Mishra|Jun Woo Kang"
     }
    },
    {
     "pub": {
      "type": "uri",
-     "value": "https://dblp.org/rec/journals/corr/VaswaniSPUJGKP17"
+     "value": "https://dblp.org/rec/journals/corr/abs-2103-90020"
     },
     "title": {
      "type": "literal",
-     "value": "Attention Is All You Need."
+     "value": "Learning Portable Visual Features From Caption Supervision."
     },
     "venue": {
      "type": "literal",
@@ -65,7 +65,7 @@
     "year": {
      "datatype": "http://www.w3.org/2001/XMLSchema#gYear",
      "type": "literal",
-     "value": "2017"
+     "value": "2021"
     },
     "type": {
      "type": "uri",
@@ -73,21 +73,21 @@
     },
     "doi": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.1706.03762"
+     "value": "https://doi.org/10.48550/ARXIV.2103.90020"
     },
     "page": {
      "type": "uri",
-     "value": "https://doi.org/10.48550/ARXIV.1706.03762"
+     "value": "https://doi.org/10.48550/ARXIV.2103.90020"
     },
     "authors": {
      "type": "literal",
-     "value": "Llion Jones|Noam Shazeer|Lukasz Kaiser|Niki Parmar|Jakob Uszkoreit|Aidan N. Gomez|Illia Polosukhin|Ashish Vaswani"
+     "value": "Ilya Suskov|Aditi Raman|Gareth Gill|Jun Woo Kang|Paloma Mishra|Carys Hallam|Greta Kruger|Amanda Askew|Sunita Agarwala|Giri Shastri|Alma Radcliffe|Jago Clarke"
     }
    }
   ]
  },
  "meta": {
-  "query-time-ms": 577,
+  "query-time-ms": 9229,
   "result-size-total": 2
  }
 }

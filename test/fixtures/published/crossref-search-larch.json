@@ -1,0 +1,176 @@
+{
+ "status": "ok",
+ "message": {
+  "items": [
+   {
+    "DOI": "10.18653/v1/n19-9423",
+    "title": [
+     "LARCH: Pre-training of Deep Bidirectional Encoders for Language Understanding"
+    ],
+    "author": [
+     {
+      "given": "Jared",
+      "family": "Devine"
+     },
+     {
+      "given": "Mei-Lin",
+      "family": "Chao"
+     },
+     {
+      "given": "Kendra",
+      "family": "Lowe"
+     },
+     {
+      "given": "Katarina",
+      "family": "Todorova"
+     }
+    ],
+    "container-title": [
+     "Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long and Short Papers)"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2019
+      ]
+     ]
+    },
+    "type": "proceedings-article"
+   },
+   {
+    "DOI": "10.5555/tim.2024.9974300/mm1",
+    "title": [
+     "Spectrum-LARCH: Pre-training of Deep Bidirectional Encoders for Spectral Grading of Example Teas_supp1-9974300.docx"
+    ],
+    "author": [
+     {
+      "given": "Dongmei",
+      "family": "Zhuo"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       null
+      ]
+     ]
+    },
+    "type": "component"
+   },
+   {
+    "DOI": "10.5555/preprints.90992",
+    "title": [
+     "Over-Sampling Effect in Pre-Training for Layered Recurrent Chunking (LARCH) to Localize Clinical LARCH and Enhance Archival LARCH (Preprint)"
+    ],
+    "author": [
+     {
+      "given": "Shota",
+      "family": "Wakui"
+     },
+     {
+      "given": "Toshiro",
+      "family": "Takei"
+     },
+     {
+      "given": "Kazuki",
+      "family": "Okabe"
+     },
+     {
+      "given": "Shiro",
+      "family": "Manaka"
+     },
+     {
+      "given": "Shogo",
+      "family": "Konno"
+     },
+     {
+      "given": "Jun",
+      "family": "Kamiya"
+     },
+     {
+      "given": "Yasuo",
+      "family": "Matsui"
+     }
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2022,
+       7,
+       11
+      ]
+     ]
+    },
+    "type": "posted-content"
+   },
+   {
+    "DOI": "10.5555/2022.xlg-main.4",
+    "title": [
+     "Example Chart Captioning using Pre-training of Deep Bidirectional Encoders"
+    ],
+    "author": [
+     {
+      "given": "Jonas",
+      "family": "Emery"
+     },
+     {
+      "given": "Pascal",
+      "family": "Noiret"
+     },
+     {
+      "given": "Ashok",
+      "family": "Elmasri"
+     },
+     {
+      "given": "Iman",
+      "family": "Afifi"
+     }
+    ],
+    "container-title": [
+     "Proceedings of the 15th International Conference on Natural Language Generation"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2022
+      ]
+     ]
+    },
+    "type": "proceedings-article"
+   },
+   {
+    "DOI": "10.5555/9780000170082-3",
+    "title": [
+     "Layered Recurrent Chunking for Encoders (LARCH)"
+    ],
+    "author": [
+     {
+      "given": "Uma",
+      "family": "Kamdar"
+     },
+     {
+      "given": "Kendall L.",
+      "family": "Graves"
+     },
+     {
+      "given": "Walid",
+      "family": "Emami"
+     }
+    ],
+    "container-title": [
+     "Encoders for Machine Learning"
+    ],
+    "issued": {
+     "date-parts": [
+      [
+       2022,
+       4,
+       7
+      ]
+     ]
+    },
+    "type": "book-chapter"
+   }
+  ]
+ }
+}

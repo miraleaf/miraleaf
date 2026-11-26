@@ -1,18 +1,18 @@
 TY  - JOUR
-AU  - Jumper, John
-AU  - Evans, Richard
-AU  - Pritzel, Alexander
-AU  - Green, Tim
+AU  - Jorgensen, Mads
+AU  - Evers, Rosa
+AU  - Pradhan, Anil
+AU  - Greaves, Tom
 PY  - 2021
 DA  - 2021/08/01
-TI  - Highly accurate protein structure prediction with AlphaFold
+TI  - Fast fold-class assignment of membrane proteins with HelixSort
 JO  - Nature
-SP  - 583
-EP  - 589
-VL  - 596
-IS  - 7873
-SN  - 1476-4687
-UR  - https://doi.org/10.1038/s41586-021-03819-2
-DO  - 10.1038/s41586-021-03819-2
-ID  - Jumper2021
+SP  - 571
+EP  - 577
+VL  - 594
+IS  - 7861
+SN  - 0000-0021
+UR  - https://doi.org/10.5555/s41586-021-09819-2
+DO  - 10.5555/s41586-021-09819-2
+ID  - Jorgensen2021
 ER  - 

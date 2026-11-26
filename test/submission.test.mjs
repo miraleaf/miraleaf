@@ -102,7 +102,7 @@ test('what is and is not a word', () => {
   const texts = {
     'main.tex': doc(`\\maketitle
 \\begin{abstract}
-We study caf\\'e na\\"{\\i}ve Erd\\H{o}s graphs. % a comment with many many words
+We study caf\\'e na\\"{\\i}ve Gy\\H{o}ri graphs. % a comment with many many words
 Accuracy is 61.2\\% on $n$ nodes~\\cite{a,b} (see Table~\\ref{tab:x}).
 \\end{abstract}
 \\keywords{graphs; caf\\'es, na\\"ive readers}
@@ -133,7 +133,7 @@ Appendix text of five words.
   }
   const analysis = analyzeProject(texts, 'main.tex')
   const counts = countProject(texts, 'main.tex')
-  // "We study café naïve Erdős graphs. Accuracy is 61.2% on nodes (see Table)."
+  // "We study café naïve Győri graphs. Accuracy is 61.2% on nodes (see Table)."
   assert.equal(counts.abstract.words, 13)
   assert.deepEqual(counts.keywords.items, ['graphs', 'cafes', 'naive readers'])
   assert.deepEqual([counts.title.text, counts.title.words], ['A Study of Cafes: Graphs', 5])
@@ -169,7 +169,7 @@ test('a Chinese paper: characters count, statements and keywords are found', () 
 \\textbf{关键词：} 小样本学习；掩码预训练；视觉 Transformer
 
 \\section{引言}
-自监督预训练已成为获得可迁移视觉特征的默认方式\\cite{he2022}。
+自监督预训练已成为获得可迁移视觉特征的默认方式\\cite{ito2022}。
 \\section{方法}
 我们将图像划分为 $N$ 个图像块。
 \\section*{致谢}

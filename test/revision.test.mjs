@@ -23,7 +23,7 @@ Major comments:
 1. The supervised baseline is trained for fewer epochs than the proposed method.
 2. Table 1 reports a single run. In 2020 several papers showed that results vary across seeds.
 Please report the standard deviation over at least three seeds.
-3. The masking ratio of 0.75 is taken from He et al. without justification.
+3. The masking ratio of 0.75 is taken from Ito et al. without justification.
 
 Minor comments:
 1. Eq. (1): the normalisation should be by |M|, not N.
@@ -50,7 +50,7 @@ Both referees find the idea interesting but the evaluation incomplete.
 Referee: 1
 
 Comments to the Author
-(1) Novelty over MAE is unclear.
+(1) Novelty over MPR is unclear.
 (2) The 5-way 1-shot setting is too narrow; add 5-shot.
 
 Referee: 2
@@ -63,7 +63,7 @@ Comment 2: Are the 600 episodes fixed across methods?
 `)
   assert.deepEqual(scholarOne.reviewers.map(reviewer => [reviewer.name, Boolean(reviewer.editor), reviewer.points.map(point => point.text)]), [
     ['Associate Editor', true, ['Both referees find the idea interesting but the evaluation incomplete.']],
-    ['Referee 1', false, ['Novelty over MAE is unclear.', 'The 5-way 1-shot setting is too narrow; add 5-shot.']],
+    ['Referee 1', false, ['Novelty over MPR is unclear.', 'The 5-way 1-shot setting is too narrow; add 5-shot.']],
     ['Referee 2', false, ['The manuscript is well written. I have two questions.', 'How was the evaluation split chosen?', 'Are the 600 episodes fixed across methods?']],
   ])
 
@@ -102,35 +102,35 @@ The work is sound. Minor: the abstract should state the number of parameters.
 test('response letter: text that TeX would trip over is printed as written', () => {
   assert.equal(escapeTex('50% of A&B_c #1 {x} $y$ a^b ~ \\cmd'), '50\\% of A\\&B\\_c \\#1 \\{x\\} \\$y\\$ a\\textasciicircum{}b \\textasciitilde{} \\textbackslash{}cmd')
   // The letter is a document of its own: a reference prints as its number in the manuscript, a citation as author and year; by their key when the manuscript does not say.
-  assert.equal(responseTex('We use $\\rho = 0.6$ (see \\ref{eq:loss} and \\cite{he2022mae}); 50% & more_less'), 'We use $\\rho = 0.6$ (see (eq:loss) and [he2022mae]); 50\\% \\& more\\_less')
-  const known = { labels: { 'eq:loss': '1', 'sec:m': '2' }, cites: { he2022mae: 'He et al., 2022' } }
-  assert.equal(responseTex(String.raw`See Eq.~\eqref{eq:loss} in Section~\ref{sec:m} and \cite{he2022mae,other}; $g_\phi$ & 5%.`, known), String.raw`See Eq.~(1) in Section~2 and [He et al., 2022; other]; $g_\phi$ \& 5\%.`)
+  assert.equal(responseTex('We use $\\rho = 0.6$ (see \\ref{eq:loss} and \\cite{ito2022mpr}); 50% & more_less'), 'We use $\\rho = 0.6$ (see (eq:loss) and [ito2022mpr]); 50\\% \\& more\\_less')
+  const known = { labels: { 'eq:loss': '1', 'sec:m': '2' }, cites: { ito2022mpr: 'Ito et al., 2022' } }
+  assert.equal(responseTex(String.raw`See Eq.~\eqref{eq:loss} in Section~\ref{sec:m} and \cite{ito2022mpr,other}; $g_\phi$ & 5%.`, known), String.raw`See Eq.~(1) in Section~2 and [Ito et al., 2022; other]; $g_\phi$ \& 5\%.`)
   assert.equal(plainTex(String.raw`It is the count, i.e.\ the number of terms\,; cf.\@ $a\,b$.`), String.raw`It is the count, i.e. the number of terms ; cf. $a\,b$.`)
   // Formulas are quoted exactly as typed, braces and all.
-  assert.equal(plainTex(String.raw`We mask $M \subseteq \{1,\dots,N\}$ with $|M| = \rho N$ as in~\cite{he2022mae} (Eq.~\eqref{eq:loss}, Section~\ref{sec:m}); 5\% of \textbf{all}.`, known), String.raw`We mask $M \subseteq \{1,\dots,N\}$ with $|M| = \rho N$ as in [He et al., 2022] (Eq. (1), Section 2); 5% of all.`)
+  assert.equal(plainTex(String.raw`We mask $M \subseteq \{1,\dots,N\}$ with $|M| = \rho N$ as in~\cite{ito2022mpr} (Eq.~\eqref{eq:loss}, Section~\ref{sec:m}); 5\% of \textbf{all}.`, known), String.raw`We mask $M \subseteq \{1,\dots,N\}$ with $|M| = \rho N$ as in [Ito et al., 2022] (Eq. (1), Section 2); 5% of all.`)
   assert.equal(plainTex(String.raw`The loss is` + '\n' + String.raw`\begin{equation}` + '\n' + String.raw`  \mathcal{L} = \frac{1}{|M|}\sum_{i \in M} \lVert x_i \rVert_2^2 . \label{eq:loss}` + '\n' + String.raw`\end{equation}` + '\nwhere $M$ is the mask.'), 'The loss is\n' + String.raw`\mathcal{L} = \frac{1}{|M|}\sum_{i \in M} \lVert x_i \rVert_2^2 .` + '\nwhere $M$ is the mask.')
-  assert.equal(plainTex('We use \\textbf{a ratio} of $\\rho$ as in~\\cite{he2022mae}, see Section~\\ref{sec:m}. % note'), 'We use a ratio of $\\rho$ as in [he2022mae], see Section (sec:m).')
+  assert.equal(plainTex('We use \\textbf{a ratio} of $\\rho$ as in~\\cite{ito2022mpr}, see Section~\\ref{sec:m}. % note'), 'We use a ratio of $\\rho$ as in [ito2022mpr], see Section (sec:m).')
   const round = {
     title: 'R1', journal: 'Pattern Letters', manuscript: 'PRL-1', opening: '', closing: '',
     reviewers: [{ name: 'Reviewer 1', points: [
-      { label: 'R1.1', text: 'Why 50% & not more? See eq_1 {x} #3', response: 'We now report $n=3$ seeds.', changes: [{ path: 'sections/experiments.tex', location: 'Experiments', before: 'a gain of 7.2 points.', after: 'a gain of \\textbf{7.9} points~\\cite{he2022mae}.' }] },
+      { label: 'R1.1', text: 'Why 50% & not more? See eq_1 {x} #3', response: 'We now report $n=3$ seeds.', changes: [{ path: 'sections/experiments.tex', location: 'Experiments', before: 'a gain of 7.2 points.', after: 'a gain of \\textbf{7.9} points~\\cite{ito2022mpr}.' }] },
       { label: 'R1.2', text: 'Second.', response: '', changes: [] },
     ] }],
   }
   const tex = responseLetter(round, { format: 'tex' })
   assert.match(tex, /\\reviewpoint\{Comment R1\.1\}\{Why 50\\% \\& not more\? See eq\\_1 \\\{x\\\} \\#3\}/)
-  assert.match(tex, /\\changed\{Now\}\{change\}\{a gain of 7\.9 points \[he2022mae\]\.\}/)
+  assert.match(tex, /\\changed\{Now\}\{change\}\{a gain of 7\.9 points \[ito2022mpr\]\.\}/)
   assert.match(tex, /no response written yet/)
   const md = responseLetter(round, { format: 'md' })
   assert.match(md, /\*\*Comment R1\.1\*\*\n\n> Why 50% & not more\?/)
-  assert.match(md, /- Before: a gain of 7\.2 points\.\n- Now: a gain of 7\.9 points \[he2022mae\]\./)
+  assert.match(md, /- Before: a gain of 7\.2 points\.\n- Now: a gain of 7\.9 points \[ito2022mpr\]\./)
   assert.match(responseLetter({ ...round, reviewers: [{ name: '审稿人 1', points: [{ label: 'R1.1', text: '表1只报告了单次实验结果，建议给出多次实验的均值和标准差。', response: '已补充。', changes: [] }] }] }, { format: 'txt' }), /审稿意见答复[^]*意见 R1\.1[^]*答复：已补充。/)
 })
 
 test('response letter as a Word file: its plain LaTeX form goes through the Word exporter', async () => {
   const round = { title: 'R1', journal: 'Pattern Letters', manuscript: 'PRL-1', opening: 'Dear Editor,\n\nThank you for the reviews.', closing: 'The authors', reviewers: [
     { name: 'Reviewer 1', points: [
-      { label: 'R1.1', text: 'Is 50% of the gain due to A&B? The symbol x_i in {braces}.\n\nSecond paragraph.', response: 'We agree; see $\\rho = 0.6$ and 100% & more_less.', changes: [{ path: 'sections/method.tex', location: 'Method', before: 'a light decoder', after: 'a decoder~\\cite{he2022mae}' }] },
+      { label: 'R1.1', text: 'Is 50% of the gain due to A&B? The symbol x_i in {braces}.\n\nSecond paragraph.', response: 'We agree; see $\\rho = 0.6$ and 100% & more_less.', changes: [{ path: 'sections/method.tex', location: 'Method', before: 'a light decoder', after: 'a decoder~\\cite{ito2022mpr}' }] },
       { label: 'R1.2', text: 'Second point.', response: '', changes: [] },
     ] },
     { name: '审稿人 2', points: [{ label: 'R2.1', text: '表1只报告了单次实验结果。', response: '已补充三次实验的标准差。', changes: [] }] },
@@ -148,7 +148,7 @@ test('response letter as a Word file: its plain LaTeX form goes through the Word
       const back = spawnSync('pandoc', ['-f', 'docx', '-t', 'markdown', '--wrap=none', path.join(dir, 'letter.docx')], { encoding: 'utf8' }).stdout
       assert.match(back, /# Reviewer 1\n\n## Comment R1\.1\n\n> Is 50% of the gain due to A&B\? The symbol x_i in \{braces\}\.\n>\n> Second paragraph\./)
       assert.match(back, /\*\*Response\.\*\* We agree; see \$\\rho = 0\.6\$ and 100% & more_less\./)
-      assert.match(back, /`sections\/method\.tex — Method`\. \*\*Before:\*\* a light decoder \*\*Now:\*\* a decoder \\\[he2022mae\\\]/)
+      assert.match(back, /`sections\/method\.tex — Method`\. \*\*Before:\*\* a light decoder \*\*Now:\*\* a decoder \\\[ito2022mpr\\\]/)
       assert.match(back, /# 审稿人 2\n\n## Comment R2\.1\n\n> 表1只报告了单次实验结果。\n\n\*\*Response\.\*\* 已补充三次实验的标准差。/)
     } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   }
@@ -414,7 +414,7 @@ test('decision letters: the sign-off is not part of the last point', () => {
 })
 
 test('a quoted change is the sentences it touches, whole', () => {
-  const old = ['\\section{Introduction}', 'Self-supervised pretraining has become the default way to obtain transferable', 'visual features~\\cite{he2022mae}. Few-shot recognition is a', 'natural test bed: with one labelled example per class, the quality of the', 'representation dominates the result. We study a small setting.', '', 'Next paragraph, e.g. Fig. 2 shows it. Another sentence here.'].join('\n')
+  const old = ['\\section{Introduction}', 'Self-supervised pretraining has become the default way to obtain transferable', 'visual features~\\cite{ito2022mpr}. Few-shot recognition is a', 'natural test bed: with one labelled example per class, the quality of the', 'representation dominates the result. We study a small setting.', '', 'Next paragraph, e.g. Fig. 2 shows it. Another sentence here.'].join('\n')
   const now = old.replace('natural test bed: with one', 'suitable evaluation: with one')
   // The diff's lines start in the middle of the sentence; the letter quotes the sentence.
   assert.deepEqual(changedSentences(old, now, { oldStart: 3, oldEnd: 4, newStart: 3, newEnd: 4, removed: [old.split('\n')[3]], added: [now.split('\n')[3]] }), {

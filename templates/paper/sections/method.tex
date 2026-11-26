@@ -8,6 +8,6 @@ $g_\phi$ to reconstruct the masked patches:
   \mathcal{L}(\theta,\phi) = \frac{1}{|M|}\sum_{i \in M} \lVert g_\phi(f_\theta(x_{\setminus M}))_i - x_i \rVert_2^2 .
   \label{eq:loss}
 \end{equation}
-We use a masking ratio of $\rho = 0.75$ as in~\cite{he2022mae}. After
+We use a masking ratio of $\rho = 0.75$ as in~\cite{ito2022mpr}. After
 pretraining, the decoder is discarded and a prototype classifier is fitted on
 the support set.

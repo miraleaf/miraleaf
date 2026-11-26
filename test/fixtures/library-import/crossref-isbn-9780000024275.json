@@ -11,28 +11,28 @@
     "publisher": "Springer International Publishing",
     "isbn-type": [
      {
-      "value": "9783319242750",
+      "value": "9780000024251",
       "type": "print"
      },
      {
-      "value": "9783319242774",
+      "value": "9780000024275",
       "type": "electronic"
      }
     ],
-    "DOI": "10.1007/978-3-319-24277-4",
+    "DOI": "10.5555/978-0-0000-2427-5",
     "type": "book",
     "title": [
-     "ggplot2"
+     "chartloom2"
     ],
     "author": [
      {
-      "given": "Hadley",
-      "family": "Wickham",
+      "given": "Halvard",
+      "family": "Winther",
       "sequence": "first"
      }
     ],
     "container-title": [
-     "Use R!"
+     "Plot It!"
     ],
     "issued": {
      "date-parts": [
@@ -42,8 +42,8 @@
      ]
     },
     "ISBN": [
-     "9783319242750",
-     "9783319242774"
+     "9780000024251",
+     "9780000024275"
     ],
     "published": {
      "date-parts": [

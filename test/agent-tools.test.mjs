@@ -78,21 +78,21 @@ test('agent tools: authors, pending proposals, desktop presence, reference looku
     const fetch = async url => {
       requests.push(url)
       if (url.startsWith('https://export.arxiv.org/api/query?search_query=')) return new Response(`<feed>
-        <entry><id>http://arxiv.org/abs/2106.08254v2</id><title>BEiT: BERT Pre-Training of Image Transformers</title><published>2021-06-15T00:00:00Z</published>
-        <author><name>Hangbo Bao</name></author><author><name>Li Dong</name></author><author><name>Songhao Piao</name></author><author><name>Furu Wei</name></author></entry></feed>`)
+        <entry><id>http://arxiv.org/abs/9906.08254v2</id><title>TiLE: LARCH Pre-Training of Image Encoders</title><published>2021-06-15T00:00:00Z</published>
+        <author><name>Haoyu Bian</name></author><author><name>Lan Deng</name></author><author><name>Sota Pekkanen</name></author><author><name>Faye Wen</name></author></entry></feed>`)
       if (url.startsWith('https://api.crossref.org/works?')) return Response.json({ message: { items: [] } })
       return new Response('', { status: 404 })
     }
     const library = createLibrary(app.sql, { checkLibraryItems() {}, checkLibrarySharing() {} }, { fetch })
     const lookupCtx = { ...ctx, services: { ...app.services, library } }
-    const found = JSON.parse((await callTool('lookup_reference', { query: 'BEiT BERT pre-training image transformers' }, lookupCtx)).text)
+    const found = JSON.parse((await callTool('lookup_reference', { query: 'TiLE LARCH pre-training image encoders' }, lookupCtx)).text)
     assert.equal(found.candidates.length, 1)
-    assert.equal(found.candidates[0].arxiv, '2106.08254')
-    assert.deepEqual(found.candidates[0].authors, ['Hangbo Bao', 'Li Dong', 'Songhao Piao', 'Furu Wei'])
-    assert.match(found.candidates[0].bibtex, /author = \{Hangbo Bao and Li Dong and Songhao Piao and Furu Wei\}/)
-    assert.match(requests[0], /search_query=all%3A%22BEiT/)
+    assert.equal(found.candidates[0].arxiv, '9906.08254')
+    assert.deepEqual(found.candidates[0].authors, ['Haoyu Bian', 'Lan Deng', 'Sota Pekkanen', 'Faye Wen'])
+    assert.match(found.candidates[0].bibtex, /author = \{Haoyu Bian and Lan Deng and Sota Pekkanen and Faye Wen\}/)
+    assert.match(requests[0], /search_query=all%3A%22TiLE/)
     // Cached for a week: the second lookup does not go out again.
-    await callTool('lookup_reference', { query: 'BEiT BERT pre-training image transformers' }, lookupCtx)
+    await callTool('lookup_reference', { query: 'TiLE LARCH pre-training image encoders' }, lookupCtx)
     assert.equal(requests.length, 2)
     const nothing = JSON.parse((await callTool('lookup_reference', { query: 'a paper that does not exist' }, { ...lookupCtx, services: { ...app.services, library: createLibrary(app.sql, {}, { fetch: async url => url.includes('arxiv') ? new Response('<feed></feed>') : Response.json({ message: { items: [] } }) }) } })).text)
     assert.deepEqual(nothing.candidates, [])

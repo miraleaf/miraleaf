@@ -44,7 +44,7 @@ test('the sample paper as a flow: title, numbered sections, citations, reference
   assert.equal(cites[0].v, '[2, 1]')
   const list = flow.blocks.find(block => block.type === 'bibliography')
   assert.deepEqual(list.entries.map(entry => entry.label), ['[1]', '[2]'])
-  assert.match(plainText(list.entries[0].runs), /^Mathilde Caron/)
+  assert.match(plainText(list.entries[0].runs), /^Maren Carrow/)
 
   const refs = flow.blocks.flatMap(block => block.runs ?? []).filter(run => run.t === 'ref')
   assert.deepEqual(refs.map(run => `${run.label}=${run.v}`), ['tab:main=1', 'fig:ratio=1'])

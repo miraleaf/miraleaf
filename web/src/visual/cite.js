@@ -34,7 +34,7 @@ export function createCitations({ esc, chip, inline, getState, note }) {
       const format = /^ieee/.test(bst) || state.layout.name === 'IEEE' ? 'ieee' : 'plain'
       const abbreviate = /^(abbrv|ieeetr|acm|siam)/.test(bst)
       if (bib.sort === 'name') keys.filter(key => state.bib[key] && raw[key]).sort((a, b) => sortKey(raw[a]).localeCompare(sortKey(raw[b]))).forEach((key, index) => state.citeNumber.set(key, index + 1))
-      // Accents written as TeX writes them (Doll{\'a}r) are letters on the page.
+      // Accents written as TeX writes them (Hrub{\'a}) are letters on the page.
       const accents = text => text.replace(/\{?\\(?:[`'^"~=.]|[uvHtcdbk](?![a-zA-Z]))\s*\{?\\?[a-zA-Z]\}?\}?|\{?\\(?:ss|ae|oe|aa|o|l|AE|OE|AA|O|L)(?![a-zA-Z])\{?\}?\}?/g, written => bibText(written))
       state.cite.entry = key => raw[key] ? inline(accents(formatEntry(raw[key], format, { abbreviate }))) : null
     }
@@ -72,7 +72,7 @@ export function createCitations({ esc, chip, inline, getState, note }) {
     const natbib = bib.system !== 'biblatex'
     // biblatex's gb7714-2015 sorts the keys of one citation as the list is sorted.
     if (gb && !natbib) for (const group of groups) group.keys.sort((a, b) => (state.cite.numbers.get(a) ?? 1e9) - (state.cite.numbers.get(b) ?? 1e9))
-    // GB/T 7714 prints the page of a citation raised, after the citation: [5]²⁵, He et al. [6]⁴⁰, (李航, 2019)²⁵ — as TeX does
+    // GB/T 7714 prints the page of a citation raised, after the citation: [5]²⁵, Ito et al. [6]⁴⁰, (林薇, 2019)²⁵ — as TeX does
     // with gbt7714 and with biblatex's gb7714-2015 (which writes "p. 25" up there for \parencite, and keeps the page inside the
     // parentheses of a \textcite). The Word export follows the same rules (shared/docx/convert.js), checked against TeX's PDF.
     const raised = (value, prefixed = false) => value ? `<sup>${inline(prefixed ? pagePrefix(value) : value)}</sup>` : ''
