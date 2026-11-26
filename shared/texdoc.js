@@ -24,6 +24,43 @@ export function readGroup(s, i) {
   return null
 }
 
+/**
+ * The braces of a text read once, for a text asked about again and again: `group(i)` answers as readGroup(s, i)
+ * does, by looking the closing brace up (readGroup reads on from i, to the end of the text when the group never
+ * closes: a megabyte of `\\label{` cost the square of its length). `depth[i]`: braces opened less braces closed
+ * before character i; `close[i]`: where the { at i closes, or -1.
+ */
+export function braceIndex(s) {
+  const close = new Int32Array(s.length).fill(-1)
+  const depth = new Int32Array(s.length + 1)
+  // } that close nothing, in order; and each { that stands after a backslash, with the { it stands in (or -1).
+  const loose = []
+  const escaped = new Map()
+  const open = []
+  let level = 0
+  for (let i = 0; i < s.length; i += 1) {
+    depth[i] = level
+    const c = s[i]
+    if (c === '\\') {
+      if (i + 1 < s.length) { depth[i + 1] = level; if (s[i + 1] === '{') escaped.set(i + 1, open.length ? open[open.length - 1] : -1) }
+      i += 1
+    } else if (c === '{') { open.push(i); level += 1 } else if (c === '}') {
+      level -= 1
+      if (open.length) close[open.pop()] = i
+      else loose.push(i)
+    }
+  }
+  depth[s.length] = level
+  const group = i => {
+    if (s[i] !== '{') return null
+    // Asked at a { that follows a backslash, readGroup takes it for an opening all the same: it closes where what it stands in does.
+    const outer = escaped.get(i)
+    const j = outer === undefined ? close[i] : outer >= 0 ? close[outer] : firstFrom(loose, i)
+    return j < 0 ? null : [s.slice(i + 1, j), j + 1]
+  }
+  return { group, close, depth }
+}
+
 function readBracket(s, i) {
   if (s[i] !== '[') return null
   let depth = 0
@@ -838,9 +875,11 @@ export function parseBib(text) {
   const entries = {}
   const source = stripComments(text)
   const pattern = /@(\w+)\s*\{\s*([^,\s]+)\s*,/g
+  // Where each entry's brace closes is looked up (see braceIndex: a file of entries that never close was read to its end for each).
+  let braces = null
   for (let match; (match = pattern.exec(source));) {
     if (/^(comment|string|preamble)$/i.test(match[1])) continue
-    const body = readGroup(source, match.index + match[0].indexOf('{'))?.[0] ?? ''
+    const body = (braces ??= braceIndex(source)).group(match.index + match[0].indexOf('{'))?.[0] ?? ''
     const raw = bibFields(body)
     const field = name => raw[name] ?? ''
     const clean = value => value.replace(/\\[`'^"~=.uvHtcdbk]\s*\{?([a-zA-Z])\}?/g, '$1').replace(/[{}]/g, '').replace(/\\&/g, '&').replace(/~/g, ' ').replace(/\s+/g, ' ').trim()
@@ -1171,8 +1210,28 @@ const ALIGNED = { center: 'center', flushright: 'right' }
 export function theoremStyles(preambleSource) {
   const styles = {}
   for (const [name, title] of Object.entries(THEOREM_NAMES)) styles[name] = { title, counter: name, within: null, implied: true }
-  for (const match of String(preambleSource ?? '').matchAll(/\\newtheorem(\*)?\s*\{([^}]+)\}\s*(?:\[([^\]]+)\])?\s*\{([^}]*)\}\s*(?:\[([^\]]+)\])?/g)) {
-    styles[match[2]] = { title: match[4], counter: match[1] ? null : match[3] ?? match[2], within: match[5] ?? null }
+  // Read as the expression  \\newtheorem(\*)?\s*\{([^}]+)\}\s*(?:\[([^\]]+)\])?\s*\{([^}]*)\}\s*(?:\[([^\]]+)\])?  reads them, with the closing
+  // marks looked up: the expression reads on to the end of the text from every declaration whose brace or bracket never closes.
+  const source = String(preambleSource ?? '')
+  let marks = null
+  const closing = (mark, from) => firstFrom((marks ??= {})[mark] ??= placesOf(source, mark), from)
+  const spaces = at => { while (at < source.length && /\s/.test(source[at])) at += 1; return at }
+  /** [something] at `at`: its content and where it ends, or null. */
+  const bracketed = at => { if (source[at] !== '[') return null; const close = closing(']', at + 1); return close > at + 1 ? [source.slice(at + 1, close), close + 1] : null }
+  const head = /\\newtheorem(\*)?\s*(?=\{)/g
+  for (let match; (match = head.exec(source));) {
+    const open = match.index + match[0].length
+    const close = closing('}', open + 1)
+    if (close <= open + 1) continue
+    let at = spaces(close + 1)
+    const shared = bracketed(at)
+    if (shared) at = spaces(shared[1])
+    if (source[at] !== '{') continue
+    const end = closing('}', at + 1)
+    if (end < 0) continue
+    const within = bracketed(spaces(end + 1))
+    styles[source.slice(open + 1, close)] = { title: source.slice(at + 1, end), counter: match[1] ? null : shared?.[0] ?? source.slice(open + 1, close), within: within?.[0] ?? null }
+    head.lastIndex = within ? within[1] : end + 1
   }
   return styles
 }
@@ -1267,6 +1326,9 @@ export function parseDocument(texts, main, options = {}) {
   const layout = detectLayout(preamble, texts, options)
   const ctx = {
     texts, preamble, layout, blocks: [], labels: {}, footnotes: 0, appendix: false, matter: null, citations: [], nocite: false,
+    // `budgetMs`: give up (an Error) once the reading has taken that long. The server asks for it: text made to be slow to
+    // read (thousands of displays on one line, of environments that never end) still costs this parser the square of its length.
+    deadline: options.budgetMs ? performance.now() + options.budgetMs : 0,
     counters: { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, figure: 0, table: 0, equation: 0, algorithm: 0 },
     // The printed number of the chapter and section we are in: what counters numbered "within" them start with.
     heads: { chapter: layout.chapters ? '0' : '', section: '' },
@@ -1376,6 +1438,23 @@ function stepCounter(ctx, name) {
 /** Keys of the citation commands in a stretch of source, in order (for numbering and for the reference list). */
 function collectCitations(ctx, source) {
   if (!source.includes('cite')) return
+  // Where the further [note]{keys} groups of a multi-cite command end — what  ^(?:\s*(?:\[[^\]]*\]\s*)*\{[^{}]*\})*  takes from `at` —
+  // with the closing marks looked up (the expression reads on to the end of the text from every [ that never closes).
+  let marks = null
+  const mark = (char, from) => firstFrom((marks ??= {})[char] ??= placesOf(source, char), from)
+  const moreGroups = at => {
+    for (let end = at; ;) {
+      let next = end
+      const spaces = () => { while (next < source.length && /\s/.test(source[next])) next += 1 }
+      spaces()
+      while (source[next] === '[') { const close = mark(']', next + 1); if (close < 0) return end; next = close + 1; spaces() }
+      if (source[next] !== '{') return end
+      const close = mark('}', next + 1)
+      const inner = mark('{', next + 1)
+      if (close < 0 || (inner >= 0 && inner < close)) return end
+      end = close + 1
+    }
+  }
   // The keys met so far, to tell a new one without going through the list (a paper of a hundred thousand keys did so for each).
   const seen = ctx.cited ??= new Set(ctx.citations)
   // \cite[…][…]{keys}, read by shared/texscan.js: the expression \\([a-zA-Z]*[cC]ite[a-zA-Z]*)\*?\s*((?:\[[^\]]*\]\s*)*)\{([^{}]*)\} costs the square of a text of unclosed commands.
@@ -1384,7 +1463,7 @@ function collectCitations(ctx, source) {
     if (!CITE.test(match[1])) continue
     let keys = match[3]
     // Multi-cite commands carry several {key} groups.
-    if (MULTI_CITE.test(match[1])) { const rest = source.slice(match.index + match[0].length).match(/^(?:\s*(?:\[[^\]]*\]\s*)*\{[^{}]*\})*/)?.[0] ?? ''; keys += `,${[...rest.matchAll(/\{([^{}]*)\}/g)].map(group => group[1]).join(',')}` }
+    if (MULTI_CITE.test(match[1])) { const rest = source.slice(match.index + match[0].length, moreGroups(match.index + match[0].length)); keys += `,${[...rest.matchAll(/\{([^{}]*)\}/g)].map(group => group[1]).join(',')}` }
     for (const key of keys.split(',').map(item => item.trim()).filter(Boolean)) {
       if (key === '*') ctx.nocite = true
       else if (!seen.has(key)) { seen.add(key); ctx.citations.push(key) }
@@ -1427,7 +1506,25 @@ function displayOpening(line, open = 0) {
   return -1
 }
 /** Whether what follows a display on its closing line is text to go on with (not just a brace or a comment). */
-const wordsAfter = rest => /[^\s{}]/.test(stripComment(rest).replace(/\\label\{[^}]*\}/g, ''))
+function wordsAfter(rest) {
+  // As  /[^\s{}]/.test(stripComment(rest).replace(/\\label\{[^}]*\}/g, ''))  — read only as far as the answer: a long line of displays asked this of its whole rest after each one.
+  for (let i = 0; i < rest.length; i += 1) {
+    const c = rest[i]
+    if (c === '%') return false
+    if (c === '{' || c === '}' || /\s/.test(c)) continue
+    if (c !== '\\' || !rest.startsWith('\\label{', i)) return true
+    // A \label{…} that closes before any comment starts is skipped; one that does not is words.
+    let close = -1
+    for (let j = i + 7, escaped = false; j < rest.length; j += 1) {
+      if (rest[j] === '}') { close = j; break }
+      if (rest[j] === '%' && !escaped) return true
+      escaped = rest[j] === '\\' && !escaped
+    }
+    if (close < 0) return true
+    i = close
+  }
+  return false
+}
 
 /**
  * Text that goes on after a display, a list or another environment without a blank
@@ -1451,6 +1548,21 @@ function continuesParagraph(ctx, source, block) {
   }
   // The end of a quotation, a centred block, a theorem: what was last inside it is the block before.
   return closed && previous.type !== 'heading' && previous.type !== 'title' && previous.type !== 'abstracthead'
+}
+
+// A text less its commands and the { … } groups that follow each (the expression \\[a-zA-Z]+(\{[^}]*\})* replaced by nothing), with the closing braces looked up.
+function withoutCommands(text) {
+  let closes = null
+  const command = /\\[a-zA-Z]+/g
+  let out = ''
+  let from = 0
+  for (let match; (match = command.exec(text));) {
+    let end = match.index + match[0].length
+    while (text[end] === '{') { const close = firstFrom(closes ??= placesOf(text, '}'), end + 1); if (close < 0) break; end = close + 1 }
+    out += text.slice(from, match.index)
+    from = command.lastIndex = end
+  }
+  return out + text.slice(from)
 }
 
 function parseRegion(ctx, file, from, to, flags) {
@@ -1496,13 +1608,19 @@ function parseRegion(ctx, file, from, to, flags) {
   let paraStart = -1
   let paraEnd = -1
   let paraText = ''
+  // Braces the paragraph has opened and not closed, kept as its lines come (counted over the whole paragraph again at
+  // every line, a paragraph of thousands of lines cost the square of its length). A character after a backslash does not count.
+  let paraOpen = 0
+  const bracesOf = text => { let depth = 0; for (const char of text.replace(/\\./g, '')) depth += char === '{' ? 1 : char === '}' ? -1 : 0; return depth }
   const flush = () => {
     if (paraStart >= 0 && paraText.trim()) push({ type: 'para', start: paraStart, end: paraEnd, source: paraText.trim() })
     paraStart = -1
     paraText = ''
+    paraOpen = 0
   }
   let cursor = from
   while (cursor < to) {
+    if (ctx.deadline && performance.now() > ctx.deadline) throw new Error('parseDocument: out of time')
     let lineEnd = source.indexOf('\n', cursor)
     if (lineEnd < 0 || lineEnd > to) lineEnd = to
     let rawLine = source.slice(cursor, lineEnd)
@@ -1510,7 +1628,7 @@ function parseRegion(ctx, file, from, to, flags) {
     cursor = lineEnd + 1
     // A display that opens in the middle of a line ("so that \[ a = b \]"): the line ends in front of it, and the display is read next.
     // (Braces the paragraph opened on an earlier line and has not closed — a footnote over several lines — still count.)
-    const opening = displayOpening(rawLine, paraStart >= 0 ? Math.max(0, [...paraText.replace(/\\./g, '')].reduce((depth, char) => depth + (char === '{' ? 1 : char === '}' ? -1 : 0), 0)) : 0)
+    const opening = displayOpening(rawLine, paraStart >= 0 ? Math.max(0, paraOpen) : 0)
     if (opening > 0) { lineEnd = lineStart + opening; rawLine = rawLine.slice(0, opening); cursor = lineEnd }
     const line = stripComment(rawLine).trim()
     if (!line) { if (!rawLine.trim() || paraStart < 0) flush(); continue }
@@ -1669,7 +1787,7 @@ function parseRegion(ctx, file, from, to, flags) {
       const trailing = source.slice(end, lineEnd)
       for (const match of labelsIn(trailing)) ctx.labels[match[1]] = { ...ctx.current }
       const rest = stripComment(trailing).replace(/\\label\{[^}]*\}/g, '').trim()
-      if (rest) { paraStart = end; paraEnd = lineEnd; paraText = rest }
+      if (rest) { paraStart = end; paraEnd = lineEnd; paraText = rest; paraOpen = bracesOf(rest) }
       continue
     }
 
@@ -1716,12 +1834,14 @@ function parseRegion(ctx, file, from, to, flags) {
     // \nocite on a line of its own draws nothing there, but what it names goes into the reference list (\nocite{*}: every entry).
     if (/^\\nocite\b/.test(line)) collectCitations(ctx, line)
     const afterSwitch = line.replace(/^(?:\\(?:noindent|centering|small|footnotesize|normalsize)\b\s*)+/, '')
-    const layoutOnly = text => SKIP_LINE.test(text) && !/[a-zA-Z]{4,}\s+[a-zA-Z]{3,}/.test(text.replace(/\\[a-zA-Z]+(\{[^}]*\})*/g, ''))
+    const layoutOnly = text => SKIP_LINE.test(text) && !/[a-zA-Z]{4,}\s+[a-zA-Z]{3,}/.test(withoutCommands(text))
     if (paraStart < 0 && (afterSwitch === line ? layoutOnly(line) : !afterSwitch || layoutOnly(afterSwitch))) continue
 
     if (paraStart < 0) paraStart = lineStart + (rawLine.length - rawLine.trimStart().length)
     paraEnd = lineStart + rawLine.trimEnd().length
-    paraText += (paraText ? '\n' : '') + stripComment(rawLine).trim()
+    const more = stripComment(rawLine).trim()
+    paraText += (paraText ? '\n' : '') + more
+    paraOpen += bracesOf(more)
   }
   flush()
 }
@@ -1729,11 +1849,17 @@ function parseRegion(ctx, file, from, to, flags) {
 /** Top-level \item ranges of a list (nested lists stay inside their item). */
 function listItems(source, start, end, base) {
   const items = []
-  const pattern = /\\(begin|end)\{(itemize|enumerate|description)\}|\\item\b\s*(?:\[([^\]]*)\])?/g
+  // \item[label]: the label's closing bracket is looked up (as part of the expression, `(?:\[([^\]]*)\])?` read on to the end of the text from every [ that never closes).
+  const pattern = /\\(begin|end)\{(itemize|enumerate|description)\}|\\item\b\s*/g
+  let brackets = null
   pattern.lastIndex = start
   let depth = 0
   let open = null
   for (let match; (match = pattern.exec(source)) && match.index < end;) {
+    if (!match[1] && source[pattern.lastIndex] === '[') {
+      const close = firstFrom(brackets ??= placesOf(source, ']'), pattern.lastIndex + 1)
+      if (close >= 0) { match = Object.assign([source.slice(match.index, close + 1)], { index: match.index, 3: source.slice(pattern.lastIndex + 1, close) }); pattern.lastIndex = close + 1 }
+    }
     if (match[1] === 'begin') { depth += 1; continue }
     if (match[1] === 'end') {
       depth -= 1

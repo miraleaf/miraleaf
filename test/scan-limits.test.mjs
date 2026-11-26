@@ -9,8 +9,11 @@ import { quoteMatch } from '../shared/capture.js'
 import { labelMap, proseNumbers, references } from '../shared/latex.js'
 import { tokenChecks } from '../shared/paper-collab.js'
 import { changedSentences, headingBefore, joinLines, parseReviews, plainTex, responseTex } from '../shared/revision.js'
+import * as Y from 'yjs'
+import { mergedUpdate } from '../lib/collab.mjs'
 import { MAX_COLUMNS, MAX_LINE, parseRunLog } from '../shared/runlog.js'
-import { parseDocument, parsePreamble } from '../shared/texdoc.js'
+import { parseBib, parseDocument, parsePreamble, theoremStyles } from '../shared/texdoc.js'
+import { analyzeProject, countText, summarize } from '../shared/wordcount.js'
 
 /**
  * The server is one process and one thread: a scan that grows with the square
@@ -481,4 +484,99 @@ test('over HTTP, second pass: the bibliography overview, the pages of an extract
     assert.ok(nodes.every(node => node.location.current === node.selection.quote))
     assert.equal((await ada.get(`/api/projects/${projectId}/comments`)).data.at(-1).line, lineOf(299 * 700) + 2)
   })
+})
+
+/* ------------------------------------------------------------------ */
+/* The Submit report, the rest of the Visual page's parser, and what    */
+/* is typed between two flushes (third pass).                           */
+
+// The word count and the theorem declarations of the paper above, and two counts, as the code gave them before.
+const COUNTED = JSON.parse("{\"analysis\": {\"main\": \"main.tex\", \"preamble\": {\"raw\": \"\\\\documentclass[11pt,twocolumn]{article}\\n\\\\usepackage[utf8]{inputenc}\\n\\\\usepackage{graphicx,amsmath}\\n\\\\newcommand{\\\\tide}[1]{\\\\textsc{#1}}\\n\\\\title[Mills]{Tidal Mills of the Estuary}\\n\\\\bibliographystyle{plainnat}\\n\", \"cls\": \"article\", \"options\": [\"11pt\", \"twocolumn\"], \"packages\": [{\"name\": \"inputenc\", \"options\": [\"utf8\"]}, {\"name\": \"graphicx\", \"options\": []}, {\"name\": \"amsmath\", \"options\": []}], \"macros\": {\"tide\": {\"args\": 1, \"body\": \"\\\\textsc{#1}\"}}, \"within\": {}, \"names\": {}, \"bibresources\": [], \"bibstyle\": \"plainnat\", \"citestyle\": null, \"title\": \"Tidal Mills of the Estuary\", \"author\": null, \"date\": null, \"secnumdepth\": null}, \"macros\": {\"tide\": {\"args\": 1, \"body\": \"\\\\textsc{#1}\"}}, \"files\": [\"main.tex\", \"appendix.tex\"], \"region\": \"appendix\", \"targets\": [], \"captures\": [], \"run\": \"\", \"paraStart\": false, \"paraKind\": null, \"statementLevel\": null, \"buckets\": {\"title\": {\"latin\": 5, \"cjk\": 0, \"punct\": 0, \"words\": 5}, \"abstract\": {\"latin\": 9, \"cjk\": 0, \"punct\": 0, \"words\": 9}, \"headings\": {\"latin\": 1, \"cjk\": 0, \"punct\": 0, \"words\": 1}, \"captions\": {\"latin\": 2, \"cjk\": 0, \"punct\": 0, \"words\": 2}, \"footnotes\": {\"latin\": 2, \"cjk\": 0, \"punct\": 0, \"words\": 2}, \"tables\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}, \"discard\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}}, \"segments\": [{\"heading\": null, \"kind\": \"body\", \"counts\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}}, {\"heading\": {\"level\": 2, \"title\": \"Method\", \"starred\": false, \"path\": \"main.tex\", \"line\": 12, \"statements\": [], \"appendix\": false, \"command\": \"section\"}, \"kind\": \"body\", \"counts\": {\"latin\": 22, \"cjk\": 0, \"punct\": 0, \"words\": 22}}, {\"heading\": null, \"kind\": \"appendix\", \"counts\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}}], \"segment\": {\"heading\": null, \"kind\": \"appendix\", \"counts\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}}, \"headings\": [{\"level\": 2, \"title\": \"Method\", \"starred\": false, \"path\": \"main.tex\", \"line\": 12, \"statements\": [], \"appendix\": false, \"command\": \"section\"}], \"leads\": [], \"statements\": [], \"title\": {\"text\": \"Tidal Mills of the Estuary\", \"path\": \"main.tex\", \"line\": 5}, \"authors\": null, \"keywords\": null, \"abstract\": {\"text\": \"We count 41 mills and measure h=3.5 m of head.\", \"math\": 5, \"path\": \"main.tex\", \"line\": 9}, \"abstractHeads\": [], \"floats\": [{\"type\": \"figure\", \"env\": \"figure\", \"wide\": false, \"path\": \"main.tex\", \"line\": 14, \"labels\": [\"fig:wheel\"], \"captions\": [{\"text\": \"The wheel.\", \"words\": 2, \"path\": \"main.tex\", \"line\": 16}], \"graphics\": [0], \"placement\": null}], \"floatStack\": [], \"widths\": [], \"envs\": [], \"graphics\": [{\"file\": \"figs/wheel.pdf\", \"options\": \"width=\\\\linewidth\", \"path\": \"main.tex\", \"line\": 15, \"float\": 0, \"wide\": false, \"container\": null, \"svg\": false}], \"graphicsPath\": [], \"labels\": {\"sec:method\": {\"path\": \"main.tex\", \"line\": 12, \"kind\": \"text\"}, \"fig:wheel\": {\"path\": \"main.tex\", \"line\": 16, \"kind\": \"figure\"}, \"eq:power\": {\"path\": \"main.tex\", \"line\": 18, \"kind\": \"equation\"}}, \"duplicateLabels\": [], \"refs\": [{\"key\": \"fig:wheel\", \"path\": \"main.tex\", \"line\": 13}, {\"key\": \"eq:power\", \"path\": \"main.tex\", \"line\": 21}], \"cites\": [{\"key\": \"marlow1987\", \"path\": \"main.tex\", \"line\": 10}, {\"key\": \"quill1991\", \"path\": \"main.tex\", \"line\": 13}, {\"key\": \"fenn2010\", \"path\": \"main.tex\", \"line\": 13}, {\"key\": \"ashdown2003\", \"path\": \"appendix.tex\", \"line\": 1}], \"citeCommands\": 3, \"nocite\": [], \"nociteAll\": false, \"equations\": 2, \"inlineMath\": 1, \"markers\": [], \"bibFiles\": [\"refs\"], \"bibItems\": [], \"bibliography\": {\"path\": \"main.tex\", \"line\": 23}, \"longtables\": 0, \"depth\": 0, \"mathChars\": 0}, \"summary\": {\"main\": \"main.tex\", \"files\": [\"main.tex\", \"appendix.tex\"], \"title\": {\"text\": \"Tidal Mills of the Estuary\", \"chars\": 26, \"words\": 5, \"path\": \"main.tex\", \"line\": 5}, \"keywords\": null, \"abstract\": {\"latin\": 9, \"cjk\": 0, \"punct\": 0, \"words\": 9, \"chars\": 46, \"path\": \"main.tex\", \"line\": 9}, \"body\": {\"latin\": 22, \"cjk\": 0, \"punct\": 0, \"words\": 22}, \"headings\": {\"latin\": 1, \"cjk\": 0, \"punct\": 0, \"words\": 1}, \"captions\": {\"latin\": 2, \"cjk\": 0, \"punct\": 0, \"words\": 2}, \"footnotes\": {\"latin\": 2, \"cjk\": 0, \"punct\": 0, \"words\": 2}, \"tableCells\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}, \"statements\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}, \"appendix\": {\"latin\": 0, \"cjk\": 0, \"punct\": 0, \"words\": 0}, \"total\": {\"latin\": 33, \"cjk\": 0, \"punct\": 0, \"words\": 33}, \"lead\": null, \"sections\": [{\"title\": \"Method\", \"path\": \"main.tex\", \"line\": 12, \"kind\": \"body\", \"latin\": 22, \"cjk\": 0, \"punct\": 0, \"words\": 22}], \"abstractHeads\": [], \"figures\": 1, \"tables\": 0, \"equations\": 2, \"inlineMath\": 1, \"citations\": 4, \"citeCommands\": 3, \"bibItems\": 0, \"cjk\": false}, \"styles\": {\"conj\": {\"title\": \"Conjecture\", \"counter\": \"conj\", \"within\": null}, \"rem\": {\"title\": \"Remark\", \"counter\": null, \"within\": null}, \"cor\": {\"title\": \"Corollary\", \"counter\": \"conj\", \"within\": \"section\"}, \"a\": {\"title\": \"C\", \"counter\": \"b\", \"within\": \"d\"}, \"bad\": null}, \"counts\": [{\"latin\": 5, \"cjk\": 5, \"punct\": 2, \"words\": 10}, {\"latin\": 2, \"cjk\": 0, \"punct\": 0, \"words\": 2}]}")
+
+test('the Submit report: counts as before, a megabyte of any shape in one pass', () => {
+  const texts = { 'main.tex': SAMPLE, 'appendix.tex': 'More~\\cite{ashdown2003} words in the appendix, and a second sentence.\n' }
+  const analysis = analyzeProject(texts, 'main.tex')
+  assert.deepEqual(JSON.parse(JSON.stringify(analysis)), COUNTED.analysis)
+  assert.deepEqual(JSON.parse(JSON.stringify(summarize(analysis))), COUNTED.summary)
+  assert.deepEqual([countText('“中文”和 English words — 3,000 of them…'), countText('“ ” ‘quoted’ text')], COUNTED.counts)
+  // Per megabyte, before: \[ about 18 minutes, \cite[ 7, \label{ 9, \input{ 4, \section{ 2, \footnote{ 2, \usepackage[ 2 (a group, a bracket
+  // or a display that never closes was read for to the end of the text from every place that opened one).
+  for (const piece of ['\\[', '\\(', '\\cite[', '\\cite{', '\\label{', '\\ref{', '\\input{', '\\section{', '\\footnote{', '\\usepackage[', '\\includegraphics[', '\\caption{', '\\title{', '\\url{', '\\textbf{', '\\item[', '\\def\\a', '\\verb', '$$\\label{', '\\author{\\thanks{', '\\begin{tabular}{', '$', '{', '[', 'a\n', 'word ']) {
+    quick(`analyzeProject ${JSON.stringify(piece)}`, () => analyzeProject({ 'main.tex': `\\documentclass{article}\n\\begin{document}\n${megabyte(piece)}\n\\end{document}\n` }, 'main.tex'))
+  }
+  // \verb with a delimiter of its own each time: each was looked for to the end of the text.
+  quick('analyzeProject, many \\verb delimiters', () => analyzeProject({ 'main.tex': Array.from({ length: 40_000 }, (_, index) => `\\verb${String.fromCharCode(0x4e00 + index % 20_000)}x `).join('') }, 'main.tex'))
+  // Quotation marks and spaces: 30,000 characters took twelve seconds (each mark looked along the whole run for a neighbour).
+  assert.deepEqual(quick('countText, marks and spaces', () => countText(megabyte('“ '))), { latin: 0, cjk: 0, punct: 0, words: 0 })
+  assert.equal(quick('countText, marks beside Chinese', () => countText(`中${megabyte('“ ')}文`)).cjk, 500_002)
+})
+
+test('the Visual page\'s parser: declarations, lists, multi-cites and long paragraphs in one pass; the rest within a budget', () => {
+  const styles = theoremStyles('\\newtheorem{conj}{Conjecture}\n\\newtheorem*{rem}{Remark}\n\\newtheorem{cor}[conj]{Corollary}[section]\n\\newtheorem {a} [b] {C} [d]\n\\newtheorem{bad}[]{X}\n')
+  assert.deepEqual(Object.fromEntries(['conj', 'rem', 'cor', 'a', 'bad'].map(name => [name, styles[name] ?? null])), COUNTED.styles)
+  const body = text => ({ 'main.tex': `\\documentclass{article}\n\\begin{document}\n${text}\n\\end{document}\n` })
+  // Per megabyte, before: 2 to 3 minutes each (\def\a{, \setlength{, \newtheorem{, \setcounter{, \hypersetup{, \vspace{, \cites{a}[, \item[).
+  for (const piece of ['\\def\\a{', '\\setlength{', '\\newtheorem{', '\\setcounter{', '\\hypersetup{', '\\vspace{', '\\cites{a}[', '\\item[', '\\begin{description}\\item[', '\\cite[', '\\label{', '\\section{']) quick(`parseDocument ${piece}`, () => parseDocument(body(megabyte(piece)), 'main.tex'))
+  quick('theoremStyles', () => theoremStyles(megabyte('\\newtheorem{t}[')))
+  quick('parseBib, entries that never close', () => parseBib(megabyte('@misc{k,{')))
+  // One paragraph of half a million lines: its open braces were counted over the whole paragraph again at every line.
+  const long = quick('parseDocument, a paragraph of 500,000 lines', () => parseDocument(body(megabyte('a\n')), 'main.tex'))
+  assert.equal(long.blocks.filter(block => block.type === 'para').length, 1)
+  // A footnote left open over lines still keeps a display in the middle of one of them from breaking the paragraph (as the parser had it before).
+  const open = parseDocument(body('Text\\footnote{with a display\nso that \\[ a = b \\] holds\ninside} goes on.\n\nNext \\[ c \\] here.'), 'main.tex')
+  assert.deepEqual(open.blocks.map(block => block.type), ['para', 'para', 'equation', 'para'])
+  // What still grows with the square of the text — thousands of displays on one line, of environments that never end —
+  // stops at the budget the server gives it (lib/revisions.mjs), and reads on without one.
+  for (const piece of ['$$', '\\begin{abstract}', 'so that \\[ a \\] and ']) {
+    const started = performance.now()
+    assert.throws(() => parseDocument(body(megabyte(piece)), 'main.tex', { budgetMs: 200 }), /out of time/)
+    assert.ok(performance.now() - started < QUICK, piece)
+  }
+  assert.equal(parseDocument(body('\\section{One}\\label{s}\nText.'), 'main.tex', { budgetMs: 200 }).labels.s.number, '1')
+})
+
+test('what is typed between two flushes: 20,000 small updates merged at once', () => {
+  // Two people typing and deleting in one text: the merged update rebuilds the same document as Yjs's own merge of the list.
+  const [left, right] = [new Y.Doc(), new Y.Doc()]
+  const updates = []
+  left.on('update', update => { updates.push(update); Y.applyUpdate(right, update, 'left') })
+  right.on('update', (update, origin) => { if (origin !== 'left') { updates.push(update); Y.applyUpdate(left, update) } })
+  for (let step = 0; step < 700; step += 1) {
+    const text = (step % 3 ? left : right).getText('content')
+    if (step % 7 === 6 && text.length > 4) text.delete(step % (text.length - 2), 2)
+    else text.insert((step * 31) % (text.length + 1), `w${step} `)
+  }
+  const rebuilt = update => { const doc = new Y.Doc(); Y.applyUpdate(doc, update); return [doc.getText('content').toString(), Buffer.from(Y.encodeStateAsUpdate(doc)).toString('hex')] }
+  assert.deepEqual(rebuilt(mergedUpdate(updates)), rebuilt(Y.mergeUpdates(updates)))
+  assert.equal(rebuilt(mergedUpdate(updates))[0], left.getText('content').toString())
+  assert.equal(mergedUpdate(updates.slice(0, 1)), updates[0])
+  // 20,000 one-character updates: 5 s in one call of Yjs's merge, by the square of their number.
+  const doc = new Y.Doc()
+  const typed = []
+  doc.on('update', update => typed.push(update))
+  for (let index = 0; index < 20_000; index += 1) doc.getText('content').insert(index % 2 ? 0 : doc.getText('content').length, 'x')
+  assert.equal(rebuilt(quick('20,000 updates', () => mergedUpdate(typed)))[0].length, 20_000)
+})
+
+test('over HTTP, third pass: the Submit report of a megabyte, a request after thousands of keystrokes', { timeout: 120_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const ada = client(app.base)
+  await ada.register('ada@example.com', 'Ada')
+  const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Tides', template: 'blank' })
+  const main = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'main.tex')
+  const report = label => quickly(label, () => ada.get(`/api/projects/${projectId}/submission`))
+  app.docs.replace(main.id, SAMPLE, null)
+  assert.equal((await report('GET submission')).data.counts.body.words, 13)
+  // 24 KB of \[ took 1.2 s and 96 KB 14.7 s.
+  for (const piece of ['\\[', '\\cite[', '\\label{', '“ ']) {
+    app.docs.replace(main.id, `\\documentclass{article}\n\\begin{document}\n${piece.repeat(Math.floor(1_000_000 / Buffer.byteLength(piece)))}\n\\end{document}\n`, null)
+    assert.equal((await report(`GET submission, a megabyte of ${piece}`)).status, 200)
+  }
+  // 20,000 keystrokes not yet written down, then any request that reads the file: 5 s.
+  app.docs.replace(main.id, '', null)
+  const text = app.docs.entry(main.id).doc.getText('content')
+  for (let index = 0; index < 20_000; index += 1) text.insert(index % 2 ? 0 : text.length, 'x')
+  assert.equal((await report('GET submission after 20,000 updates')).status, 200)
+  assert.equal(app.docs.text(main.id).length, 20_000)
 })

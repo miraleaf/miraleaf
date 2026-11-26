@@ -12,7 +12,8 @@
  * punctuation marks too.
  * Pure functions, shared by the server, the browser and the tests.
  */
-import { parsePreamble, readGroup } from './texdoc.js'
+import { braceIndex, parsePreamble } from './texdoc.js'
+import { commandsIn, firstFrom, placesOf } from './texscan.js'
 
 /* -------------------------------- words -------------------------------- */
 
@@ -32,7 +33,19 @@ const WORD = /[\p{L}\p{N}]+(?:(?:[-'’._/@]|(?<=\d),(?=\d))[\p{L}\p{N}]+)*/gu
 export function countText(text) {
   const chars = [...String(text ?? '')]
   const eastAsian = char => char !== undefined && (CJK_LETTER.test(char) || CJK_PUNCTUATION.test(char))
-  const neighbour = (from, step) => { let at = from + step; while (chars[at] !== undefined && (/\s/.test(chars[at]) || SHARED_PUNCTUATION.test(chars[at]))) at += step; return chars[at] }
+  // The nearest character either side that is neither white space nor a mark both scripts use, found for every place in
+  // two passes (looked for from each mark, a run of quotes and spaces cost the square of its length: 30,000 of them, twelve seconds).
+  let nearest = null
+  const neighbour = (from, step) => {
+    if (!nearest) {
+      const passed = char => /\s/.test(char) || SHARED_PUNCTUATION.test(char)
+      const [before, after] = [new Array(chars.length), new Array(chars.length)]
+      for (let at = 1; at < chars.length; at += 1) before[at] = passed(chars[at - 1]) ? before[at - 1] : chars[at - 1]
+      for (let at = chars.length - 2; at >= 0; at -= 1) after[at] = passed(chars[at + 1]) ? after[at + 1] : chars[at + 1]
+      nearest = { before, after }
+    }
+    return step < 0 ? nearest.before[from] : nearest.after[from]
+  }
   let cjk = 0
   let punct = 0
   let rest = ''
@@ -134,8 +147,76 @@ const PARAGRAPH_END = /\n[ \t]*\n|\\(?:section|subsection|chapter|paragraph|begi
 
 /* ------------------------------- the scan ------------------------------ */
 
+/**
+ * What is looked up in a text while it is counted, read once per text: where a group and a bracket close, and where
+ * a mark next stands. Each used to be read for from the place of the asking — to the end of the text when a brace,
+ * a bracket or a \\[ never closes, so that a megabyte of `\\cite[` or `\\[` took minutes.
+ */
+function textIndex(src) {
+  const braces = braceIndex(src)
+  const marks = new Map()
+  let every = null
+  let brackets = null
+  const index = {
+    group: braces.group,
+    /** The first `mark` at or after `from`, or -1 (src.indexOf(mark, from)). */
+    next(mark, from) {
+      let places = marks.get(mark)
+      if (!places) {
+        // Many different one-character marks (the delimiters of \\verb): every character's places are listed in one pass.
+        if (mark.length === 1 && marks.size >= 24) {
+          if (!every) { every = new Map(); for (let at = 0; at < src.length; at += 1) { const list = every.get(src[at]); if (list) list.push(at); else every.set(src[at], [at]) } }
+          places = every.get(mark) ?? []
+        } else places = placesOf(src, mark)
+        marks.set(mark, places)
+      }
+      return firstFrom(places, from)
+    },
+    /**
+     * Where the [ at `i` closes: the first ] after it that stands outside every brace opened since, unless a
+     * paragraph ends first (-1). A character after a backslash is neither.
+     */
+    bracket(i) {
+      if (!brackets) {
+        const [closes, breaks] = [[], []]
+        for (let at = 0; at < src.length; at += 1) {
+          const c = src[at]
+          if (c === '\\') at += 1
+          else if (c === ']') closes.push(at)
+          else if (c === '\n' && src[at + 1] === '\n') breaks.push(at)
+        }
+        // A tree of the least depth among the ] of each stretch: the first ] no deeper than the [ is found without reading up to it.
+        let size = 1
+        while (size < closes.length) size *= 2
+        const least = new Int32Array(2 * size).fill(2147483647)
+        closes.forEach((at, place) => { least[size + place] = braces.depth[at] })
+        for (let node = size - 1; node > 0; node -= 1) least[node] = Math.min(least[2 * node], least[2 * node + 1])
+        const find = (node, low, high, from, limit) => {
+          if (high <= from || least[node] > limit) return -1
+          if (high - low === 1) return low
+          const middle = (low + high) >> 1
+          const left = find(2 * node, low, middle, from, limit)
+          return left >= 0 ? left : find(2 * node + 1, middle, high, from, limit)
+        }
+        brackets = { closes, breaks, first: (from, limit) => find(1, 0, size, from, limit) }
+      }
+      // The place of the first ] after i in the list, by halving.
+      let low = 0
+      let high = brackets.closes.length
+      while (low < high) { const middle = (low + high) >> 1; if (brackets.closes[middle] <= i) low = middle + 1; else high = middle }
+      const place = brackets.first(low, braces.depth[i])
+      if (place < 0) return -1
+      const close = brackets.closes[place]
+      const end = firstFrom(brackets.breaks, i + 1)
+      return end >= 0 && end < close ? -1 : close
+    },
+  }
+  return index
+}
+
 /** Replace comments by spaces (offsets and lines stay) and blank %TC:ignore … %TC:endignore regions. */
 function blankComments(text) {
+  const index = textIndex(text)
   const out = text.split('')
   let ignoring = false
   let i = 0
@@ -147,8 +228,9 @@ function blankComments(text) {
       // \url{…%20…}: a percent sign inside a URL is not a comment.
       const url = /^\\(?:url|href|path|nolinkurl)\s*\{/.exec(text.slice(i, i + 16))
       if (url && !ignoring) {
-        const group = readGroup(text, i + url[0].length - 1)
-        if (group && !text.slice(i, group[1]).includes('\n')) { i = group[1]; continue }
+        const group = index.group(i + url[0].length - 1)
+        const newline = group ? index.next('\n', i) : -1
+        if (group && !(newline >= 0 && newline < group[1])) { i = group[1]; continue }
       }
       i += 2
       continue
@@ -282,20 +364,15 @@ export function analyzeProject(texts, main) {
   }
 
   const skipSpaces = (src, i, to) => { while (i < to && (src[i] === ' ' || src[i] === '\t' || (src[i] === '\n' && src[i + 1] !== '\n'))) i += 1; return i }
+  // One index per text that is scanned (a file, the expansion of a macro): see textIndex.
+  const indexes = new Map()
+  const indexed = src => { let index = indexes.get(src); if (!index) indexes.set(src, index = textIndex(src)); return index }
   function bracket(src, i, to) {
     if (src[i] !== '[') return null
-    let depth = 0
-    for (let j = i; j < to; j += 1) {
-      const c = src[j]
-      if (c === '\\') { j += 1; continue }
-      if (c === '{') depth += 1
-      else if (c === '}') depth -= 1
-      else if (c === ']' && depth <= 0) return [src.slice(i + 1, j), j + 1]
-      else if (c === '\n' && src[j + 1] === '\n') return null
-    }
-    return null
+    const close = indexed(src).bracket(i)
+    return close < 0 || close >= to ? null : [src.slice(i + 1, close), close + 1]
   }
-  const group = (src, i, to) => { const found = src[i] === '{' ? readGroup(src, i) : null; return found && found[1] <= to ? found : null }
+  const group = (src, i, to) => { const found = src[i] === '{' ? indexed(src).group(i) : null; return found && found[1] <= to ? found : null }
   /** Skip [optional] arguments at i, returning the last one's content. */
   function optionals(src, i, to) {
     let last = null
@@ -332,7 +409,7 @@ export function analyzeProject(texts, main) {
     for (const kind of statementsIn(lead?.[1] ?? '')) st.statements.push({ kind, path: where.path, line: where.line, title: lead[1].trim() })
   }
   function mathLabels(body, where, offset) {
-    for (const match of body.matchAll(/\\label\s*\{([^}]+)\}/g)) defineLabel(match[1].trim(), where(offset + match.index), 'equation')
+    for (const label of commandsIn(body, /\\label\s*(?=\{)/g, { optional: 0, filled: true })) defineLabel(label.argument.trim(), where(offset + label.index), 'equation')
   }
   function defineLabel(key, where, kind) {
     const float = currentFloat()
@@ -350,7 +427,7 @@ export function analyzeProject(texts, main) {
       if (c === '\\') { i = command(src, i, to, where, path); continue }
       if (c === '$') {
         const display = src[i + 1] === '$'
-        const close = display ? src.indexOf('$$', i + 2) : closingDollar(src, i + 1, to)
+        const close = display ? indexed(src).next('$$', i + 2) : closingDollar(src, i + 1, to)
         if (close < 0 || close >= to) { i += display ? 2 : 1; continue }
         if (display) { st.equations += 1; mathLabels(src.slice(i + 2, close), where, i + 2) } else st.inlineMath += 1
         mathText(src.slice(i + (display ? 2 : 1), close))
@@ -407,7 +484,7 @@ export function analyzeProject(texts, main) {
     if (!/[a-zA-Z]/.test(next)) {
       if (next === '\\') { space(); const [, after] = optionals(src, src[i + 2] === '*' ? i + 3 : i + 2, to); return after }
       if (next === '(' || next === '[') {
-        const close = src.indexOf(next === '(' ? '\\)' : '\\]', i + 2)
+        const close = indexed(src).next(next === '(' ? '\\)' : '\\]', i + 2)
         if (close < 0 || close >= to) return i + 2
         if (next === '(') st.inlineMath += 1
         else { st.equations += 1; mathLabels(src.slice(i + 2, close), where, i + 2) }
@@ -480,7 +557,7 @@ export function analyzeProject(texts, main) {
     if (name === 'author' || name === 'icmlauthor' || name === 'IEEEauthorblockN') {
       const [found, after] = args(src, end, to, 1)
       if (found[0] && !st.authors) st.authors = { raw: found[0].value, path: here.path, line: here.line }
-      if (found[0]) for (const match of found[0].value.matchAll(/\\(?:thanks|footnote)\s*\{/g)) { const note = readGroup(found[0].value, match.index + match[0].length - 1); if (note) noteStatement(note[0].replace(/\\[a-zA-Z]+\*?|[{}]/g, ' '), here) }
+      if (found[0]) for (const match of found[0].value.matchAll(/\\(?:thanks|footnote)\s*\{/g)) { const inner = indexed(src).group(found[0].start + match.index + match[0].length - 1); const note = inner && inner[1] <= found[0].end ? inner : null; if (note) noteStatement(note[0].replace(/\\[a-zA-Z]+\*?|[{}]/g, ' '), here) }
       return found.length ? after : end
     }
     if (name === 'abstract' && src[skipSpaces(src, end, to)] === '{') {
@@ -595,7 +672,7 @@ export function analyzeProject(texts, main) {
       ;[, at] = optionals(src, at, to)
       const open = src[at]
       if (open === '{') { const body = group(src, at, to); emit(' x '); return body ? body[1] : at + 1 }
-      const close = open ? src.indexOf(open, at + 1) : -1
+      const close = open ? indexed(src).next(open, at + 1) : -1
       emit(' x ')
       return close < 0 || close >= to ? at + 1 : close + 1
     }
@@ -695,7 +772,7 @@ export function analyzeProject(texts, main) {
     const first = group(src, at, to)
     if (first) at = first[1]
     else { const m = /^\\[a-zA-Z@]+/.exec(src.slice(at, at + 80)); if (m) at += m[0].length }
-    if (/def$/.test(name)) { const open = src.indexOf('{', at); if (open < 0 || open >= to) return at; const body = group(src, open, to); return body ? body[1] : open + 1 }
+    if (/def$/.test(name)) { const open = indexed(src).next('{', at); if (open < 0 || open >= to) return at; const body = group(src, open, to); return body ? body[1] : open + 1 }
     const count = /environment$|DocumentCommand$/.test(name) ? 2 : 1
     for (let k = 0; k < count; k += 1) {
       ;[, at] = optionals(src, at, to)
