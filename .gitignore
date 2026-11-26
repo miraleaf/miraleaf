@@ -17,3 +17,9 @@ deploy/*.deploy.env
 __pycache__/
 extension/*.zip
 extension/safari/
+
+# iOS app: build output, Xcode's per-user state, and the document model bundled for it (node ios/build-core.mjs)
+ios/build/
+ios/**/xcuserdata/
+ios/Miraleaf/Resources/core.js
+ios/Miraleaf/Resources/prelude.js

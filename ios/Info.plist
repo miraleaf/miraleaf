@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- A self-hosted server on the same network may be plain http (localhost, a .local name); everything else is https. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- The fonts of the web and desktop client: its interface (Instrument Sans, Instrument Serif) and its paper page (KaTeX's Computer Modern). -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>InstrumentSans-Regular.ttf</string>
+		<string>InstrumentSans-Medium.ttf</string>
+		<string>InstrumentSans-SemiBold.ttf</string>
+		<string>InstrumentSans-Bold.ttf</string>
+		<string>InstrumentSerif-Regular.ttf</string>
+		<string>InstrumentSerif-Italic.ttf</string>
+		<string>KaTeX_Main-Regular.ttf</string>
+		<string>KaTeX_Main-Bold.ttf</string>
+		<string>KaTeX_Main-Italic.ttf</string>
+		<string>KaTeX_Main-BoldItalic.ttf</string>
+		<string>KaTeX_Typewriter-Regular.ttf</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>
