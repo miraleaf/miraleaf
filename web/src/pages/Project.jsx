@@ -187,6 +187,9 @@ export function Project({ projectId, me, config }) {
       case 'disconnected': setConnected(false); break
       case 'files': case 'project': loadProject(); loadSymbols(); setVisualKey(key => key + 1); break
       case 'reload': loadProject(); setEditorKey(key => key + 1); break
+      // A file's text changed (someone typing in the source editor, a block saved on another Visual page or on a phone):
+      // the Visual page reads the files again; it keeps what is being typed in a block (render in visual/engine.js).
+      case 'text': setVisualKey(key => key + 1); break
       case 'presence': if (event.online) setOnline(event.online); break
       case 'comments': loadComments(); break
       case 'proposals': loadProposals(); break
