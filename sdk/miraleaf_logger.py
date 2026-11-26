@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: AGPL-3.0-only
-# Copyright © 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
+# This file is under the MIT licence (sdk/LICENSE), unlike the rest of Miraleaf (AGPL-3.0-only): use it beside your own code.
 """Log experiment runs into a Miraleaf project's ontology.
 
 Drop this single file next to your training code (standard library only):
@@ -7,7 +8,7 @@ Drop this single file next to your training code (standard library only):
     from miraleaf_logger import log_run
 
     log_run(
-        run_id="mae-vit6-r075",
+        run_id="mpr-enc6-r075",
         metrics={"acc_1shot": 0.684},
         config={"mask_ratio": 0.75, "epochs": 200},
         datasets=[("miniImageNet", "v2-2024")],

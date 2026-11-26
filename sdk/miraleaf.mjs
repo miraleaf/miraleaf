@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
-// Copyright © 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
+// This file is under the MIT licence (sdk/LICENSE), unlike the rest of Miraleaf (AGPL-3.0-only): use it beside your own code.
 /**
  * Miraleaf SDK: one file, no dependencies (Node >= 18).
  *

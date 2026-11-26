@@ -65,7 +65,7 @@
 ```python
 from miraleaf_logger import log_run   # sdk/miraleaf_logger.py，只依赖标准库
 
-log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
+log_run("mpr-enc6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
         datasets=[("miniImageNet", "v2-2024")])   # 同时记录 git commit 和远程仓库地址
 ```
 
@@ -153,7 +153,7 @@ claude mcp add --transport http miraleaf https://your-miraleaf/api/sdk/projects/
 
 ## 许可证
 
-Miraleaf 以 [GNU Affero 通用公共许可证 v3.0（仅此版本）](../LICENSE)（`AGPL-3.0-only`）发布：你可以运行（包括部署在自己的服务器上）、研究、修改和分发它。若你让他人通过网络使用修改过的 Miraleaf，须按同一许可证向他们提供修改后的源码（应用中显示的源码链接由 `MIRALEAF_SOURCE_URL` 设置）。示例论文与模板为 [CC0](../templates/LICENSE)：用它们写出的内容完全属于你。
+Miraleaf 以 [GNU Affero 通用公共许可证 v3.0（仅此版本）](../LICENSE)（`AGPL-3.0-only`）发布：你可以运行（包括部署在自己的服务器上）、研究、修改和分发它。若你让他人通过网络使用修改过的 Miraleaf，须按同一许可证向他们提供修改后的源码（应用中显示的源码链接由 `MIRALEAF_SOURCE_URL` 设置）。示例论文与模板为 [CC0](../templates/LICENSE)：用它们写出的内容完全属于你。`sdk/` 里的客户端文件（单文件 JavaScript 客户端和 Python 实验记录器）采用 [MIT 许可证](../sdk/LICENSE)，可以放在你自己的代码旁边，不受其许可证影响。
 
 Copyright © 2026 Yanjian Zhang and Miraleaf contributors.
 

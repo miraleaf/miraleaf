@@ -29,3 +29,5 @@ node miraleaf.mjs mcp                 # stdio MCP server for Claude Code, Codex,
 The token comes from Account → Access tokens, scope `agent` (read, comment, propose) or `full` (also accept and reject). MCP clients that open an address need no install at all: `https://<server>/api/sdk/projects/<project-id>/mcp` with an `Authorization: Bearer` header.
 
 Everything else — the tools, the diff format, the HTTP API, connecting Claude Code and Codex — is in [docs/SDK.md](../docs/SDK.md).
+
+The files in this folder are under the MIT licence ([LICENSE](LICENSE)), unlike the rest of Miraleaf: put them beside your own code.

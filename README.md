@@ -65,7 +65,7 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 ```python
 from miraleaf_logger import log_run   # sdk/miraleaf_logger.py, standard library only
 
-log_run("mae-vit6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
+log_run("mpr-enc6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.75},
         datasets=[("miniImageNet", "v2-2024")])   # records git HEAD and the remote too
 ```
 
@@ -151,7 +151,7 @@ The project's *Connect an agent* dialog writes this line for you. The agent read
 
 ## License
 
-Miraleaf is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`): you may run it — on your own server too — study it, change it and share it. If you let others use a modified Miraleaf over a network, you must offer them its source under the same licence (`MIRALEAF_SOURCE_URL` sets the link the app shows). The sample paper and the templates are [CC0](templates/LICENSE): what you write with them is yours.
+Miraleaf is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`): you may run it — on your own server too — study it, change it and share it. If you let others use a modified Miraleaf over a network, you must offer them its source under the same licence (`MIRALEAF_SOURCE_URL` sets the link the app shows). The sample paper and the templates are [CC0](templates/LICENSE): what you write with them is yours. The client files in `sdk/` (the one-file JavaScript client and the Python run logger) are under the [MIT licence](sdk/LICENSE), so they can stand beside your own code whatever its licence.
 
 Copyright © 2026 Yanjian Zhang and Miraleaf contributors.
 
