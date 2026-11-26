@@ -9,6 +9,7 @@
     "zh": "中文期刊论文：摘要、关键词、页脚脚注、GB/T 7714 参考文献，用 XeLaTeX 编译",
     "en": "Journal article in Chinese: abstract, keywords, footnotes, GB/T 7714 references; compiled with XeLaTeX"
   },
+  "lang": "zh",
   "engine": "xelatex",
   "reader": "paper"
 }

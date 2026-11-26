@@ -9,6 +9,7 @@
     "zh": "全国大学生数学建模竞赛论文，首页为摘要页，用 XeLaTeX 编译",
     "en": "Paper for China's undergraduate modelling contest, in Chinese; compiled with XeLaTeX"
   },
+  "lang": "zh",
   "engine": "xelatex",
   "reader": "contest",
   "limits": {

@@ -3,5 +3,6 @@
   "order": 1,
   "name": { "zh": "学位论文（英文）", "en": "Thesis" },
   "about": { "zh": "硕士或博士学位论文：摘要、目录、分章、参考文献、附录", "en": "Master's or doctoral thesis: abstract, contents, chapters, references, appendix" },
-  "reader": "thesis"
+  "reader": "thesis",
+  "preview": [1, 3, 4]
 }

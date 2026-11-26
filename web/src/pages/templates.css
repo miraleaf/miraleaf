@@ -3,3 +3,17 @@
 .template-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .template-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); margin-right: 2px; }
 .template-row button.picked { border-color: var(--leaf); color: var(--leaf); }
+
+/* A picked template: its pages on a desk, then its name, what it is for and the project's name. */
+.template-pick { display: grid; grid-template-columns: minmax(0, max-content) minmax(240px, 1fr); gap: 22px; align-items: start; padding: 16px; }
+.template-pick.bare { grid-template-columns: minmax(0, 1fr); }
+.template-pages { display: flex; gap: 12px; padding: 14px; background: var(--paper-2); border-radius: 9px; overflow-x: auto; }
+.template-pages img { display: block; flex: none; height: 300px; width: auto; aspect-ratio: auto 17 / 22; background: #fff; border-radius: 2px; box-shadow: 0 0 0 1px rgba(28, 29, 26, 0.06), 0 2px 8px rgba(28, 29, 26, 0.1); user-select: none; }
+.template-pick-side { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; min-width: 0; }
+.template-pick-side h3 { margin: 0; font-size: 22px; font-weight: 500; }
+.template-pick-side p { margin: 0 0 6px; line-height: 1.5; }
+@media (max-width: 760px) {
+  .template-pick { grid-template-columns: minmax(0, 1fr); }
+  .template-pages img { height: 220px; }
+}
+:lang(zh) .template-pick-side h3.serif { font-family: var(--sans); font-weight: 600; font-size: 19px; letter-spacing: 0.02em; }

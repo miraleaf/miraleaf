@@ -63,8 +63,14 @@ export function Dashboard({ me, config, onSignOut }) {
     document.addEventListener('visibilitychange', again)
     return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again) }
   }, [])
-  // The blank project has its own button; the rest are offered by group.
-  const groups = Object.keys(GROUPS).map(group => [group, templates.filter(template => template.group === group && template.key !== 'blank')]).filter(([, items]) => items.length)
+  // The blank project has its own button; the rest are offered by group, those written in one language (a Chinese
+  // thesis) only in that interface language.
+  const offered = templates.filter(template => template.key !== 'blank' && (!template.lang || template.lang === lang))
+  const groups = Object.keys(GROUPS).map(group => [group, offered.filter(template => template.group === group)]).filter(([, items]) => items.length)
+  const picked = offered.find(template => template.key === creating)
+  // A template the interface no longer offers after a change of language is put down.
+  useEffect(() => { if (creating && creating !== 'blank' && templates.length && !picked) setCreating(null) }, [creating, picked, templates.length])
+  const pick = key => { setCreating(current => current === key && key !== 'blank' ? null : key); setName('') }
 
   async function create(event) {
     event.preventDefault()
@@ -100,7 +106,7 @@ export function Dashboard({ me, config, onSignOut }) {
         <div className="dashboard-head">
           <h1 className="serif">{t('projects')}</h1>
           <div className="row gap">
-            <button className="primary" onClick={() => { setCreating('blank'); setName('') }}><Plus size={16} />{t('blank')}</button>
+            <button className="primary" onClick={() => pick('blank')}><Plus size={16} />{t('blank')}</button>
             <button onClick={() => fileInput.current?.click()}><FileUp size={16} />{t('upload')}</button>
             <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={upload} />
             <button className="ghost" onClick={signOut} title={t('signOut')}><LogOut size={16} /></button>
@@ -114,18 +120,37 @@ export function Dashboard({ me, config, onSignOut }) {
                 <div key={group} className="template-group">
                   <span className="template-label"><Icon size={13} />{GROUPS[group][lang] ?? GROUPS[group].en}</span>
                   {items.map(item => (
-                    <button key={item.key} className={`small ${creating === item.key ? 'picked' : ''}`} title={item.about?.[lang] ?? ''} onClick={() => { setCreating(item.key); setName('') }}>{item.name[lang] ?? item.name.en}</button>
+                    <button key={item.key} className={`small ${creating === item.key ? 'picked' : ''}`} aria-pressed={creating === item.key} title={item.about?.[lang] ?? ''} onClick={() => pick(item.key)}>{item.name[lang] ?? item.name.en}</button>
                   ))}
                 </div>
               )
             })}
           </div>
         )}
-        {creating && (
+        {creating === 'blank' && (
           <form className="inline-form card" onSubmit={create}>
             <input autoFocus placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
             <button className="primary">{t('create')}</button>
             <button type="button" className="ghost" onClick={() => setCreating(null)}>{t('cancel')}</button>
+          </form>
+        )}
+        {picked && (
+          // A picked template: its pages as TeX sets them (bin/template-previews.mjs), what it is for, and its project's name.
+          <form key={picked.key} className={`template-pick card ${picked.preview?.length ? '' : 'bare'}`} onSubmit={create} onKeyDown={event => { if (event.key === 'Escape') setCreating(null) }}>
+            {picked.preview?.length > 0 && (
+              <div className="template-pages">
+                {picked.preview.map(page => <img key={`${picked.key}-${page}`} src={`/api/templates/${picked.key}/preview/${page}.webp`} alt={`${picked.name[lang] ?? picked.name.en} · ${page}`} draggable={false} />)}
+              </div>
+            )}
+            <div className="template-pick-side">
+              <h3 className="serif">{picked.name[lang] ?? picked.name.en}</h3>
+              {picked.about && <p className="muted">{picked.about[lang] ?? picked.about.en}</p>}
+              <input autoFocus placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
+              <div className="row gap">
+                <button className="primary">{t('create')}</button>
+                <button type="button" className="ghost" onClick={() => setCreating(null)}>{t('cancel')}</button>
+              </div>
+            </div>
           </form>
         )}
         {error && <div className="error-box">{error}</div>}

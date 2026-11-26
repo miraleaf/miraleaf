@@ -4,11 +4,12 @@ Miraleaf started as an editor for research papers. The same three things — pag
 
 ## The gallery
 
-The project list offers the templates by group; a click asks for a name and creates the project (`GET /api/templates`, `POST /api/projects { template }`).
+The project list offers the templates by group; a click shows the template's pages as TeX sets them (one to three, images made beforehand, see below) with what it is for, and asks for a name (`GET /api/templates`, `GET /api/templates/:key/preview/:page.webp`, `POST /api/projects { template }`). The templates written in Chinese (`zh-article`, `thesis-zh`, `cumcm`) are offered in the Chinese interface only.
 
 | Group | Template | What it is | Engine | Reader |
 |---|---|---|---|---|
 | Paper | `paper` | the sample paper, linked to its experiments | pdfLaTeX | conference or journal reviewers |
+| | `zh-article` | Chinese journal article: abstract, keywords, footnotes, GB/T 7714 references | XeLaTeX | conference or journal reviewers |
 | Application | `statement` | personal statement / statement of purpose, one to two pages | pdfLaTeX | admissions |
 | | `research-proposal` | proposal for a PhD or research master's, with references and a work plan | pdfLaTeX | admissions |
 | | `academic-cv` | academic CV; the publication list is generated from `publications.bib` | pdfLaTeX | admissions |
@@ -34,13 +35,16 @@ One directory per template under `templates/`, with a `main.tex` and a `template
   "about": { "zh": "…", "en": "…" },
   "engine": "pdflatex",
   "reader": "contest",
-  "limits": { "pages": 25 }
+  "limits": { "pages": 25 },
+  "preview": [1, 3, 4]
 }
 ```
 
-`group` is one of `paper`, `application`, `thesis`, `contest`, `career`; `engine` (default `pdflatex`) is the engine of projects made from the template; `reader` names the panel that judges such a document; `limits` (`words`, `pages`) are what the template is written to, and what a project made from it is checked against (below). A directory without a `template.json` can still be used by its key but is not shown in the gallery. `test/templates.test.mjs` compiles every listed template with its engine when a TeX distribution is installed, and holds the sample text to the page limit.
+`group` is one of `paper`, `application`, `thesis`, `contest`, `career`; `engine` (default `pdflatex`) is the engine of projects made from the template; `reader` names the panel that judges such a document; `limits` (`words`, `pages`) are what the template is written to, and what a project made from it is checked against (below); `lang` (`zh` or `en`) marks a template that only users of that interface language would pick, and the gallery offers it in that language alone; `preview` lists the pages shown when the template is picked (default the first three, at most four; `[]` for none). A directory without a `template.json` can still be used by its key but is not shown in the gallery. `test/templates.test.mjs` compiles every listed template with its engine when a TeX distribution is installed, and holds the sample text to the page limit.
 
-To add one: write the directory, list it in the table above, run the test.
+The pages shown are images in the template's `preview/` folder (`<page>.webp`, 600 px wide), which a project made from it does not get. `node bin/template-previews.mjs [key …]` makes them: it compiles the template with latexmk and its engine and draws those pages with pdftoppm and cwebp; run it again after changing a template's text.
+
+To add one: write the directory, list it in the table above, run `node bin/template-previews.mjs <key>`, run the test (it asks for the images).
 
 ### Limits in the Submit panel
 

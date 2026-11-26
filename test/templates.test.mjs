@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { boot, client, desktopCompile, localCompiler, waitFor } from './helpers.mjs'
 import { startMockLlm } from './mock-llm.mjs'
 import { VENUES, panelist, reviewerSystem, PERSONAS } from '../lib/agent/reviewer.mjs'
-import { GROUPS, listTemplates, loadTemplate } from '../lib/templates.mjs'
+import { GROUPS, listTemplates, loadTemplate, previewFile } from '../lib/templates.mjs'
 import { READERS, READER_CATEGORIES, readerChairSystem, readerRubric, readerSystem } from '../lib/agent/readers.mjs'
 import { parseDocument } from '../shared/texdoc.js'
 
@@ -24,6 +24,28 @@ test('the gallery lists every template with a manifest, by group, in both langua
   }
   assert.equal(templates.find(template => template.key === 'thesis-zh').engine, 'xelatex')
   assert.deepEqual(templates.find(template => template.key === 'mcm').limits, { pages: 25 })
+  // Templates written in Chinese are offered in the Chinese interface only; the rest in both.
+  assert.deepEqual(templates.filter(template => template.lang).map(template => [template.key, template.lang]).sort(), [['cumcm', 'zh'], ['thesis-zh', 'zh'], ['zh-article', 'zh']])
+})
+
+test('every template of the gallery has images of the pages it shows when picked (bin/template-previews.mjs)', () => {
+  for (const template of listTemplates()) {
+    const wanted = JSON.parse(fs.readFileSync(new URL(`../templates/${template.key}/template.json`, import.meta.url), 'utf8')).preview ?? [1, 2, 3]
+    if (template.key === 'blank') { assert.deepEqual([wanted, template.preview], [[], []]); continue }
+    assert.ok(template.preview.length >= 1, `${template.key}: no preview, run node bin/template-previews.mjs ${template.key}`)
+    // The pages drawn are the ones the manifest names (fewer only where the document is shorter).
+    assert.deepEqual(template.preview, wanted.slice(0, template.preview.length), template.key)
+    for (const page of template.preview) {
+      const file = previewFile(template.key, page)
+      const head = fs.readFileSync(file).subarray(0, 12)
+      assert.equal(`${head.subarray(0, 4)}${head.subarray(8, 12)}`, 'RIFFWEBP', `${template.key} page ${page}`)
+      assert.ok(fs.statSync(file).size < 80_000, `${template.key} page ${page}: ${fs.statSync(file).size} bytes`)
+    }
+  }
+  assert.deepEqual(listTemplates().find(template => template.key === 'thesis').preview, [1, 3, 4])
+  assert.equal(previewFile('resume', 2), null)
+  assert.equal(previewFile('../lib', 1), null)
+  assert.equal(previewFile('nope', 1), null)
 })
 
 test('a template is loaded without its manifest, with the engine it needs', () => {
@@ -31,6 +53,7 @@ test('a template is loaded without its manifest, with the engine it needs', () =
   assert.equal(thesis.engine, 'xelatex')
   assert.ok(thesis.files.some(file => file.path === 'chapters/method.tex'))
   assert.ok(!thesis.files.some(file => file.path === 'template.json'))
+  assert.ok(!thesis.files.some(file => file.path.startsWith('preview/')), 'the gallery\'s page images stay out of the project')
   assert.equal(loadTemplate('paper').engine, 'pdflatex')
   assert.throws(() => loadTemplate('../lib'), /unknown template/)
   assert.throws(() => loadTemplate('nope'), /unknown template/)
@@ -45,6 +68,12 @@ test('the API lists templates to signed-in users and creates projects from them'
     const listed = await user.get('/api/templates')
     assert.equal(listed.status, 200)
     assert.deepEqual(listed.data.find(template => template.key === 'statement').name, { zh: '个人陈述', en: 'Personal statement' })
+    // The page images of a picked template, to signed-in users.
+    const image = await user.get('/api/templates/resume/preview/1.webp')
+    assert.equal(image.status, 200)
+    assert.match(image.headers.get('content-type'), /^image\/webp/)
+    assert.equal((await client(app.base).get('/api/templates/resume/preview/1.webp')).status, 401)
+    for (const missing of ['/api/templates/resume/preview/2.webp', '/api/templates/nope/preview/1.webp', '/api/templates/resume/preview/0.webp', '/api/templates/..%2Flib/preview/1.webp']) assert.equal((await user.get(missing)).status, 404, missing)
     const created = await user.post('/api/projects', { name: '国赛', template: 'cumcm' })
     assert.equal(created.status, 201)
     const project = (await user.get(`/api/projects/${created.data.id}`)).data

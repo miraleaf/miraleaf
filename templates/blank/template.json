@@ -1,5 +1,6 @@
 {
   "group": "paper",
   "order": 0,
-  "name": { "zh": "空白项目", "en": "Blank project" }
+  "name": { "zh": "空白项目", "en": "Blank project" },
+  "preview": []
 }
