@@ -153,10 +153,12 @@ The project's *Connect an agent* dialog writes this line for you. The agent read
 
 Miraleaf is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`): you may run it — on your own server too — study it, change it and share it. If you let others use a modified Miraleaf over a network, you must offer them its source under the same licence (`MIRALEAF_SOURCE_URL` sets the link the app shows). The sample paper and the templates are [CC0](templates/LICENSE): what you write with them is yours.
 
+Copyright © 2026 Yanjian Zhang and Miraleaf contributors.
+
 **Commercial licence.** To build Miraleaf into a product or service without the AGPL's obligations (for example, keeping your changes closed), a commercial licence is available from the copyright holder: support@lunemira.com.
 
 **Name and logo.** "Miraleaf" and the leaf mark identify this project and its hosted service; the AGPL grants no rights to them. A version you change and distribute, or run for others, should carry its own name and logo.
 
-**Third-party software.** Miraleaf is an independent implementation written from scratch; it contains no code from other LaTeX editors and is not affiliated with any of them. It is built on libraries under permissive licences (MIT, BSD, ISC, Apache-2.0) and fonts under the SIL Open Font License, listed with their notices in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). The optional DeepSeek Harness SDK is installed only if you choose to, under its own licences. Other product names belong to their owners.
+**Third-party software.** Miraleaf is an independent implementation written from scratch; it contains no code from other LaTeX editors and is not affiliated with any of them. It is built on libraries under permissive licences (MIT, BSD, ISC, Apache-2.0) and fonts under the SIL Open Font License, listed with their notices in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). The DeepSeek Harness SDK is an optional dependency under its own licences, some of its parts under the MPL-2.0 or LGPL (an office kit, an image library); `npm ci --omit=optional` installs without it, and the built-in agent then talks to the model directly. Other product names belong to their owners.
 
 Contributions are welcome under [CONTRIBUTING.md](.github/CONTRIBUTING.md), which includes a short contributor licence agreement.

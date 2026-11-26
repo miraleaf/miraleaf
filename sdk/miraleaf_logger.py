@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright © 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
 """Log experiment runs into a Miraleaf project's ontology.
 
 Drop this single file next to your training code (standard library only):

@@ -155,10 +155,12 @@ claude mcp add --transport http miraleaf https://your-miraleaf/api/sdk/projects/
 
 Miraleaf 以 [GNU Affero 通用公共许可证 v3.0（仅此版本）](../LICENSE)（`AGPL-3.0-only`）发布：你可以运行（包括部署在自己的服务器上）、研究、修改和分发它。若你让他人通过网络使用修改过的 Miraleaf，须按同一许可证向他们提供修改后的源码（应用中显示的源码链接由 `MIRALEAF_SOURCE_URL` 设置）。示例论文与模板为 [CC0](../templates/LICENSE)：用它们写出的内容完全属于你。
 
+Copyright © 2026 Yanjian Zhang and Miraleaf contributors.
+
 **商业授权。** 如需将 Miraleaf 用于产品或服务而不承担 AGPL 的义务（例如不公开修改后的代码），可向版权所有者申请商业授权：support@lunemira.com。
 
 **名称与标识。** “Miraleaf”名称与叶子标识代表本项目及其托管服务，AGPL 不授予对它们的任何权利。你修改后分发或为他人运行的版本，应使用自己的名称和标识。
 
-**第三方软件。** Miraleaf 是从零独立实现的项目，不包含其他 LaTeX 编辑器的代码，也与它们没有关联。它基于宽松许可（MIT、BSD、ISC、Apache-2.0）的开源库和 SIL Open Font License 字体构建，清单及其声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。可选的 DeepSeek Harness SDK 仅在你主动安装时使用，适用其自身的许可证。文中提到的其他产品名称归其所有者所有。
+**第三方软件。** Miraleaf 是从零独立实现的项目，不包含其他 LaTeX 编辑器的代码，也与它们没有关联。它基于宽松许可（MIT、BSD、ISC、Apache-2.0）的开源库和 SIL Open Font License 字体构建，清单及其声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。DeepSeek Harness SDK 是可选依赖，适用其自身的许可证，其中部分组件为 MPL-2.0 或 LGPL（办公文档组件、图像库）；`npm ci --omit=optional` 可以不安装它，内置 Agent 此时直接调用模型。文中提到的其他产品名称归其所有者所有。
 
 欢迎贡献，贡献条款（含简短的贡献者许可协议）见 [CONTRIBUTING.md](../.github/CONTRIBUTING.md)。

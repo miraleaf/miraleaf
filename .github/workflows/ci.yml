@@ -16,7 +16,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-science texlive-pictures texlive-publishers texlive-bibtex-extra biber
       - run: npm ci
       - name: Third-party notices match the dependencies
-        run: node bin/third-party-notices.mjs --check
+        run: node bin/third-party-notices.mjs --check && node ios/build-notices.mjs --check
       - run: npm test
       - name: Desktop app sources parse
         run: node --check desktop/main.mjs && node --check desktop/compiler.mjs && node --check desktop/tex.mjs && node desktop/scripts/stage.mjs

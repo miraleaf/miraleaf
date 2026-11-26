@@ -6,3 +6,5 @@
 - **KaTeX_Main** and **KaTeX_Typewriter** (the paper's own text, as on the Visual page): from `katex/dist/fonts`, SIL Open Font License 1.1 (KaTeX itself is MIT).
 
 The icons in `Miraleaf/Assets.xcassets/Icons` are [lucide](https://lucide.dev)'s (ISC licence), written by `node ios/build-icons.mjs` from `lucide-react`.
+
+The licence texts of these, of the packages bundled into `core.js` (Yjs, y-protocols, lib0) and of SwiftMath travel inside the app as `Miraleaf/Resources/Licenses.txt`, written by `node ios/build-notices.mjs` (run it again after any of them changes; CI checks it).

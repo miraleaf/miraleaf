@@ -18,6 +18,8 @@ for (const entry of fs.readdirSync(here)) {
 // One page-to-item parser for the clipper, the web app and the server.
 // (and what it imports: family names for citation keys).
 for (const shared of ['capture.js', 'surnames.js']) fs.copyFileSync(path.join(here, '..', 'shared', shared), path.join(out, shared))
+// The licence travels with the extension.
+fs.copyFileSync(path.join(here, '..', 'LICENSE'), path.join(out, 'LICENSE'))
 
 if (process.argv.includes('--zip')) {
   const files = {}

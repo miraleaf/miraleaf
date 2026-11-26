@@ -13,6 +13,8 @@ for (const name of fs.readdirSync(desktop)) {
   if (/\.(mjs|cjs|html|js)$/.test(name)) fs.copyFileSync(path.join(desktop, name), path.join(out, 'desktop', name))
 }
 fs.cpSync(path.join(repo, 'shared'), path.join(out, 'shared'), { recursive: true })
+// The licence travels with the app.
+fs.copyFileSync(path.join(repo, 'LICENSE'), path.join(out, 'LICENSE'))
 const pkg = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'))
 const { devDependencies, scripts, ...rest } = pkg
 fs.writeFileSync(path.join(out, 'package.json'), JSON.stringify({ ...rest, main: 'desktop/main.mjs' }, null, 2))
