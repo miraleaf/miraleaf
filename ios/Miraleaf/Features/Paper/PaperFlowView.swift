@@ -482,7 +482,14 @@ struct ZoomSheet: View {
                 Group {
                     switch block.type {
                     case "table": TableBlock(block: block, store: store, scale: 1, whole: true).padding(16)
-                    case "equation": Image(uiImage: MathRenderer.render(EquationBlock(block: block, scale: 1).tex, size: 24, display: true)?.image ?? UIImage()).foregroundStyle(Theme.ink).padding(20)
+                    case "equation":
+                        let tex = EquationBlock(block: block, scale: 1).tex
+                        if let rendered = MathRenderer.render(tex, size: 24, display: true) {
+                            Image(uiImage: rendered.image).foregroundStyle(Theme.ink).padding(20)
+                        } else {
+                            // What the renderer cannot set, or will not (MathLimits), is shown as it is written.
+                            Text(MathLimits.shown(tex)).font(Theme.paperMono(14)).foregroundStyle(Theme.ink2).padding(20)
+                        }
                     default:
                         VStack(spacing: 12) {
                             ForEach(block.images ?? [], id: \.self) { path in

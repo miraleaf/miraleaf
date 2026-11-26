@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright © 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
 /** Miraleaf SDK: see docs/SDK.md. */
 
 export class MiraleafError extends Error {
@@ -9,7 +11,7 @@ export class MiraleafError extends Error {
 export interface MiraleafOptions {
   /** Server address, e.g. https://miraleaf.lunemira.com. Default: MIRALEAF_URL. */
   url?: string
-  /** Access token of scope `agent` or `full`. Default: MIRALEAF_TOKEN. */
+  /** Access token of scope `agent` or `full`. Default: MIRALEAF_TOKEN, else the one `connect` saved — for the address it was saved with only. */
   token?: string
   /** Default project id. Default: MIRALEAF_PROJECT, else the project the token is bound to. */
   project?: string
@@ -191,6 +193,26 @@ export class Project {
   /** `pages` ("42", "33-35") cites one item to the page: `\cite[pp.~33--35]{key}`. */
   cite(itemIds: string | string[], options?: { path?: string; after?: string; command?: 'cite' | 'citep' | 'citet' | 'parencite' | 'textcite' | 'autocite'; pages?: string }): Promise<CiteResult>
 
+  /**
+   * Every .bib entry held to where its paper is recorded; call again while `remaining` > 0. The first 5,000 entries
+   * of a project are audited: `notAudited` says how many more it has.
+   */
+  bibAudit(options?: { keys?: string[]; again?: boolean }): Promise<{ counts: Record<string, number>; remaining: number; notAudited?: string; entries: { key: string; file: string; line: number; status: string; title?: string; reason?: string; fields?: { field: string; entry: string; record: string }[]; fix?: string }[]; verified: string[] }>
+  /**
+   * Citations with their sentences, the library item of each cited work, and the verdicts so far. One call reads
+   * 2,000 citations of a file and 5,000 of the project: `incomplete` names the files not read to the end (ask per
+   * `path` or `key`). A sentence with no end within 1,500 characters is cut 450 characters either side of its citation.
+   */
+  citations(options?: { path?: string; key?: string; uncheckedOnly?: boolean; limit?: number; offset?: number }): Promise<{ total: number; citations: { path: string; line: number; sentence: string; works: { key: string; title?: string; authors?: string[]; year?: string; itemId?: string; inBibliography?: boolean; verdict?: { verdict: string; quote?: string; page?: number; quoteFound?: 'exact' | 'close' | 'not-found'; note?: string; by?: string } }[] }[]; next?: number; incomplete?: string }>
+  /** Whether a cited work supports its sentence: the passage (`quote`, `page`) is checked against `pages`, the text read — 1,000,000 characters in all at most. */
+  recordCitation(record: { path: string; key: string; line?: number; words?: string; verdict: 'supported' | 'partial' | 'unsupported' | 'abstract-only' | 'unverifiable'; quote?: string; page?: number; pages?: string[]; note?: string }): Promise<{ key: string; path: string; line: number; sentence: string; verdict: string; quoteFound?: 'exact' | 'close' | 'not-found'; commentId?: string }>
+  /**
+   * Runs of an experiment loop into the experiment graph: `runs` as objects, or `log`, a results.tsv / CSV / JSON Lines
+   * file. At most 2,000 runs a call (12,000 runs, commits, datasets and results in all), logged all or none; a line of
+   * a log holds 200,000 characters and 500 columns at most.
+   */
+  logRuns(options: { runs?: Record<string, unknown>[]; log?: { text: string; name?: string; prefix?: string } }): Promise<{ logged: number; runs: { runId: string; node: string; artifacts?: number }[] }>
+
   /** Start (or continue) a simulated review that the caller carries out: each role's instructions and how to proceed. */
   startReview(options?: { venue?: 'generic' | 'iclr' | 'neurips' | 'aaai' | 'journal' | 'journal-biomed' | 'journal-lifesci' | 'journal-econ' | 'journal-math' | 'journal-humanities' | 'journal-chem' | 'journal-engineering'; language?: 'zh' | 'en'; reviewers?: Reviewer[]; note?: string }): Promise<ReviewRound>
   /** A round (the latest without an id), whoever ran it. */
@@ -285,6 +307,8 @@ export interface CiteResult {
   proposals?: { proposalId: string; path: string; hunks: { index: number; lines: string }[]; added: number; removed: number }[]
   /** `library.bib` when it was rewritten from the collections the project cites from. */
   refreshed?: string
+  /** The check filed with the citation (`support`); `unchecked` when its pages were too long to read (over 1,000,000 characters). */
+  support?: { key: string; verdict: string; quoteFound?: 'exact' | 'close' | 'not-found'; unchecked?: string }
   note?: string
   /** Git diff of the proposed bibliography entries and of the proposed \cite. */
   diff?: string

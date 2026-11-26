@@ -73,26 +73,115 @@ const squash = text => String(text ?? '').normalize('NFKC').toLowerCase().replac
 export function quoteMatch(text, quote) {
   const needle = squash(quote)
   if (needle.length < 12) return null
-  const hay = typeof text === 'string' ? squash(text) : text
-  if (hay.includes(needle)) return 'exact'
+  const hay = typeof text === 'string' ? squashed(text) : String(text ?? '')
   // Word triples of the quote: most of them must occur in one passage of the text (around one anchor), not scattered.
   const words = String(quote).normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-  if (words.length < 8) return null
   const triples = []
-  for (let index = 0; index + 3 <= words.length; index += 1) triples.push(words.slice(index, index + 3).join(''))
+  if (words.length >= 8) for (let index = 0; index + 3 <= words.length; index += 1) triples.push(words.slice(index, index + 3).join(''))
+  // The quote itself and each different triple, looked for together in one pass over the text: the time is the text's
+  // length whatever the text and the quote are (a search per triple, and one per passage, took minutes on hostile input).
+  const weight = new Map()
+  for (const triple of triples) weight.set(triple, (weight.get(triple) ?? 0) + 1)
+  const patterns = [needle, ...weight.keys()]
+  const search = matcher(patterns)
+  // A quote of many pages (none is asked for here: quotes are passages) is only looked for as it stands.
+  if (!search) return hay.includes(needle) ? 'exact' : null
+  // Each occurrence of a triple (the first 20 at most) is a candidate passage.
+  const starts = patterns.map(() => [])
+  let exact = false
+  search(hay, 0, hay.length, (which, end) => {
+    if (which === 0) { exact = true; return false }
+    if (starts[which].length < 20) starts[which].push(end - patterns[which].length + 1)
+    return true
+  })
+  if (exact) return 'exact'
+  if (!triples.length) return null
   const span = needle.length * 1.5
-  const inWindow = (triple, from, to) => { const at = hay.indexOf(triple, Math.max(0, from)); return at >= 0 && at <= to }
-  let best = 0
-  for (const triple of triples) {
-    // Each occurrence of a triple (a few at most) is a candidate passage.
-    for (let at = hay.indexOf(triple), seen = 0; at >= 0 && seen < 20; at = hay.indexOf(triple, at + 1), seen += 1) {
-      const count = triples.filter(other => inWindow(other, at - span, at + span)).length
-      if (count > best) best = count
-      if (best === triples.length) break
+  const longest = Math.max(...patterns.slice(1).map(pattern => pattern.length))
+  const counts = patterns.map(pattern => weight.get(pattern) ?? 0)
+  const seen = new Int32Array(patterns.length)
+  const tried = new Set()
+  // What the passages may cost in all: more than any quote of a few sentences needs (600 characters: under 6 million).
+  let budget = 8_000_000
+  let passage = 0
+  for (let which = 1; which < patterns.length; which += 1) {
+    for (const at of starts[which]) {
+      if (tried.has(at)) continue
+      tried.add(at)
+      // The triples that start within `span` of this one, each counted as often as the quote has it.
+      const from = Math.max(0, Math.trunc(at - span))
+      const to = Math.floor(at + span)
+      const until = Math.min(hay.length, to + longest)
+      if ((budget -= until - from) < 0) return null
+      passage += 1
+      let count = 0
+      search(hay, from, until, (other, end) => {
+        if (other && seen[other] !== passage && end - patterns[other].length + 1 <= to) { seen[other] = passage; count += counts[other] }
+        return true
+      })
+      if (count / triples.length >= 0.8) return 'close'
     }
-    if (best / triples.length >= 0.8) break
   }
-  return best / triples.length >= 0.8 ? 'close' : null
+  return null
+}
+
+/** The text a quote is looked for in, squashed; kept for the next quote checked against the same text. */
+let lastText = null
+let lastSquashed = ''
+function squashed(text) {
+  if (text !== lastText) { lastSquashed = squash(text); lastText = text }
+  return lastSquashed
+}
+
+/**
+ * A search for several strings at once (Aho–Corasick, as a table): `search(text, from, to, found)` reads
+ * text[from, to) once and calls `found(which, end)` for every occurrence of patterns[which] that lies in it, `end`
+ * being the index of its last character; `found` returning false stops the search. Null when the patterns are too
+ * long for a table (far longer than a quoted passage).
+ */
+function matcher(patterns) {
+  // The characters of the patterns are numbered from 1; every other character is 0 and leads back to the start.
+  const codes = new Uint16Array(65536)
+  let width = 1
+  let size = 1
+  for (const pattern of patterns) {
+    size += pattern.length
+    for (let index = 0; index < pattern.length; index += 1) { const code = pattern.charCodeAt(index); if (!codes[code]) codes[code] = width++ }
+  }
+  if (size * width > 6_000_000) return null
+  const next = new Int32Array(size * width)
+  const ends = [[]]
+  patterns.forEach((pattern, which) => {
+    let node = 0
+    for (let index = 0; index < pattern.length; index += 1) {
+      const slot = node * width + codes[pattern.charCodeAt(index)]
+      if (!next[slot]) { next[slot] = ends.length; ends.push([]) }
+      node = next[slot]
+    }
+    ends[node].push(which)
+  })
+  // Breadth first: where a node has no way on, the way on of its longest suffix that is also a start of a pattern.
+  const fail = new Int32Array(ends.length)
+  const queue = new Int32Array(ends.length)
+  let tail = 0
+  for (let code = 1; code < width; code += 1) if (next[code]) queue[tail++] = next[code]
+  for (let head = 0; head < tail; head += 1) {
+    const node = queue[head]
+    const back = fail[node]
+    if (ends[back].length) ends[node] = ends[node].concat(ends[back])
+    for (let code = 1; code < width; code += 1) {
+      const slot = node * width + code
+      if (next[slot]) { fail[next[slot]] = next[back * width + code]; queue[tail++] = next[slot] } else next[slot] = next[back * width + code]
+    }
+  }
+  const hit = Uint8Array.from(ends, list => list.length ? 1 : 0)
+  return (text, from, to, found) => {
+    let node = 0
+    for (let index = from; index < to; index += 1) {
+      node = next[node * width + codes[text.charCodeAt(index)]]
+      if (hit[node]) for (const which of ends[node]) if (found(which, index) === false) return
+    }
+  }
 }
 
 /** Whether a quote occurs in the text, exactly or with a word or two different. */

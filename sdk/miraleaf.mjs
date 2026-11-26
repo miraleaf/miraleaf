@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright © 2026 Yanjian Zhang and Miraleaf contributors. https://github.com/miraleaf/miraleaf
 /**
  * Miraleaf SDK: one file, no dependencies (Node >= 18).
  *
@@ -26,7 +28,8 @@
  * next to this file, else with pdftotext.
  *
  * Address, token and project come from the options or from MIRALEAF_URL,
- * MIRALEAF_TOKEN and MIRALEAF_PROJECT. Create the token under Account →
+ * MIRALEAF_TOKEN and MIRALEAF_PROJECT, else from what `connect` saved (its
+ * token only for the address it was saved with). Create the token under Account →
  * Access tokens with scope `agent` (read, comment, propose) or `full` (also
  * accept and reject).
  */
@@ -59,11 +62,26 @@ export const configFile = () => env.MIRALEAF_CONFIG ? path.resolve(env.MIRALEAF_
 function savedConfig() {
   try { return JSON.parse(readFileSync(configFile(), 'utf8')) ?? {} } catch { return {} }
 }
+/** `value` as an http(s) address with no name or password in it, or null. */
+function webAddress(value) {
+  let parsed
+  try { parsed = new URL(String(value)) } catch { return null }
+  return /^https?:$/.test(parsed.protocol) && !parsed.username && !parsed.password ? parsed : null
+}
+/** Whether two addresses are one server (scheme, host and port): what a saved token is held to. */
+const sameServer = (one, other) => Boolean(webAddress(one)) && webAddress(one).origin === webAddress(other)?.origin
 
 export class Miraleaf {
-  // Without an address and token given or in the environment: what `connect` saved.
-  constructor({ url = env.MIRALEAF_URL ?? (env.MIRALEAF_TOKEN ? undefined : savedConfig().url), token = env.MIRALEAF_TOKEN ?? (env.MIRALEAF_URL ? undefined : savedConfig().token), project = env.MIRALEAF_PROJECT ?? (env.MIRALEAF_URL || env.MIRALEAF_TOKEN ? undefined : savedConfig().project), libraryDir, fetch = globalThis.fetch } = {}) {
+  // Without an address and token given or in the environment: what `connect` saved. The saved token (and its project)
+  // go to the address they were saved for and to no other: with another address, it is as if none were saved.
+  constructor({ url, token, project, libraryDir, fetch = globalThis.fetch } = {}) {
+    const saved = savedConfig()
+    if (url === undefined) url = env.MIRALEAF_URL ?? (env.MIRALEAF_TOKEN ? undefined : saved.url)
+    const mine = sameServer(saved.url, url)
+    if (token === undefined) token = env.MIRALEAF_TOKEN ?? (mine ? saved.token : undefined)
+    if (project === undefined) project = env.MIRALEAF_PROJECT ?? (mine && !env.MIRALEAF_TOKEN ? saved.project : undefined)
     if (!url) throw new MiraleafError('no server address: pass { url } or set MIRALEAF_URL')
+    if (!token && saved.token && !mine) throw new MiraleafError(`no access token for ${url}: the one \`connect\` saved is for ${saved.url} and is not sent to another address (pass { token }, set MIRALEAF_TOKEN, or run connect for this address)`)
     if (!token) throw new MiraleafError('no access token: pass { token } or set MIRALEAF_TOKEN')
     this.url = String(url).replace(/\/+$/, '')
     this.token = token
@@ -448,7 +466,8 @@ export class LocalLibrary {
     const key = typeof item === 'string' ? (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(item) ? (await this.library.item(item)).key : item) : item.key
     try {
       const entry = JSON.parse(await fs.readFile(this.entryPath(key), 'utf8'))
-      return existsSync(this.pdfPath(entry.hash)) ? { ...entry, file: this.pdfPath(entry.hash) } : null
+      // The hash names files here (the PDF, its text): an entry of a synced folder with anything else in it is not one.
+      return /^[a-f0-9]{64}$/.test(entry.hash ?? '') && existsSync(this.pdfPath(entry.hash)) ? { ...entry, file: this.pdfPath(entry.hash) } : null
     } catch { return null }
   }
 
@@ -656,14 +675,23 @@ function snippet(text, at) {
 export async function connect(url, { project, scope = 'agent', name = 'Miraleaf SDK', authorize, timeoutMs = 5 * 60_000, save = true, fetch: fetchImpl = globalThis.fetch } = {}) {
   const { createServer } = await import('node:http')
   const { randomBytes } = await import('node:crypto')
-  const base = String(url ?? '').replace(/\/+$/, '')
-  if (!/^https?:\/\//.test(base)) throw new MiraleafError('connect: give the server\'s address, https://…')
+  let base = String(url ?? '').replace(/\/+$/, '')
+  if (!/^https?:\/\//.test(base) || !webAddress(base)) throw new MiraleafError('connect: give the server\'s address, https://…')
   const read = async (response, what) => {
     const data = await response.json().catch(() => null)
     if (!response.ok) throw new MiraleafError(`${what}: ${data?.error_description ?? data?.error ?? `HTTP ${response.status}`}`, response.status)
     return data
   }
-  const meta = await read(await fetchImpl(`${base}/.well-known/oauth-authorization-server`).catch(error => { throw new MiraleafError(`cannot reach ${base}: ${error.cause?.message ?? error.message}`) }), 'this server does not offer OAuth')
+  const metadata = async () => read(await fetchImpl(`${base}/.well-known/oauth-authorization-server`).catch(error => { throw new MiraleafError(`cannot reach ${base}: ${error.cause?.message ?? error.message}`) }), 'this server does not offer OAuth')
+  // What the server names is not trusted: its endpoints must be on the address connected to (oauthPlan). A server that
+  // gives another address as its own is connected to there instead, once, and the same is asked of that address.
+  let plan = oauthPlan(await metadata(), base)
+  if (plan.moved) {
+    console.error(`${base} gives ${plan.moved} as its address: connecting there`)
+    base = plan.moved
+    plan = oauthPlan(await metadata(), base, { final: true })
+  }
+  const meta = plan.endpoints
   const listener = createServer()
   await new Promise((resolve, reject) => { listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve) })
   try {
@@ -700,10 +728,55 @@ export async function connect(url, { project, scope = 'agent', name = 'Miraleaf 
   } finally { listener.close() }
 }
 
+/** An address of this computer itself. */
+const loopbackHost = host => /^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(host)
+
+/**
+ * What `connect` does with a server's OAuth metadata, which is only what that server says. The three endpoints must be
+ * http(s) addresses on the origin of `base`, the address connected to: `{ endpoints }`. When they are all on the
+ * address the server gives as its own instead (`issuer`: a server behind a proxy asked at its loopback address, an
+ * https site asked over http), `{ moved }` is that address, for `connect` to start again there — never from a public
+ * address to one of this computer, never from https to http, and not a second time (`final`). Anything else is refused.
+ */
+function oauthPlan(meta, base, { final = false } = {}) {
+  const here = new URL(base)
+  const shown = value => JSON.stringify(String(value ?? '').slice(0, 200))
+  const endpoints = {}
+  for (const key of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) {
+    const parsed = webAddress(meta?.[key])
+    if (!parsed) throw new MiraleafError(`connect: refused, the server's ${key} is not an http(s) address: ${shown(meta?.[key])}`)
+    endpoints[key] = parsed
+  }
+  const stray = Object.keys(endpoints).find(key => endpoints[key].origin !== here.origin)
+  if (!stray) return { endpoints: Object.fromEntries(Object.entries(endpoints).map(([key, parsed]) => [key, parsed.href])) }
+  const own = webAddress(meta.issuer)
+  const refuse = why => new MiraleafError(`connect: refused, the server at ${here.origin} names ${shown(endpoints[stray].href)} as its ${stray}: ${why}`)
+  if (!own || own.search || own.hash || Object.values(endpoints).some(parsed => parsed.origin !== own.origin)) throw refuse('that is another address than the one given, and not the one the server gives as its own')
+  if (final) throw refuse('that is another address again')
+  if (loopbackHost(own.hostname) && !loopbackHost(here.hostname)) throw refuse('an address of this computer; the server\'s MIRALEAF_PUBLIC_URL is probably not set to the address people use')
+  if (here.protocol === 'https:' && own.protocol !== 'https:') throw refuse('an address without https')
+  return { moved: own.href.replace(/\/+$/, '') }
+}
+
+/**
+ * The command that opens an address in the person's browser, as [command, arguments] for execFile: no shell reads the
+ * address on any system (on Windows `cmd /c start` would: `&` ends a command there, and every such address has one).
+ * Only http(s) addresses are opened; anything else — a file, another program's scheme — is refused.
+ */
+export function browserCommand(address, platform = process.platform) {
+  const parsed = webAddress(address)
+  if (!parsed) throw new MiraleafError('only an http(s) address is opened in the browser')
+  // As the URL parser writes it: no spaces, quotes or control characters, so nothing for a command line to split.
+  const href = parsed.href
+  if (platform === 'darwin') return ['open', [href]]
+  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', href]]
+  return ['xdg-open', [href]]
+}
+
 async function openBrowser(address) {
-  console.error(`Approve in your browser:\n  ${address}`)
+  const [command, args] = browserCommand(address)
+  console.error(`Approve in your browser:\n  ${args.at(-1)}`)
   const { execFile } = await import('node:child_process')
-  const [command, args] = process.platform === 'darwin' ? ['open', [address]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', address]] : ['xdg-open', [address]]
   await new Promise(resolve => execFile(command, args, () => resolve()))
 }
 
@@ -719,8 +792,10 @@ export async function doctor({ url, token, project, fetch: fetchImpl = globalThi
   add('node', major >= 18, `Node ${process.versions.node}`, 'install Node 18 or later')
   const saved = savedConfig()
   url ??= env.MIRALEAF_URL ?? saved.url
-  token ??= env.MIRALEAF_TOKEN ?? saved.token
-  project ??= env.MIRALEAF_PROJECT ?? saved.project
+  // The saved token is for the address it was saved with: asked about another one, it stays here.
+  const mine = sameServer(saved.url, url)
+  token ??= env.MIRALEAF_TOKEN ?? (mine ? saved.token : undefined)
+  project ??= env.MIRALEAF_PROJECT ?? (mine ? saved.project : undefined)
   if (!url) { add('address', false, 'none', `set MIRALEAF_URL, or run: miraleaf.mjs connect https://<server>`); return checks }
   const base = String(url).replace(/\/+$/, '')
   let health = null
@@ -729,7 +804,7 @@ export async function doctor({ url, token, project, fetch: fetchImpl = globalThi
   let oauth = false
   try { oauth = (await fetchImpl(`${base}/.well-known/oauth-authorization-server`)).ok } catch { /* reported below */ }
   add('oauth', true, oauth ? 'offered: agents can connect by address alone' : 'not offered by this server (use a token)')
-  if (!token) { add('token', false, 'none', oauth ? 'run: miraleaf.mjs connect ' + base : 'create one under Account → Access tokens (scope agent) and set MIRALEAF_TOKEN'); return checks }
+  if (!token) { add('token', false, saved.token && !mine ? `none for this address (the one connect saved is for ${saved.url} and is not sent elsewhere)` : 'none', oauth ? 'run: miraleaf.mjs connect ' + base : 'create one under Account → Access tokens (scope agent) and set MIRALEAF_TOKEN'); return checks }
   const client = new Miraleaf({ url: base, token, project, fetch: fetchImpl })
   let who = null
   try { who = await client.whoami() } catch (error) {
@@ -980,7 +1055,8 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
   plugin import <folder | file.md | git URL[#folder]> [--name NAME] [--to-project]
                                       import a plugin folder, one playbook, or a folder of a git repository;
                                       one of the same name is replaced. --to-project: into the project, for all
-                                      its members (token of scope full: an agent does not change its own rules)
+                                      its members (token of scope full: an agent does not change its own rules).
+                                      Symbolic links in the folder or repository are not followed: they are listed
   plugin enable | disable | remove <name>
   plugin install <claude | codex> [--dir FOLDER] [--pdfs] [--print]
                                       make this server a plugin of that agent: the connection and a skill.
@@ -1012,7 +1088,8 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
   library import <pdf | folder>… [--collection ID] [--tag T]…
 
   --url URL       Miraleaf address (or MIRALEAF_URL)
-  --token TOKEN   access token, scope agent or full (or MIRALEAF_TOKEN)
+  --token TOKEN   access token, scope agent or full (or MIRALEAF_TOKEN; the one connect saved is used
+                  with the address it was saved for only)
   --project ID    project id (or MIRALEAF_PROJECT; not needed with a token bound to a project)
   --json          print the whole answer as JSON
 
@@ -1168,33 +1245,106 @@ async function pluginFromGit(source) {
   const { execFile } = await import('node:child_process')
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'miraleaf-plugin-'))
   try {
-    await new Promise((resolve, reject) => execFile('git', ['clone', '--depth', '1', '--quiet', '--', url, path.join(temp, 'repo')], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, error => error
-      ? reject(new MiraleafError(error.code === 'ENOENT' ? 'importing from git needs git on the PATH' : `git clone ${url} failed: ${String(error.message).split('\n').slice(-2).join(' ')}`)) : resolve()))
-    const read = await pluginFolder(path.join(temp, 'repo', folder))
+    const repo = path.join(temp, 'repo')
+    const git = args => new Promise((resolve, reject) => execFile('git', args, { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => error
+      ? reject(new MiraleafError(error.code === 'ENOENT' ? 'importing from git needs git on the PATH' : `git clone ${url} failed: ${String(error.message).split('\n').slice(-2).join(' ')}`)) : resolve(stdout)))
+    // A repository may hold symbolic links to anything on this computer: none is made here (core.symlinks=false checks
+    // them out as small text files), and what the repository records as a link is left out of what is read.
+    await git(['-c', 'core.symlinks=false', 'clone', '-c', 'core.symlinks=false', '--depth', '1', '--quiet', '--', url, repo])
+    const links = (await git(['-C', repo, 'ls-files', '-s', '-z'])).split('\0').filter(line => line.startsWith('120000 ')).map(line => line.slice(line.indexOf('\t') + 1))
+    const at = folder.split('/').filter(part => part && part !== '.').join('/')
+    const link = links.find(entry => at === entry || at.startsWith(`${entry}/`))
+    if (link) throw new MiraleafError(`${source}: ${link} is a symbolic link in this repository, which is not followed`)
+    const read = await pluginFolder(path.join(repo, at), { within: repo, links: links.filter(entry => !at || entry.startsWith(`${at}/`)).map(entry => at ? entry.slice(at.length + 1) : entry) })
     // The folder's name is the repository's (or the folder's) when it has no plugin.json.
-    const name = (folder ? folder.split('/').filter(Boolean).pop() : url.replace(/\.git$/, '').split(/[/:]/).pop()) || 'plugin'
-    return { files: read.files.map(file => ({ ...file, path: `${name}/${file.path.split('/').slice(1).join('/')}` })) }
+    const name = (at ? at.split('/').pop() : url.replace(/\.git$/, '').split(/[/:]/).pop()) || 'plugin'
+    return { files: read.files.map(file => ({ ...file, path: `${name}/${file.path.split('/').slice(1).join('/')}` })), skipped: read.skipped }
   } finally { await fs.rm(temp, { recursive: true, force: true }) }
 }
 
-/** The text files of a plugin folder (or one markdown file), as the server reads them. */
-async function pluginFolder(target) {
+/** Whether `file` is `folder` itself or lies inside it (both as the system names them, links resolved). */
+const inside = (folder, file) => file === folder || file.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep)
+
+/** A text file read without following a symbolic link at its name (null: it is one). */
+async function readNoFollow(file) {
+  let handle
+  try { handle = await fs.open(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)) } catch (error) {
+    if (error.code === 'ELOOP' || error.code === 'EMLINK') return null
+    throw error
+  }
+  try { return (await handle.stat()).isFile() ? await handle.readFile('utf8') : null } finally { await handle.close() }
+}
+
+/**
+ * The text files of a plugin folder (or one markdown file), as the server reads them. A symbolic link inside the folder
+ * is never followed — what it points to (a key, a credentials file) would be uploaded as the plugin's text — and is
+ * listed in `skipped`. The folder named may itself be a link (the person named it); with `within` (a repository cloned
+ * here) not even that, and it must lie inside. `links`: paths in the folder to leave out as links whatever they are on disk.
+ */
+async function pluginFolder(target, { within, links = [] } = {}) {
   const root = path.resolve(target)
-  const stat = await fs.stat(root).catch(() => { throw new MiraleafError(`no such file or folder: ${target}`) })
-  if (!stat.isDirectory()) return { files: [{ path: path.basename(root), text: await fs.readFile(root, 'utf8') }] }
+  const stat = await (within ? fs.lstat(root) : fs.stat(root)).catch(() => { throw new MiraleafError(`no such file or folder: ${target}`) })
+  const real = await fs.realpath(root)
+  if (within && (stat.isSymbolicLink() || !inside(await fs.realpath(within), real))) throw new MiraleafError(`${target} is a symbolic link or leads out of the repository: not followed`)
+  if (!stat.isDirectory()) {
+    const text = await (within ? readNoFollow(root) : fs.readFile(root, 'utf8'))
+    if (text === null) throw new MiraleafError(`${target} is a symbolic link: not followed`)
+    return { files: [{ path: path.basename(root), text }], skipped: [] }
+  }
   const files = []
+  const skipped = []
   const walk = async (dir, prefix) => {
     for (const entry of (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
       if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '.DS_Store') continue
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name
-      if (entry.isDirectory()) await walk(path.join(dir, entry.name), relative)
-      else if (/\.(md|json)$/i.test(entry.name)) files.push({ path: relative, text: await fs.readFile(path.join(dir, entry.name), 'utf8') })
+      if (entry.isSymbolicLink() || links.includes(relative)) skipped.push(relative)
+      else if (entry.isDirectory()) await walk(path.join(dir, entry.name), relative)
+      else if (/\.(md|json)$/i.test(entry.name)) {
+        // The name may have become a link since it was listed: the read itself does not follow one.
+        const text = await readNoFollow(path.join(dir, entry.name))
+        if (text === null) skipped.push(relative)
+        else files.push({ path: relative, text })
+      }
     }
   }
-  await walk(root, '')
+  await walk(real, '')
   // The folder's name is the plugin's when it has no plugin.json.
-  return { files: files.map(file => ({ ...file, path: `${path.basename(root)}/${file.path}` })) }
+  return { files: files.map(file => ({ ...file, path: `${path.basename(root)}/${file.path}` })), skipped }
 }
+
+const outsideFolder = name => new MiraleafError(`refused: the server names a file outside the folder (${JSON.stringify(String(name).slice(0, 200))})`)
+
+/**
+ * Where a file that a server names lies under `folder`. The name must be a plain relative path with `/` between its
+ * parts: no `..`, no root or drive letter, no backslash — a path such as `../../.zshrc` would otherwise be written
+ * where it says.
+ */
+function pathInside(folder, name) {
+  const parts = typeof name === 'string' ? name.split('/') : []
+  if (!parts.length || parts.some(part => !part || part === '.' || part === '..' || /[\\\u0000-\u001f]/.test(part)) || /^[A-Za-z]:/.test(name) || path.posix.isAbsolute(name) || path.win32.isAbsolute(name)) throw outsideFolder(name)
+  const root = path.resolve(folder)
+  const file = path.resolve(root, ...parts)
+  if (file === root || !inside(root, file)) throw outsideFolder(name)
+  return file
+}
+
+/** Write a file a server names under `folder` (pathInside), not through a link that leads out of it. */
+async function writeInside(folder, name, text) {
+  const file = pathInside(folder, name)
+  await fs.mkdir(folder, { recursive: true })
+  const root = await fs.realpath(folder)
+  // What is there already between the folder and the file must be inside the folder, before anything is made in it.
+  let there = path.dirname(file)
+  while (!existsSync(there) && there !== path.dirname(there)) there = path.dirname(there)
+  if (!inside(root, await fs.realpath(there))) throw outsideFolder(name)
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const handle = await fs.open(file, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW ?? 0)).catch(error => { throw error.code === 'ELOOP' || error.code === 'EMLINK' ? outsideFolder(name) : error })
+  try { await handle.writeFile(String(text ?? '')) } finally { await handle.close() }
+  return file
+}
+
+/** The files a plugin folder holds (what the server writes for one): nothing else a server names is written by `plugin export`. */
+const PLUGIN_FILE = /^((\.claude-plugin\/|\.codex-plugin\/)?plugin\.json|(rules|readme)\.md|(skills\/[^/]+\/SKILL|playbooks\/[^/]+|venues\/[^/]+|reviewers\/[^/]+)\.md)$/i
 
 /**
  * This server as a plugin of Claude Code or Codex: a folder that is a marketplace of one plugin — the MCP connection
@@ -1277,17 +1427,22 @@ async function pluginCommand(client, [sub, ...args], values, { json, need }) {
   } else if (sub === 'export') {
     const plugin = await client.plugin(need(args[0], 'a plugin name'))
     const folder = path.resolve(need(args[1], 'a folder to write to'))
-    for (const file of plugin.files) {
-      await fs.mkdir(path.dirname(path.join(folder, file.path)), { recursive: true })
-      await fs.writeFile(path.join(folder, file.path), file.text)
-    }
-    json({ folder, files: plugin.files.map(file => file.path) })
+    // The names are the server's: every one is held to the folder before the first is written, and only what a plugin
+    // folder holds is written (not, say, a .git/config or an agent's settings file in a folder that is also a project).
+    const files = Array.isArray(plugin.files) ? plugin.files : []
+    try { for (const file of files) pathInside(folder, file?.path) } catch (error) { throw new MiraleafError(`${error.message}; nothing was written`) }
+    const skipped = files.filter(file => !PLUGIN_FILE.test(file.path)).map(file => file.path)
+    for (const file of files) if (PLUGIN_FILE.test(file.path)) await writeInside(folder, file.path, file.text)
+    if (skipped.length) console.error(`not written (not a file of a plugin folder): ${skipped.map(name => JSON.stringify(name)).join(', ')}`)
+    json({ folder, files: files.map(file => file.path).filter(name => !skipped.includes(name)), ...(skipped.length ? { skipped } : {}) })
   } else if (sub === 'import') {
     const source = need(args[0], 'a plugin folder, a markdown file or a git address')
-    const read = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(source) ? await pluginFromGit(source) : await pluginFolder(source)
+    const { skipped = [], ...read } = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(source) ? await pluginFromGit(source) : await pluginFolder(source)
     const project = values['to-project'] ? (values.project ?? client.defaultProject ?? (await client.whoami()).projectId) : null
     if (values['to-project'] && !project) throw new MiraleafError('--to-project: which project? (--project ID, or a token bound to one)')
-    json(await client.importPlugin({ ...read, ...(values.name ? { name: values.name } : {}) }, { project }))
+    if (skipped.length) console.error(`skipped (symbolic links are not followed): ${skipped.map(name => JSON.stringify(name)).join(', ')}`)
+    const imported = await client.importPlugin({ ...read, ...(values.name ? { name: values.name } : {}) }, { project })
+    json(skipped.length && imported && typeof imported === 'object' && !Array.isArray(imported) ? { ...imported, skipped } : imported)
   } else if (sub === 'enable' || sub === 'disable') json(await client.enablePlugin(need(args[0], 'a plugin name'), sub === 'enable'))
   else if (sub === 'remove') json(await client.removePlugin(need(args[0], 'a plugin name')))
   else if (sub === 'install') json(await installAgentPlugin(client, args[0], { dir: values.dir, pdfs: values.pdfs, print: values.print, project: values.project ?? client.defaultProject }))

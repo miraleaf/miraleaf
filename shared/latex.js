@@ -5,6 +5,8 @@
  * model is shared/texdoc.js.
  */
 
+import { commandsIn, replaceCommands } from './texscan.js'
+
 /* ----------------------------- log parser ----------------------------- */
 
 const FILE_LINE_ERROR = /^(\.{0,2}\/?[^\s:()]+\.(?:tex|sty|cls|bib|bbl|def|cfg|ltx)):(\d+):\s*(.*)$/
@@ -106,9 +108,9 @@ export function labelMap(sources) {
         counters[kind] += 1
         env = kind
       }
-      for (const match of line.matchAll(/\\label\{([^}]+)\}/g)) {
+      for (const label of commandsIn(line, LABEL, ONE_FILLED)) {
         const prefix = { section: '§', figure: 'Figure ', table: 'Table ', equation: 'Eq. ', algorithm: 'Algorithm ' }[env ?? 'section']
-        map[match[1]] = `${prefix}${counters[env ?? 'section']}`
+        map[label.argument] = `${prefix}${counters[env ?? 'section']}`
       }
       if (/\\end\{(figure|table|equation|align|algorithm)\*?\}/.test(line)) env = 'section'
     }
@@ -116,11 +118,16 @@ export function labelMap(sources) {
   return map
 }
 
+// \label{key}: a command with one argument that is not empty, and no [ … ] before it.
+const LABEL = /\\label(?=\{)/g
+const ONE_FILLED = { optional: 0, filled: true }
+
 /** Numbers that appear in prose (used to cross-check claims against logged metrics). */
 export function proseNumbers(text) {
-  const prose = String(text ?? '')
+  let prose = String(text ?? '')
     .replace(/\$[^$]*\$/g, ' ')
-    .replace(/\\(?:label|ref|eqref|cref|Cref|autoref|cite[a-zA-Z]*)\*?(?:\[[^\]]*\])*\{[^}]*\}/g, ' ')
+  // \label{…}, \ref{…}, \cite[…]{…}: their arguments are not prose (read by shared/texscan.js: one expression for the whole command costs the square of a text of unclosed ones).
+  prose = replaceCommands(prose, /\\(?:label|ref|eqref|cref|Cref|autoref|cite[a-zA-Z]*)\*?(?=[[{])/g, {}, ' ')
   return [...prose.matchAll(/(?<![\w.])(\d+(?:\.\d+)?)\s*(\\?%)?(?![\w.])/g)].map(match => ({
     value: Number(match[1]), raw: match[1], percent: Boolean(match[2]),
   }))
@@ -130,8 +137,8 @@ export function proseNumbers(text) {
 export function references(source) {
   const text = String(source ?? '')
   return {
-    graphics: [...text.matchAll(/\\includegraphics\*?(?:\[[^\]]*\])?\{([^}]+)\}/g)].map(match => match[1].trim()),
-    inputs: [...text.matchAll(/\\(?:input|include)\{([^}]+)\}/g)].map(match => match[1].trim()),
-    labels: [...text.matchAll(/\\label\{([^}]+)\}/g)].map(match => match[1].trim()),
+    graphics: [...commandsIn(text, /\\includegraphics\*?(?=[[{])/g, { optional: 1, filled: true })].map(command => command.argument.trim()),
+    inputs: [...commandsIn(text, /\\(?:input|include)(?=\{)/g, ONE_FILLED)].map(command => command.argument.trim()),
+    labels: [...commandsIn(text, LABEL, ONE_FILLED)].map(command => command.argument.trim()),
   }
 }

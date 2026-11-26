@@ -1,0 +1,484 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { boot, client } from './helpers.mjs'
+import { MAX_ENTRIES, createBibAudit, auditFindings } from '../lib/bibaudit.mjs'
+import { bibSpans, citedKeys } from '../lib/bibfile.mjs'
+import { FILE_LIMIT, PAGES_LIMIT, PROJECT_LIMIT, citationsIn, sentenceKey } from '../lib/citecheck.mjs'
+import { paperIdentity } from '../lib/openreview.mjs'
+import { quoteMatch } from '../shared/capture.js'
+import { labelMap, proseNumbers, references } from '../shared/latex.js'
+import { tokenChecks } from '../shared/paper-collab.js'
+import { changedSentences, headingBefore, joinLines, parseReviews, plainTex, responseTex } from '../shared/revision.js'
+import { MAX_COLUMNS, MAX_LINE, parseRunLog } from '../shared/runlog.js'
+import { parseDocument, parsePreamble } from '../shared/texdoc.js'
+
+/**
+ * The server is one process and one thread: a scan that grows with the square
+ * of a text a member controls stalls everyone. Each of these read a hostile
+ * text for many seconds (the time before is noted at each case, as measured on
+ * the development machine); here they must finish well inside a second and a
+ * half, and ordinary input must read as it always did. All data is made up.
+ */
+
+const QUICK = 1500
+/** What `action` returns, and that it took less than QUICK ms. */
+function quick(label, action) {
+  const started = performance.now()
+  const result = action()
+  const taken = performance.now() - started
+  assert.ok(taken < QUICK, `${label}: ${Math.round(taken)} ms`)
+  return result
+}
+async function quickly(label, action) {
+  const started = performance.now()
+  const result = await action()
+  const taken = performance.now() - started
+  assert.ok(taken < QUICK, `${label}: ${Math.round(taken)} ms`)
+  return result
+}
+
+const PAPER = `\\section{Method}
+Tidal mills were common on this coast~\\cite{marlow1987,quill1991}. As shown by \\citet[p.~12]{quill1991}, e.g. in Fig. 2, output rose by 3.5 percent \\citep[see][]{ashdown2003}.
+% a comment with \\cite{hidden} in it
+
+\\begin{itemize}
+\\item The first wheel~\\cite{marlow1987} was wooden.
+\\item Later ones were iron \\parencite*{ ashdown2003 , fenn2010 }
+\\end{itemize}
+\\caption{Yearly output \\cite{fenn2010}}
+潮汐磨坊很常见\\cite{marlow1987}。后来改用铁轮\\cite{fenn2010}。
+`
+
+test('citations: an ordinary text reads as before', () => {
+  // Recorded from the scanner as it was before it was made linear.
+  assert.deepEqual(citationsIn(PAPER).map(found => [found.at, found.line, found.keys.join('+'), found.start, found.end, found.sentence, found.hash]), [
+    [55, 2, 'marlow1987+quill1991', 16, 83, 'Tidal mills were common on this coast~\\cite{marlow1987,quill1991}.', '468ae76f005e8c4c7187aa1f'],
+    [96, 2, 'quill1991', 83, 124, 'As shown by \\citet[p.~12]{quill1991}, e.', 'd8bf24a81ffd702973a8216c'],
+    [165, 2, 'ashdown2003', 83, 192, 'As shown by \\citet[p.~12]{quill1991}, e.g. in Fig. 2, output rose by 3.5 percent \\citep[see][]{ashdown2003}.', '2fa82dca58ac7b734bb6b440'],
+    [269, 6, 'marlow1987', 252, 298, 'The first wheel~\\cite{marlow1987} was wooden.', 'cf7e190f7cc7068f00d14714'],
+    [326, 7, 'ashdown2003+fenn2010', 304, 364, 'Later ones were iron \\parencite*{ ashdown2003 , fenn2010 }', 'bfafb37a901c9fead3663126'],
+    [401, 9, 'fenn2010', 377, 443, '\\caption{Yearly output \\cite{fenn2010}} 潮汐磨坊很常见\\cite{marlow1987}。', '1e3ba784f7bf548c7d77ca09'],
+    [425, 10, 'marlow1987', 377, 443, '\\caption{Yearly output \\cite{fenn2010}} 潮汐磨坊很常见\\cite{marlow1987}。', '1e3ba784f7bf548c7d77ca09'],
+    [449, 10, 'fenn2010', 377, 465, '\\caption{Yearly output \\cite{fenn2010}} 潮汐磨坊很常见\\cite{marlow1987}。后来改用铁轮\\cite{fenn2010}。', '74ed52feb2389cafdb7aa12c'],
+  ])
+  assert.equal(sentenceKey('Tidal mills were common~\\cite{a}.'), '4bf5f168d1145ec855d5791d')
+  assert.equal(sentenceKey('Tidal mills   were common \\citep[see][p.~3]{a,b}.'), '4bf5f168d1145ec855d5791d', 'citations and spacing are left out of a sentence\'s key')
+  // Only one work's citations, as filing a verdict asks for them.
+  assert.deepEqual(citationsIn(PAPER, { key: 'fenn2010' }).map(found => found.line), [7, 9, 10])
+  assert.equal(citationsIn(PAPER).more, undefined)
+  // An \begin or \end without its {name} before a citation threw (a null match read as a list).
+  assert.deepEqual(citationsIn('Intro. \\begin x \\cite{a}.').map(found => found.sentence), ['x \\cite{a}.'])
+})
+
+test('citations: hostile texts are read in one pass', () => {
+  // 96 KB of citations in a text with no end of a sentence: 28 s (each citation read the text back to its start, and the lines before it again).
+  const endless = quick('no sentence end', () => citationsIn('x \\cite{a} y'.repeat(8000)))
+  assert.equal(endless.length, FILE_LIMIT)
+  assert.equal(endless.more, true, 'the list says that the text has more citations than it holds')
+  assert.equal(endless.at(-1).line, 1)
+  // A sentence without an end is cut near its citation, not at the ends of the file: 450 characters either way
+  // (what is shown of a sentence is 900), unless the start of the text is within 1,500.
+  const command = '\\cite{a}'.length
+  assert.ok(endless.every(found => found.end - found.start <= 1500 + command + 450 && found.start <= found.at && found.end >= found.at + command))
+  assert.deepEqual([endless[1000].at - endless[1000].start, endless[1000].end - endless[1000].at], [450, command + 450])
+  assert.equal(endless[0].start, 0)
+  assert.equal(quick('no sentence end, all of them', () => citationsIn('x \\cite{a} y'.repeat(8000), { limit: Infinity })).length, 8000)
+  // A megabyte of brackets and braces that never close: 2.3 s at 96 KB, by the square of the length.
+  assert.equal(quick('unclosed [', () => citationsIn('\\cite['.repeat(170_000))).length, 0)
+  assert.equal(quick('unclosed {', () => citationsIn('\\cite{'.repeat(170_000))).length, 0)
+  // Many commands whose arguments run on to the same far bracket, and then lead nowhere.
+  assert.equal(quick('shared ]', () => citationsIn(`${'\\cite['.repeat(50_000)}]${'[]'.repeat(200_000)}x`)).length, 0)
+  assert.equal(quick('shared ] and spaces', () => citationsIn(`${'\\cite['.repeat(50_000)}]${' '.repeat(500_000)}x`)).length, 0)
+  assert.equal(quick('[ … ]{ then unclosed {', () => citationsIn(`${'\\cite['.repeat(80_000)}]{${'\\cite{'.repeat(80_000)}`)).length, 0)
+  // One line of a megabyte: line numbers are counted once, not per citation.
+  const oneLine = quick('one long line', () => citationsIn(`${'a'.repeat(91)}\\cite{k} `.repeat(10_000), { limit: Infinity }))
+  assert.deepEqual([oneLine.length, oneLine.at(-1).line], [10_000, 1])
+  const lines = quick('many lines', () => citationsIn('Tide tables were kept~\\cite{k}.\n'.repeat(30_000), { limit: Infinity }))
+  assert.deepEqual([lines.length, lines[0].line, lines.at(-1).line, lines.at(-1).sentence], [30_000, 1, 30_000, 'Tide tables were kept~\\cite{k}.'])
+  // The key of a sentence takes citations out with the same scanner.
+  assert.equal(quick('sentence key', () => sentenceKey('\\cite['.repeat(170_000))).length, 24)
+  // Braces, backslashes and blank lines around the citations: each character is looked at a bounded number of times.
+  for (const filler of ['}', '{}', '\\sub', '\n', '. ', '\\begin{', '\\item', '%\n']) quick(`filler ${JSON.stringify(filler)}`, () => citationsIn(`${filler.repeat(300)}\\cite{a}`.repeat(600), { limit: Infinity }))
+})
+
+const fakeServices = files => ({
+  sql: { rows: new Map(), get(query, projectId, key) { const value = this.rows.get(`${projectId}|${key}`); return value === undefined ? undefined : { value } }, run(query, projectId, key, value) { this.rows.set(`${projectId}|${key}`, value) } },
+  docs: { text: id => files[id] },
+  projects: { listFiles: () => Object.keys(files).map(path => ({ id: path, path, type: 'text' })) },
+  library: null,
+})
+
+const BIB = `% a made-up bibliography
+@string{jtm = "Journal of Tidal Machines"}
+@STRING{ proc = {Proceedings of the } }
+@string{mill = proc # "Mill Symposium"}
+@string{press = {Estuary {P}ress}}
+
+@article{marlow1987,
+  title = {Wheels of the {S}evern},
+  author = {Marlow, Edith and Quill, Tobias},
+  journal = jtm,
+  year = 1987, month = mar,
+  doi = {10.5555/tide.1987.001}
+}
+
+@inproceedings{quill1991,
+  title = "Iron for Wood",
+  author = "Tobias Quill and others",
+  booktitle=mill,
+  publisher = press # ", Saltmarsh",
+  year = {1991}
+}
+% @article{commented, title={Out}}
+@misc{fenn2010, title={Yearly Output, Revisited}, author={Fenn, Ida}, eprint={1003.01234}, archivePrefix={arXiv}, year={2010}}
+`
+
+test('bibliography audit: an ordinary file reads as before, a long one in one pass', async () => {
+  const services = fakeServices({ 'refs.bib': BIB, 'notes.txt': '@article{not, title = {A bib}}' })
+  // What each entry was looked up as: the @string names resolved, lines as in the file.
+  const asked = []
+  const library = { resolve: async ids => { asked.push(ids); throw Object.assign(new Error('not there'), { status: 404 }) }, search: async title => { asked.push(title); return [] }, lookupPublished: async item => { asked.push([item.venue, item.publisher, item.authors]); return { found: false } } }
+  const audit = createBibAudit({ ...services, library })
+  const report = audit.report('p')
+  assert.deepEqual(report.entries.map(entry => [entry.key, entry.line, entry.status, entry.title]), [
+    ['marlow1987', 7, 'unchecked', 'Wheels of the Severn'], ['quill1991', 15, 'unchecked', 'Iron for Wood'], ['fenn2010', 23, 'unchecked', 'Yearly Output, Revisited'],
+  ])
+  assert.equal(report.more, undefined)
+  const done = await audit.run({ id: 'u', name: 'U' }, 'p', { keys: ['quill1991'] })
+  assert.deepEqual(asked, ['Iron for Wood', ['Proceedings of the Mill Symposium', 'Estuary Press, Saltmarsh', ['Tobias Quill']]], 'an entry is read with the @string definitions it names')
+  assert.equal(done.entries.find(entry => entry.key === 'quill1991').status, 'not-found')
+  await audit.run({ id: 'u', name: 'U' }, 'p', { keys: ['marlow1987'] })
+  assert.deepEqual(asked[2], { doi: '10.5555/tide.1987.001' })
+  assert.equal(audit.report('p').entries.find(entry => entry.key === 'quill1991').status, 'not-found', 'results are kept between runs')
+
+  // 35,000 entries in 390 KB: 17 to 39 s (the lines before each entry were split again for every entry).
+  const many = fakeServices({ 'refs.bib': Array.from({ length: 35_000 }, (_, index) => `@misc{k${index},}`).join('\n') })
+  const long = quick('35,000 entries', () => createBibAudit(many).report('p'))
+  assert.equal(long.entries.length, MAX_ENTRIES)
+  assert.equal(long.more, 35_000 - MAX_ENTRIES, 'the report says how many entries it left out')
+  assert.deepEqual([long.entries[0].line, long.entries.at(-1).line, long.entries.at(-1).key], [1, MAX_ENTRIES, `k${MAX_ENTRIES - 1}`])
+  many.sql.run('', 'p', 'bibaudit', JSON.stringify({ results: {}, confirmed: {} }))
+  assert.ok(quick('findings of 35,000 entries', () => auditFindings(many, 'p')).some(finding => finding.id === 'bibaudit.more'))
+
+  // Every entry was read after every @string of its file: 5,000 of each took 18 s, 2,500 of each 4 s. An entry is read with those it names.
+  const strings = Array.from({ length: 2500 }, (_, index) => `@string{s${index} = "A Made-up Journal, Series ${index}"}`).join('\n')
+  const users = Array.from({ length: 2500 }, (_, index) => `@article{u${index}, title = {Made-up Title ${index}}, journal = s${index}, year = 2020}`).join('\n')
+  const named = []
+  const reader = createBibAudit({ ...fakeServices({ 'refs.bib': `${strings}\n${users}` }), library: { resolve: async () => null, search: async () => [], lookupPublished: async item => { named.push(item.venue); return { found: false } } } })
+  assert.equal(quick('2,500 strings and 2,500 entries', () => reader.report('p')).entries.length, 2500)
+  await reader.run({ id: 'u', name: 'U' }, 'p', { keys: ['u2499'] })
+  assert.deepEqual(named, ['A Made-up Journal, Series 2499'])
+  // Definitions that name one another in a long chain, and thousands of one name: read within a budget, not per entry.
+  const chain = Array.from({ length: 5000 }, (_, index) => `@string{c${index} = ${index ? `c${index - 1}` : '"x"'}}`).join('\n')
+  quick('a chain of strings', () => createBibAudit(fakeServices({ 'refs.bib': `${chain}\n${Array.from({ length: 2000 }, (_, index) => `@article{u${index}, title = {T ${index}}, journal = c4999}`).join('\n')}` })).report('p'))
+  quick('one name defined 20,000 times', () => createBibAudit(fakeServices({ 'refs.bib': `${'@string{a = "x"}\n'.repeat(20_000)}${Array.from({ length: 2000 }, (_, index) => `@article{u${index}, title = {T ${index}}, journal = a}`).join('\n')}` })).report('p'))
+})
+
+test('run logs: ordinary logs read as before, hostile ones are refused at once', () => {
+  // Recorded from the reader as it was.
+  const tsv = 'commit\tval_loss\tmemory_gb\tstatus\tdescription\n1a2b3c4\t0.412\t11.5\tkeep\tbaseline\n2b3c4d5\t0.398\t11.6\tkeep\twider layers\n3c4d5e6\t0.455\t11.5\tdiscard\tno warm-up\n'
+  assert.deepEqual(parseRunLog(tsv, 'results.tsv', { maxRuns: 2000 }), [
+    { runId: 'results#1', summary: 'baseline', status: 'keep', metrics: { val_loss: 0.412, memory_gb: 11.5 }, config: {}, commit: { commit: '1a2b3c4' } },
+    { runId: 'results#2', summary: 'wider layers', status: 'keep', metrics: { val_loss: 0.398, memory_gb: 11.6 }, config: {}, commit: { commit: '2b3c4d5' } },
+    { runId: 'results#3', summary: 'no warm-up', status: 'discard', metrics: { val_loss: 0.455, memory_gb: 11.5 }, config: { commit: '3c4d5e6' } },
+  ])
+  // Columns named by numbers come first, as the fields of an object do; quoted fields; an empty one left out.
+  const csv = 'run_id,acc,10,2,optimizer,"note, long"\nexp-1,0.71,5,7,adam,"said ""fine"""\nexp-2,0.69,6,8,sgd,\n'
+  assert.equal(JSON.stringify(parseRunLog(csv, 'sweep.csv')), '[{"runId":"exp-1","metrics":{"2":7,"10":5,"acc":0.71},"config":{"optimizer":"adam","note_long":"said \\"fine\\""}},{"runId":"exp-2","metrics":{"2":8,"10":6,"acc":0.69},"config":{"optimizer":"sgd"}}]')
+  assert.deepEqual(parseRunLog('{"run":"exp-7","metrics":{"acc":0.71},"config":{"lr":0.001}}\n{"id":"exp-8","acc":0.69,"keep":false,"sha":"abcdef1"}\n', 'log.jsonl'), [
+    { runId: 'exp-7', metrics: { acc: 0.71 }, config: { lr: 0.001 } }, { runId: 'exp-8', status: 'discard', metrics: { acc: 0.69 }, config: { commit: 'abcdef1' } },
+  ])
+
+  // One line of two million commas: 5 to 27 s (a row of two million fields).
+  assert.throws(() => quick('a line of commas', () => parseRunLog(`a\n${','.repeat(1_999_000)}`, 'r.csv')), new RegExp(`line 2 is longer than ${MAX_LINE} characters`))
+  assert.throws(() => quick('too many columns', () => parseRunLog(`${','.repeat(MAX_COLUMNS)}\n1\n`, 'r.csv')), new RegExp(`line 1 has more than ${MAX_COLUMNS} columns`))
+  assert.throws(() => quick('a long row', () => parseRunLog(`a,b\n${','.repeat(MAX_COLUMNS)}\n`, 'r.csv')), /line 2 has more than/)
+  assert.throws(() => quick('a wide JSON line', () => parseRunLog(`{${Array.from({ length: MAX_COLUMNS + 1 }, (_, index) => `"k${index}":1`).join(',')}}`, 'r.jsonl')), /line 1 has more than/)
+  assert.throws(() => quick('wide settings', () => parseRunLog(`{"run":"a","config":{${Array.from({ length: MAX_COLUMNS + 1 }, (_, index) => `"k${index}":1`).join(',')}}}`, 'r.jsonl')), /line 1 has more than/)
+  // More rows than the caller takes are refused before they are read (a million rows took 3 s to turn into runs).
+  assert.throws(() => quick('a million rows', () => parseRunLog(`a\n${'1\n'.repeat(1_000_000)}`, 'r.csv', { maxRuns: 2000 })), /more than 2000 runs: send it in parts/)
+  // The widest log there is, a megabyte of it: 1,000 rows of MAX_COLUMNS columns (1.3 s for 2,000 before; a wide object was made per row, three times).
+  const wide = `${Array.from({ length: MAX_COLUMNS }, (_, index) => `c${index}`).join(',')}\n${`${Array.from({ length: MAX_COLUMNS }, () => '1').join(',')}\n`.repeat(1000)}`
+  const runs = quick('the widest log', () => parseRunLog(wide, 'r.csv', { maxRuns: 2000 }))
+  assert.deepEqual([runs.length, Object.keys(runs[0].metrics).length, runs.at(-1).runId], [1000, 120, 'r#1000'])
+})
+
+test('quotes: ordinary quotes are found as before, hostile ones in one pass', () => {
+  const page = `The mill at Saltmarsh ran two wheels from 1791. Each wheel drove four pairs of stones through oak gear-
+ing, and the miller kept a daily log of the tide and of the flour ground. In dry summers the pond was
+filled twice a day; in winter the sluice was left open at night so that ice would not lift the gates.`
+  assert.equal(quoteMatch(page, 'Each wheel drove four pairs of stones through oak gearing'), 'exact', 'hyphenation and line breaks do not matter')
+  assert.equal(quoteMatch(page, 'The miller kept a daily log of the tide and the flour ground'), 'close', 'a dropped word')
+  assert.equal(quoteMatch(page, 'In dry summers the large pond was filled twice a day; in winter the sluice was left open'), 'close', 'an added word')
+  assert.equal(quoteMatch(page, 'Each wheel drove nine pairs of stones through iron shafts made in the town foundry'), null, 'a changed fact')
+  assert.equal(quoteMatch(page, 'the miller kept a daily log so that ice would not lift the wheels from 1791'), null, 'pieces of two passages')
+  assert.equal(quoteMatch(page, 'the tide'), null, 'too short to be a quote')
+
+  // A quote that is not there, on 880 KB of pages: 20 to 34 s (each word triple was looked for from each passage to the end of the text).
+  const pages = 'the quick brown fox jumps over the lazy dog '.repeat(20_000)
+  const absent = 'the quick brown fox jumps over the lazy cat '.repeat(14).slice(0, 600)
+  assert.equal(quick('a quote that is not there', () => quoteMatch(pages, absent)), null)
+  assert.equal(quick('the same pages again', () => quoteMatch(pages, absent.replace(/cat/g, 'cow'))), null)
+  assert.equal(quick('a quote that is there', () => quoteMatch(`${pages} ${page}`, 'the sluice was left open at night so that ice would not lift the gates')), 'exact')
+  assert.equal(quick('a quote that is nearly there', () => quoteMatch(`${pages} ${page}`, 'The miller kept a daily log of the tide and the flour ground')), 'close')
+  // The exact search too: a built-in substring search goes by the product of both lengths on texts like this one.
+  assert.equal(quick('one letter, a break in the middle', () => quoteMatch('a'.repeat(5_000_000), `${'a'.repeat(300)}b${'a'.repeat(299)}`)), null)
+  // One triple of the quote everywhere, the others nowhere; and every triple often, each in its own far place.
+  const rest = Array.from({ length: 98 }, (_, index) => `w${index.toString(36)}`).join(' ')
+  assert.equal(quick('one triple everywhere', () => quoteMatch('aaa bbb ccc '.repeat(80_000), `aaa bbb ccc ${rest}`.slice(0, 600))), null)
+  const letters = Array.from({ length: 300 }, (_, index) => 'abcdefghijklmnopqrstuvwxyz'[(index * 7 + (index >> 3)) % 26])
+  const triples = [...new Set(letters.slice(0, -2).map((letter, index) => letters.slice(index, index + 3).join('')))]
+  const scattered = triples.map(triple => `${triple[0].repeat(450)} ${triple} ${triple[0].repeat(450)} `.repeat(20)).join('')
+  assert.equal(quick('every triple, scattered', () => quoteMatch(scattered, letters.join(' '))), null)
+})
+
+test('over HTTP: a hostile file, log or page text does not hold the server', { timeout: 120_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const mallory = client(app.base)
+  await mallory.register('mallory@example.com', 'Mallory')
+  const { data: { id: projectId } } = await mallory.post('/api/projects', { name: 'Tides', template: 'blank' })
+  const put = (path, content) => mallory.post(`/api/projects/${projectId}/files`, { path, content })
+  const tool = (name, body = {}) => mallory.post(`/api/sdk/projects/${projectId}/tools/${name}`, body)
+
+  await t.test('citation_contexts and the Submit report on a file of citations with no sentence end', async () => {
+    assert.equal((await put('paper.tex', PAPER)).status, 201)
+    assert.equal((await put('refs.bib', BIB)).status, 201)
+    const { data: ordinary } = await tool('citation_contexts', {})
+    assert.equal(ordinary.total, 8)
+    assert.equal(ordinary.incomplete, undefined)
+    assert.deepEqual(ordinary.citations[0], { path: 'paper.tex', line: 2, sentence: 'Tidal mills were common on this coast~\\cite{marlow1987,quill1991}.', works: [
+      { key: 'marlow1987', title: 'Wheels of the Severn', authors: ['Edith Marlow', 'Tobias Quill'], year: '1987', inBibliography: true },
+      { key: 'quill1991', title: 'Iron for Wood', authors: ['Tobias Quill'], year: '1991', inBibliography: true },
+    ] })
+    // 48 KB took 6 to 17 s; three such files, read first (files go by name), are past what one call reads of a project.
+    for (const name of ['a.tex', 'b.tex', 'c.tex']) assert.equal((await put(name, 'x \\cite{marlow1987} y'.repeat(4000))).status, 201)
+    const { status, data } = await quickly('citation_contexts', () => tool('citation_contexts', { limit: 1 }))
+    assert.equal(status, 200)
+    assert.equal(data.total, PROJECT_LIMIT)
+    assert.match(data.incomplete, /Not read to the end: a\.tex, b\.tex, c\.tex, main\.tex, paper\.tex\./, 'the files cut short and those not reached')
+    const one = await quickly('citation_contexts of one file', () => tool('citation_contexts', { path: 'c.tex', limit: 1 }))
+    assert.equal(one.data.total, FILE_LIMIT)
+    assert.match(one.data.incomplete, /Not read to the end: c\.tex\./)
+    assert.equal((await quickly('Submit report', () => mallory.get(`/api/projects/${projectId}/submission`))).status, 200)
+  })
+
+  await t.test('citation_record: the pages a quote is checked against', async () => {
+    const page = 'Marlow and Quill counted forty-one tidal mills on the estuary in 1790 and nine in 1890, most of them lost to silt.'
+    const record = { path: 'paper.tex', key: 'marlow1987', line: 6, verdict: 'supported', quote: 'forty-one tidal mills on the estuary in 1790 and nine in 1890', page: 3 }
+    const found = await tool('citation_record', { ...record, pages: ['An earlier page.', page] })
+    assert.deepEqual([found.status, found.data.quoteFound, found.data.line], [200, 'exact', 6])
+    // A quote that is not on 60 pages of 15,000 characters (900 KB): the search took half a minute.
+    const filler = 'the quick brown fox jumps over the lazy dog '.repeat(340)
+    const absent = await quickly('citation_record', () => tool('citation_record', { ...record, quote: 'the quick brown fox jumps over the lazy cat '.repeat(13), pages: Array.from({ length: 60 }, () => filler) }))
+    assert.deepEqual([absent.status, absent.data.quoteFound], [200, 'not-found'])
+    // More text than a work's pages: refused, and nothing filed.
+    const over = await quickly('pages over the limit', () => tool('citation_record', { ...record, verdict: 'partial', pages: Array.from({ length: 10 }, () => 'y'.repeat(PAGES_LIMIT / 10 + 1)) }))
+    assert.equal(over.status, 400)
+    assert.match(over.data.error, /pages: \d+ characters, more than/)
+    assert.equal((await tool('citation_contexts', { key: 'marlow1987', path: 'paper.tex' })).data.citations.find(citation => citation.line === 6).works[0].verdict.verdict, 'supported')
+  })
+
+  await t.test('the bibliography audit of a file of 20,000 entries', async () => {
+    assert.equal((await put('long.bib', Array.from({ length: 20_000 }, (_, index) => `@misc{k${index},}`).join('\n'))).status, 201)
+    const { status, data } = await quickly('GET bibliography/audit', () => mallory.get(`/api/projects/${projectId}/bibliography/audit`))
+    assert.equal(status, 200)
+    assert.deepEqual([data.entries.length, data.more], [MAX_ENTRIES, 20_003 - MAX_ENTRIES])
+  })
+
+  await t.test('runs logged by the thousand', async () => {
+    const graph = async () => (await mallory.get(`/api/projects/${projectId}/ontology`)).data
+    // 2,000 runs took 6 to 17 s and the next 2,000 on the same project 18 to 102 s: the graph was read again for every run.
+    const rows = prefix => Array.from({ length: 2000 }, (_, index) => `${prefix}${index}\t0.${index}\tkeep\ttrial ${index}`).join('\n')
+    for (const prefix of ['r', 's']) {
+      const logged = await quickly(`ontology_log_run ${prefix}`, () => tool('ontology_log_run', { log: { text: `run\tacc\tstatus\tdescription\n${rows(prefix)}`, name: 'results.tsv' } }))
+      assert.deepEqual([logged.status, logged.data.logged], [200, 2000])
+    }
+    const list = Array.from({ length: 2000 }, (_, index) => ({ runId: `t${index}`, metrics: { acc: index / 2000 }, status: 'keep' }))
+    assert.equal((await quickly('POST ontology/runs', () => mallory.post(`/api/projects/${projectId}/ontology/runs`, { runs: list }))).data.runs.length, 2000)
+    // Logged again: the same nodes, with the new numbers.
+    const again = await quickly('the same runs again', () => mallory.post(`/api/projects/${projectId}/ontology/runs`, { runs: list.map(run => ({ ...run, metrics: { acc: 1 } })) }))
+    assert.equal(again.status, 201)
+    let nodes = (await graph()).nodes
+    assert.equal(nodes.filter(node => node.kind === 'run').length, 6000)
+    assert.deepEqual(nodes.find(node => node.runId === 't1999').metrics, { acc: 1 })
+
+    // Results are matched as before: by file or by title, the first such node; a result logged again changes in place.
+    const figure = { title: 'Yearly output', file: 'figs/output.pdf' }
+    const first = (await mallory.post(`/api/projects/${projectId}/ontology/runs`, { runs: [
+      { runId: 'fig-a', commit: { commit: 'ABC1234' }, datasets: [{ title: 'Tide tables', version: '1790' }], artifacts: [figure, { title: 'Table 2' }] },
+      { runId: 'fig-b', commit: { commit: 'abc1234' }, datasets: [{ title: 'Tide tables', version: '1790' }], artifacts: [{ title: 'Output, redrawn', file: 'figs/output.pdf' }, { title: 'Yearly output' }] },
+      { runId: 'fig-c', artifacts: [{ title: 'Output, redrawn' }] },
+    ] })).data.runs
+    assert.equal(first[0].commit, first[1].commit, 'one commit, however its hash is written')
+    assert.deepEqual(first[0].datasets, first[1].datasets)
+    assert.equal(first[1].artifacts[0], first[0].artifacts[0], 'the same file: the same result, under its new title')
+    assert.equal(first[1].artifacts[1], first[0].artifacts[0], 'within a run a result is matched as it stood before the run')
+    assert.notEqual(first[2].artifacts[0], first[0].artifacts[0], 'that second match left it without the file and under its old title')
+    nodes = (await graph()).nodes
+    assert.deepEqual(nodes.filter(node => node.kind === 'artifact').map(node => [node.title, node.file ?? null]), [['Yearly output', null], ['Table 2', null], ['Output, redrawn', null]])
+
+    // One run that is refused: none of its batch is kept (the runs ahead of it used to be).
+    const before = (await graph()).nodes.length
+    const refused = await mallory.post(`/api/projects/${projectId}/ontology/runs`, { runs: [{ runId: 'kept?' }, { runId: '' }] })
+    assert.equal(refused.status, 400)
+    assert.equal((await graph()).nodes.length, before)
+    // More nodes than one call writes.
+    const heavy = await quickly('a batch over the node limit', () => mallory.post(`/api/projects/${projectId}/ontology/runs`, { runs: Array.from({ length: 2000 }, (_, index) => ({ runId: `h${index}`, artifacts: Array.from({ length: 6 }, (_, place) => ({ title: `Result ${index}.${place}` })) })) }))
+    assert.equal(heavy.status, 400)
+    assert.match(heavy.data.error, /send them in parts/)
+    assert.equal((await graph()).nodes.length, before)
+    // A log of more rows than one call takes, and a line no log has.
+    assert.match((await tool('ontology_log_run', { log: { text: `run\tacc\n${'r\t1\n'.repeat(2001)}`, name: 'results.tsv' } })).data.error, /log: more than 2000 runs: send it in parts/)
+    assert.match((await quickly('a line of commas', () => tool('ontology_log_run', { log: { text: `a\n${','.repeat(1_900_000)}`, name: 'r.csv' } }))).data.error, /log: line 2 is longer than/)
+    assert.match((await tool('ontology_log_run', { log: { text: '# nothing yet\n', name: 'results.tsv' } })).data.error, /log: no runs in it/)
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* The same class in the code these paths stand on (second pass).      */
+
+const SAMPLE = "\\documentclass[11pt,twocolumn]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage{graphicx,amsmath}\n\\newcommand{\\tide}[1]{\\textsc{#1}}\n\\title[Mills]{Tidal Mills of the Estuary}\n\\bibliographystyle{plainnat}\n\\begin{document}\n\\maketitle\n\\begin{abstract}\nWe count 41 mills~\\cite{marlow1987} and measure $h = 3.5$ m of head.\n\\end{abstract}\n\\section{Method}\\label{sec:method}\nOutput rose by 12\\% in 1791 \\citep[see][p.~4]{quill1991,fenn2010}, as Fig.~\\ref{fig:wheel} shows.\n\\begin{figure}\n\\includegraphics[width=\\linewidth]{figs/wheel.pdf}\n\\caption{The wheel.}\\label{fig:wheel}\n\\end{figure}\n\\begin{equation}\\label{eq:power}\nP = \\rho g h Q\n\\end{equation}\nSee Eq.~\\eqref{eq:power} and \\[ Q = 2.5 \\] here.\\footnote{Measured twice.}\n\\input{appendix}\n\\bibliography{refs}\n\\end{document}\n"
+// What the code answered before it was made linear, recorded from it.
+const BEFORE = JSON.parse("{\"proseNumbers\": [{\"value\": 1, \"raw\": \"1\", \"percent\": false}, {\"value\": 1, \"raw\": \"1\", \"percent\": false}, {\"value\": 41, \"raw\": \"41\", \"percent\": false}, {\"value\": 12, \"raw\": \"12\", \"percent\": true}, {\"value\": 1791, \"raw\": \"1791\", \"percent\": false}, {\"value\": 2.5, \"raw\": \"2.5\", \"percent\": false}], \"references\": {\"graphics\": [\"figs/wheel.pdf\"], \"inputs\": [\"appendix\"], \"labels\": [\"sec:method\", \"fig:wheel\", \"eq:power\"]}, \"labelMap\": {\"sec:method\": \"§1\", \"fig:wheel\": \"Figure 1\", \"eq:power\": \"Eq. 1\"}, \"tokenChecks\": {\"ok\": false, \"groups\": {\"formulas\": {\"ok\": false, \"missing\": [\"$h = 3.5$\"], \"extra\": [\"$h = 3.6$\"]}, \"numbers\": {\"ok\": false, \"missing\": [\"41\"], \"extra\": [\"42\"]}, \"labels\": {\"ok\": true, \"missing\": [], \"extra\": []}, \"refs\": {\"ok\": false, \"missing\": [\"eq:power\"], \"extra\": [\"eq:energy\"]}, \"cites\": {\"ok\": false, \"missing\": [\"fenn2010\"], \"extra\": []}}}, \"plainTex\": \"Method\\nOutput rose by 12% in 1791 [Quill, 1991; Fenn, 2010], as Fig. 2 shows.\\n\\n\\\\includegraphics[width=\\\\linewidth]{figs/wheel.pdf}\\nThe wheel.\\n\\nP = \\\\rho g h Q\\nSee Eq. (1) and \\\\[ Q = 2.5 \\\\] here. (footnote: Measured twice.)\", \"responseTex\": \"We agree: see Fig.~2 and [Quill, 1991]; $h_0 = 3.5$ is 12\\\\% \\\\& more\\\\_or\\\\_less \\\\{fixed\\\\}.\", \"headingBefore\": [\"\", \"Method\", \"Method\"], \"joinLines\": \"one line and the next 潮汐磨坊  x\", \"changedSentences\": {\"before\": \"Output rose by 12\\\\% in 1791 \\\\citep[see][p.~4]{quill1991,fenn2010}, as Fig.~\\\\ref{fig:wheel} shows.\", \"after\": \"Output rose by 15\\\\% in 1791 \\\\citep[see][p.~4]{quill1991,fenn2010}, as Fig.~\\\\ref{fig:wheel} shows.\"}, \"parseReviews\": {\"letter\": \"Dear authors,\", \"reviewers\": [{\"name\": \"Reviewer 1\", \"points\": [{\"section\": \"\", \"text\": \"The head of water is not justified.\"}, {\"section\": \"\", \"text\": \"Add the 1791 figures.\"}]}, {\"name\": \"Reviewer 2\", \"points\": [{\"section\": \"\", \"text\": \"Fig. 2 is unreadable.\"}]}]}, \"paperIdentity\": {\"title\": \"Tidal Mills of the Estuary\", \"abstract\": \"We count 41 mills and measure h = 3.5 m of head.\"}, \"parsePreamble\": {\"cls\": \"article\", \"options\": [\"11pt\", \"twocolumn\"], \"packages\": [{\"name\": \"inputenc\", \"options\": [\"utf8\"]}, {\"name\": \"graphicx\", \"options\": []}, {\"name\": \"amsmath\", \"options\": []}], \"macros\": {\"tide\": {\"args\": 1, \"body\": \"\\\\textsc{#1}\"}}, \"bibstyle\": \"plainnat\", \"names\": {}}, \"parseDocument\": {\"citations\": [\"marlow1987\", \"quill1991\", \"fenn2010\", \"ashdown2003\"], \"labels\": {\"sec:method\": {\"kind\": \"section\", \"number\": \"1\"}, \"fig:wheel\": {\"number\": \"1\", \"kind\": \"figure\"}, \"eq:power\": {\"number\": \"1\", \"kind\": \"equation\"}}, \"blocks\": [[\"title\", \"main.tex\", 8], [\"abstracthead\", \"main.tex\", 9], [\"para\", \"main.tex\", 10], [\"heading\", \"main.tex\", 12], [\"para\", \"main.tex\", 13], [\"figure\", \"main.tex\", 14], [\"equation\", \"main.tex\", 18], [\"para\", \"main.tex\", 21], [\"equation\", \"main.tex\", 21], [\"para\", \"main.tex\", 21], [\"para\", \"appendix.tex\", 1], [\"bibliography\", \"main.tex\", 23]]}, \"bibSpans\": [[\"article\", \"marlow1987\", 19, 109], [\"book\", \"ashdown2003\", 134, 196], [\"misc\", \"broken\", 197, 249], [\"misc\", \"after\", 251, 280]], \"citedKeys\": [[[\"marlow1987\", 1], [\"quill1991\", 1], [\"fenn2010\", 1]], true]}")
+const KNOWN = { labels: { 'fig:wheel': '2', 'eq:power': '1' }, cites: { quill1991: 'Quill, 1991', fenn2010: 'Fenn, 2010' } }
+const megabyte = piece => piece.repeat(Math.ceil(1_000_000 / piece.length))
+
+test('.bib entries and cited keys: an ordinary file reads as before, hostile ones in one pass', () => {
+  const bib = '@string{jtm = "J"}\n@article{marlow1987,\n  title = {Wheels {of} the Severn},\n  doi = {10.5555/tide.1987.001}\n}\n% @misc{out, title={x}}\n@book(ashdown2003, title = {Sluices (and Gates)}, year = 2003)\n@misc{broken, title = {Unclosed {brace}, year = 2000\n\n@misc{after, title = {After}}\n'
+  assert.deepEqual(bibSpans(bib).map(span => [span.type, span.key, span.start, span.end]), BEFORE.bibSpans)
+  const cited = citedKeys(`${SAMPLE}\\nocite{*} % \\cite{hidden}\n`)
+  assert.deepEqual([[...cited.counts], cited.all], BEFORE.citedKeys)
+  // 20,000 entries that each open a brace and never close it: 5.4 s (each was read on to the end of the file); a megabyte is 25 times that.
+  assert.equal(quick('unclosed braces', () => bibSpans(Array.from({ length: 100_000 }, (_, index) => `@misc{k${index},{`).join('\n'))).length, 100_000)
+  assert.equal(quick('unclosed parentheses', () => bibSpans(Array.from({ length: 100_000 }, (_, index) => `@misc(k${index},`).join('\n'))).length, 100_000)
+  assert.equal(quick('one line', () => bibSpans(Array.from({ length: 100_000 }, (_, index) => `@misc{k${index},}`).join(' '))).length, 100_000)
+  // \cite[ 16,000 times: 2.4 s.
+  assert.equal(quick('cited keys, unclosed [', () => citedKeys(megabyte('\\cite['))).counts.size, 0)
+  assert.equal(quick('cited keys, unclosed {', () => citedKeys(megabyte('\\cite{'))).counts.size, 0)
+})
+
+test('LaTeX read on the server: ordinary text reads as before', () => {
+  assert.deepEqual(proseNumbers(SAMPLE), BEFORE.proseNumbers)
+  assert.deepEqual(references(SAMPLE), BEFORE.references)
+  assert.deepEqual(labelMap([SAMPLE]), BEFORE.labelMap)
+  const draft = SAMPLE.replace('41 mills', '42 mills').replace('\\eqref{eq:power}', '\\eqref{eq:energy}').replace('$h = 3.5$', '$h = 3.6$').replace(',fenn2010', '')
+  assert.deepEqual(tokenChecks(SAMPLE, draft), BEFORE.tokenChecks)
+  assert.equal(plainTex(SAMPLE.slice(SAMPLE.indexOf('\\section'), SAMPLE.indexOf('\\input')), KNOWN), BEFORE.plainTex)
+  assert.equal(responseTex('We agree: see Fig.~\\ref{fig:wheel} and \\citep{quill1991}; $h_0 = 3.5$ is 12% & more_or_less {fixed}.', KNOWN), BEFORE.responseTex)
+  assert.deepEqual([0, 12, 30].map(line => headingBefore(SAMPLE, line)), BEFORE.headingBefore)
+  assert.equal(joinLines('one line\n  and the next\n\n潮汐\n磨坊  x'), BEFORE.joinLines)
+  const lines = SAMPLE.split('\n')
+  const changed = lines.map((line, index) => index === 12 ? line.replace('12\\%', '15\\%') : line)
+  assert.deepEqual(changedSentences(SAMPLE, changed.join('\n'), { oldStart: 12, oldEnd: 13, newStart: 12, newEnd: 13, removed: [lines[12]], added: [changed[12]] }), BEFORE.changedSentences)
+  assert.deepEqual(parseReviews('Dear authors,\n\nReviewer 1\n1. The head of water is not justified.   \n2. Add the 1791 figures.\n\nReviewer 2:\n- Fig. 2 is unreadable.\n\nSincerely,\nThe Editor\n'), BEFORE.parseReviews)
+  assert.deepEqual(paperIdentity([SAMPLE]), BEFORE.paperIdentity)
+  const preamble = parsePreamble(SAMPLE)
+  assert.deepEqual({ cls: preamble.cls, options: preamble.options, packages: preamble.packages, macros: preamble.macros, bibstyle: preamble.bibstyle, names: preamble.names }, BEFORE.parsePreamble)
+  const parsed = parseDocument({ 'main.tex': SAMPLE, 'appendix.tex': 'More~\\cite{ashdown2003}.\n' }, 'main.tex')
+  assert.deepEqual({ citations: parsed.citations, labels: parsed.labels, blocks: parsed.blocks.map(block => [block.type, block.file, block.line]) }, BEFORE.parseDocument)
+})
+
+test('LaTeX read on the server: a megabyte of unclosed commands is read in one pass', () => {
+  // Per megabyte, before: 3 to 5 minutes for each of these, by the square of the text (an expression for a whole
+  // \cite[…]{…} reads on to the end of the text from every command whose bracket or brace never closes).
+  const commands = ['\\cite[', '\\cite{', '\\ref{', '\\label{', '\\includegraphics[', '\\input{', '\\section{', '\\begin{', '\\footnote{', '\\title[']
+  for (const piece of commands) {
+    const text = megabyte(piece)
+    quick(`proseNumbers ${piece}`, () => proseNumbers(text))
+    quick(`references ${piece}`, () => references(text))
+    quick(`labelMap ${piece}`, () => labelMap([text]))
+    quick(`headingBefore ${piece}`, () => headingBefore(text, 3))
+    quick(`paperIdentity ${piece}`, () => paperIdentity([text, `\\title{${text.replaceAll('}', ')')}}`]))
+    quick(`parsePreamble ${piece}`, () => parsePreamble(text))
+  }
+  // The checks of a proposal read both texts, formulas included: 15 to 20 minutes per megabyte of \cite[, \ref{, $ or \[ before.
+  for (const piece of [...commands, '$', '$$', '\\[', '\\(', '\\begin{equation}', '$ \\( $ ']) quick(`tokenChecks ${piece}`, () => tokenChecks(megabyte(piece), `${megabyte(piece)} more`))
+  // A response letter reads what its authors wrote (8,000 characters) and the passages changed (60,000 each): 60,000
+  // characters of white space took 24 s (the white space before a footnote was looked for from every space).
+  for (const piece of [...commands, '\\[', '\\(', '\\begin{equation}', ' ', '\n', '% x\n', '\\begin{x}[']) {
+    const passage = piece.repeat(Math.ceil(60_000 / piece.length))
+    quick(`plainTex ${JSON.stringify(piece)}`, () => plainTex(passage))
+    quick(`responseTex ${JSON.stringify(piece)}`, () => responseTex(passage))
+    quick(`joinLines ${JSON.stringify(piece)}`, () => joinLines(passage))
+  }
+  // A decision letter of 200,000 characters on one line of spaces: two minutes.
+  quick('parseReviews', () => parseReviews(`Reviewer 1\n1. A point.${' '.repeat(200_000)}\n2. Another.\n`))
+  // A change is asked about hunk by hunk: 2,000 hunks of a text of 20,000 lines split it 4,000 times.
+  const long = Array.from({ length: 20_000 }, (_, index) => `Line ${index} of a long section.`).join('\n')
+  quick('headings and sentences of 2,000 hunks', () => { for (let index = 0; index < 2000; index += 1) { const at = index * 10; headingBefore(long, at); changedSentences(long, `${long}\n`, { oldStart: at, oldEnd: at + 1, newStart: at, newEnd: at + 1, removed: ['A line.'], added: ['Another line.'] }) } })
+  // The Visual page's parser, where the server runs it (labels for a response letter): its citation and line-number passes.
+  quick('parseDocument, unclosed citations', () => parseDocument({ 'main.tex': `\\documentclass{article}\n\\begin{document}\n${'\\cite['.repeat(40_000)}\n\\end{document}\n` }, 'main.tex'))
+  const many = quick('parseDocument, 20,000 paragraphs with a key each', () => parseDocument({ 'main.tex': `\\documentclass{article}\n\\begin{document}\n${Array.from({ length: 20_000 }, (_, index) => `Mills~\\cite{k${index}}.\n\n`).join('')}\\end{document}\n` }, 'main.tex'))
+  assert.deepEqual([many.citations.length, many.blocks.at(-1).line], [20_000, 40_001])
+})
+
+test('over HTTP, second pass: the bibliography overview, the pages of an extraction, anchors', { timeout: 120_000 }, async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const ada = client(app.base)
+  const user = await ada.register('ada@example.com', 'Ada')
+  const { data: { id: projectId } } = await ada.post('/api/projects', { name: 'Tides', template: 'blank' })
+  const put = (path, content) => ada.post(`/api/projects/${projectId}/files`, { path, content })
+
+  await t.test('GET bibliography', async () => {
+    await put('paper.tex', PAPER)
+    await put('refs.bib', BIB)
+    const { data: ordinary } = await ada.get(`/api/projects/${projectId}/bibliography`)
+    // Recorded from the overview as it was: lines, @string names resolved, how often each key is cited, the keys no file defines.
+    assert.deepEqual(ordinary.entries.map(entry => [entry.key, entry.file, entry.line, entry.type, entry.title, entry.venue, entry.cited, entry.year, entry.doi, entry.arxiv]), [
+      ['marlow1987', 'refs.bib', 7, 'article', 'Wheels of the Severn', 'Journal of Tidal Machines', 3, '1987', '10.5555/tide.1987.001', null],
+      ['quill1991', 'refs.bib', 15, 'inproceedings', 'Iron for Wood', 'Proceedings of the Mill Symposium', 2, '1991', null, null],
+      ['fenn2010', 'refs.bib', 23, 'misc', 'Yearly Output, Revisited', '', 3, '2010', null, '1003.01234'],
+    ])
+    assert.deepEqual([ordinary.undefined, ordinary.more], [[{ key: 'ashdown2003', count: 2 }], undefined])
+    // 20,000 entries: 6 s (the lines before each entry split again, every entry read after every @string).
+    await put('long.bib', Array.from({ length: 20_000 }, (_, index) => `@misc{k${index},}`).join('\n'))
+    const long = await quickly('GET bibliography, 20,000 entries', () => ada.get(`/api/projects/${projectId}/bibliography`))
+    assert.deepEqual([long.data.entries.length, long.data.more, long.data.entries.at(-1).line], [MAX_ENTRIES, 20_003 - MAX_ENTRIES, MAX_ENTRIES])
+    assert.equal((await ada.get(`/api/projects/${projectId}/bibliography/audit`)).data.more, 20_003 - MAX_ENTRIES)
+    // Entries that never close their brace, and a file of \cite[: 1.5 s and 2.8 s at a tenth of this size.
+    await put('long.bib', Array.from({ length: 80_000 }, (_, index) => `@misc{k${index},{`).join('\n'))
+    await put('open.tex', '\\cite['.repeat(160_000))
+    assert.equal((await quickly('GET bibliography, unclosed entries and citations', () => ada.get(`/api/projects/${projectId}/bibliography`))).data.entries.length, MAX_ENTRIES)
+    assert.equal((await quickly('GET bibliography/audit, unclosed entries', () => ada.get(`/api/projects/${projectId}/bibliography/audit`))).status, 200)
+    assert.equal((await quickly('citation_contexts, unclosed entries', () => ada.post(`/api/sdk/projects/${projectId}/tools/citation_contexts`, { limit: 1 }))).data.total, 8)
+  })
+
+  await t.test('library_apply_extraction: the pages its quotes are checked against', async () => {
+    const item = '00000000-0000-4000-8000-000000000000'
+    const call = pages => ada.post('/api/sdk/tools/library_apply_extraction', { item_id: item, answers: [], pages })
+    // More text than a long work's: refused before the item is even looked for.
+    const over = await quickly('pages over the limit', () => call(Array.from({ length: 10 }, () => 'y'.repeat(PAGES_LIMIT / 10 + 1))))
+    assert.equal(over.status, 400)
+    assert.match(over.data.error, /pages: \d+ characters, more than/)
+    assert.equal((await call(Array.from({ length: 10 }, () => 'y'.repeat(PAGES_LIMIT / 10)))).status, 404, 'within the limit the call goes on (to find that there is no such item)')
+  })
+
+  await t.test('2,000 claims and 300 comments anchored in one long file', async () => {
+    const body = Array.from({ length: 14_000 }, (_, index) => `The mill at site ${index} ground ${index % 97} sacks a day in the dry season.\n`).join('')
+    await put('sites.tex', body)
+    const fileId = (await ada.get(`/api/projects/${projectId}`)).data.files.find(file => file.path === 'sites.tex').id
+    // Written through the services: the API takes claims one at a time.
+    for (let index = 0, at = 0; index < 2000; index += 1) {
+      const start = body.indexOf('The mill', at)
+      at = start + 420
+      app.sql.putNode(projectId, { kind: 'claim', title: `claim ${index}`, summary: '', selection: { fileId, start, end: start + 40, quote: body.slice(start, start + 40) }, anchor: app.docs.anchor(fileId, start, start + 40) }, user.id)
+    }
+    for (let index = 0; index < 300; index += 1) await ada.post(`/api/projects/${projectId}/comments`, { fileId, start: index * 700, end: index * 700 + 20, quote: body.slice(index * 700, index * 700 + 20), content: `note ${index}` })
+    // 1.2 s, and 4 s after an edit (each anchor was resolved against a new copy of the text, the lines before it split again).
+    const lineOf = offset => body.slice(0, offset).split('\n').length
+    const claims = async label => (await quickly(label, () => ada.get(`/api/projects/${projectId}/ontology`))).data.nodes.filter(node => node.kind === 'claim')
+    let nodes = await claims('GET ontology')
+    assert.deepEqual(nodes.map(node => node.location.line), nodes.map(node => lineOf(node.selection.start)))
+    assert.ok(nodes.every(node => node.location.current === node.selection.quote && node.location.file === 'sites.tex'))
+    const threads = (await quickly('GET comments', () => ada.get(`/api/projects/${projectId}/comments`))).data
+    assert.deepEqual(threads.map(thread => [thread.line, thread.current]), threads.map((thread, index) => [lineOf(index * 700), body.slice(index * 700, index * 700 + 20)]))
+    // An edit above them all: every line moves by two, at once.
+    app.docs.replace(fileId, `Two new lines.\nAt the top.\n${body}`, user.id)
+    nodes = await claims('GET ontology after an edit')
+    assert.deepEqual(nodes.map(node => node.location.line), nodes.map(node => lineOf(node.selection.start) + 2))
+    assert.ok(nodes.every(node => node.location.current === node.selection.quote))
+    assert.equal((await ada.get(`/api/projects/${projectId}/comments`)).data.at(-1).line, lineOf(299 * 700) + 2)
+  })
+})

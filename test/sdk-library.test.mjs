@@ -155,7 +155,9 @@ test('SDK library: search, classify, link and cite in one place', { timeout: 60_
 
     // Deleting is not for an agent token.
     await assert.rejects(library.remove(copied.id), error => error.status === 403 && /scope "full"/.test(error.message))
-    await new Miraleaf({ url: app.base, token: fullToken }).library.remove(copied.id)
+    // Nor for a full token that is bound to one project: the library is the person's, not the project's.
+    await assert.rejects(new Miraleaf({ url: app.base, token: fullToken }).library.remove(copied.id), error => error.status === 403 && /not bound to a project/.test(error.message))
+    await new Miraleaf({ url: app.base, token: await token(alice, { name: 'me', scope: 'full' }) }).library.remove(copied.id)
     await assert.rejects(library.item(copied.id), error => error.status === 404)
     // The library answers without a project; citing needs one.
     assert.equal((await fetch(`${app.base}/api/sdk/tools/cite`, { method: 'POST', headers: { authorization: `Bearer ${agentToken}`, 'content-type': 'application/json' }, body: '{}' })).status, 400)

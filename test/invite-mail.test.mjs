@@ -113,6 +113,12 @@ test('a project invitation mailed: the link goes only to the address, which then
     assert.equal((await bea.post(`/api/invites/${tokenOf(url)}/accept`)).status, 200)
     assert.equal(app.sql.member(projectId, made.data.user.id), 'viewer')
 
+    // The mailed link let one person in: it still opens the project for her, and nobody else joins with it.
+    assert.equal((await bea.post(`/api/invites/${tokenOf(url)}/accept`)).data.projectId, projectId)
+    const third = await signUp(app, smtp, 'third@example.com')
+    assert.equal((await third.post(`/api/invites/${tokenOf(url)}/accept`)).status, 410)
+    assert.equal(app.sql.member(projectId, (await third.get('/api/me')).data.user.id), undefined)
+
     // A member, written another way, is not invited again.
     const member = await owner.post(`/api/projects/${projectId}/invites`, { role: 'editor', email: 'BEA@example.com' })
     assert.equal(member.status, 409)
@@ -201,4 +207,31 @@ test('a collection shared with someone tells them by mail', { timeout: 60_000 },
     await app.stop()
     await smtp.close()
   }
+})
+
+test('invitations by mail are counted before they are sent, and carry no link from what the inviter typed', async () => {
+  const { createInviteMail, inviteMessage } = await import('../lib/invite-mail.mjs')
+  // A mail server that takes its time: every request is in flight before the first is answered.
+  let delivered = 0
+  const mailer = { ready: true, send: async () => { await new Promise(resolve => setTimeout(resolve, 20)); delivered++ } }
+  const mail = createInviteMail({ config: { siteName: 'Miraleaf', publicUrl: 'https://miraleaf.example' }, mailer })
+  const sender = { id: 'u1', name: 'Mallory', email: 'mallory@example.com' }
+  const results = await Promise.allSettled(Array.from({ length: 120 }, (_, index) => mail.project({ sender, to: `p${index}@example.com`, about: 'project', title: 'Notes', role: 'viewer', url: 'https://miraleaf.example/invite/x', expires: Date.now() + 86_400_000, language: 'en' })))
+  assert.equal(delivered, 30)
+  assert.deepEqual([results.filter(result => result.status === 'fulfilled').length, results.filter(result => result.reason?.status === 429).length], [30, 90])
+  // One that is not sent gives its place back; everyone together has a day's limit of their own.
+  let fail = true
+  const flaky = createInviteMail({ config: { publicUrl: 'https://miraleaf.example', inviteMailsPerDay: 3 }, mailer: { ready: true, send: async () => { if (fail) throw new Error('down') } } })
+  const invite = (id, to) => flaky.project({ sender: { id, name: id, email: `${id}@example.com` }, to, about: 'p', title: 'T', role: 'viewer', url: 'https://miraleaf.example/invite/x', expires: Date.now(), language: 'en' })
+  await assert.rejects(invite('a', 'x@example.com'), error => error.status === 502)
+  fail = false
+  await invite('a', 'x@example.com')
+  await invite('b', 'y@example.com')
+  await invite('c', 'z@example.com')
+  await assert.rejects(invite('d', 'w@example.com'), error => error.status === 429 && /this server has mailed/.test(error.message))
+
+  const message = inviteMessage({ kind: 'project', site: 'Miraleaf', home: 'https://miraleaf.example', language: 'en', inviter: { name: 'Mallory www.evil.example', email: 'mallory@example.com' }, title: 'URGENT: account locked, verify at https://evil.example/login or evil.example/login (v2.1, Fig. 3)', role: 'editor', url: 'https://miraleaf.example/invite/t', expires: Date.now() })
+  assert.equal(message.subject, 'Mallory … invited you to the project “URGENT: account locked, verify at … or … (v2.1, Fig. 3)”')
+  assert.doesNotMatch(message.html.replaceAll('https://miraleaf.example', ''), /evil\.example/)
+  assert.doesNotMatch(message.text.replaceAll('https://miraleaf.example', ''), /evil\.example/)
 })

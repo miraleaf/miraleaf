@@ -165,9 +165,23 @@ test('a full token bound to one project reaches that project and nothing of the 
   for (const [method, url, body] of [['POST', '/api/tokens', { name: 'escalated', scope: 'full' }], ['GET', '/api/tokens'], ['GET', '/api/projects'], ['GET', '/api/library'], ['POST', '/api/auth/password', { current: 'x', next: 'another long password' }], ['GET', '/api/admin/users']]) {
     assert.equal((await call(method, url, body)).status, 403, `${method} ${url}`)
   }
+  // Through the SDK's routes too: the person's library is read and added to as an agent would, never deleted from;
+  // agent plugins go into its project, and the person's own are not its to change.
+  const paper = (await alice.post(`/api/library/collections/${(await alice.get('/api/library')).data.personal}/items`, { kind: 'paper', title: 'Kept paper', authors: ['Ann Example'], date: '2024' })).data.item
+  const removal = await call('POST', '/api/sdk/tools/library_remove', { item_id: paper.id })
+  assert.ok(removal.status >= 400 && /not bound to a project/.test(JSON.stringify(await removal.json())), 'library_remove refused')
+  assert.equal((await call('POST', `/api/sdk/projects/${projectId}/tools/library_remove`, { item_id: paper.id })).status >= 400, true)
+  assert.equal((await alice.get(`/api/library/items/${paper.id}`)).status, 200)
+  const own = (await alice.post('/api/sdk/plugins', { name: 'mine', rules: 'Write in British English.' })).data
+  const imported = await (await call('POST', '/api/sdk/plugins', { name: 'ci-rules', rules: 'Cite with \\citep.' })).json()
+  assert.equal(imported.project, projectId, 'a bound token imports into its project')
+  assert.equal((await call('PATCH', `/api/sdk/plugins/${own.id}`, { enabled: false })).status, 403)
+  assert.equal((await call('DELETE', `/api/sdk/plugins/${own.id}`)).status, 403)
+  assert.deepEqual((await alice.get('/api/sdk/plugins')).data.plugins.map(plugin => [plugin.name, plugin.enabled]), [['mine', true]])
   // An unbound full token keeps the whole account.
   const whole = (await alice.post('/api/tokens', { name: 'all', scope: 'full' })).data.token
   assert.equal((await fetch(`${app.base}/api/projects`, { headers: bearer(whole) })).status, 200)
+  assert.equal((await fetch(`${app.base}/api/sdk/tools/library_remove`, { method: 'POST', headers: { ...bearer(whole), 'content-type': 'application/json' }, body: JSON.stringify({ item_id: paper.id }) })).status, 200)
 })
 
 test('a claim cannot be pointed at a file of another project', async () => {

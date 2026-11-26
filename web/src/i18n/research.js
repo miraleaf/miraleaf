@@ -13,7 +13,7 @@ export default {
     claimConfirm: '确认', claimConfirmed: '已确认', claimChecked: 'Agent 已核查', claimUnconfirm: '撤销确认', claimHideDropped: '隐藏丢弃的运行', claimDropped: '丢弃 / 崩溃',
     claimOutcome_consistent: '一致', claimOutcome_inconsistent: '不一致', claimOutcome_unbacked: '无证据',
     // OAuth
-    oauthTitle: '授权 Agent', oauthAsks: '想访问你的 Miraleaf', oauthScope_agent: '阅读、评论、提议修改（修改要你接受）', oauthScope_full: '也能接受和拒绝修改',
+    oauthTitle: '授权 Agent', oauthAsks: '想访问你的 Miraleaf', oauthScope_agent: '阅读、评论、提议修改（修改要你接受）', oauthScope_full: '一个项目内的全部操作，包括接受修改', oauthChooseProject: '选择项目…', oauthRemote: '这个 Agent 在另一个网站上运行。只有当你是从那个网站发起的，才允许。',
     oauthProject: '项目', oauthAnyProject: '所有项目', oauthAllow: '允许', oauthDeny: '拒绝', oauthReturns: '完成后回到', oauthDone: '已授权，可以关闭这个页面', agentOAuth: '浏览器授权，无需令牌',
   },
   en: {
@@ -24,7 +24,7 @@ export default {
     fileOffer: 'File', fileNew: 'New file', fileReplaces: 'Replaces the file', fileRun: 'Run', fileAccept: 'Accept', fileReject: 'Reject', fileCurrent: 'Now', fileOffered: 'Offered',
     claimConfirm: 'Confirm', claimConfirmed: 'Confirmed', claimChecked: 'Checked by agent', claimUnconfirm: 'Unconfirm', claimHideDropped: 'Hide discarded runs', claimDropped: 'discarded / crashed',
     claimOutcome_consistent: 'consistent', claimOutcome_inconsistent: 'inconsistent', claimOutcome_unbacked: 'unbacked',
-    oauthTitle: 'Authorise an agent', oauthAsks: 'wants to reach your Miraleaf', oauthScope_agent: 'Read, comment, propose edits (you accept them)', oauthScope_full: 'Also accept and reject edits',
+    oauthTitle: 'Authorise an agent', oauthAsks: 'wants to reach your Miraleaf', oauthScope_agent: 'Read, comment, propose edits (you accept them)', oauthScope_full: 'Everything in one project, accepting edits too', oauthChooseProject: 'Choose a project…', oauthRemote: 'This agent runs on another site. Allow it only if you started this there.',
     oauthProject: 'Project', oauthAnyProject: 'All projects', oauthAllow: 'Allow', oauthDeny: 'Deny', oauthReturns: 'Returns to', oauthDone: 'Authorised: you can close this page', agentOAuth: 'sign in in the browser, no token',
   },
 }

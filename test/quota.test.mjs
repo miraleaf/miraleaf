@@ -37,3 +37,35 @@ test('usage is metered by cost: cached input is cheap, output is dear', () => {
   assert.deepEqual(splitUsage({ totalTokens: 120, outputTokens: 20 }), { input: 100, cached: 0, output: 20 })
   assert.equal(weigh(undefined, weights), 0)
 })
+
+test('the library\'s model calls run one at a time per person, so each is checked against what the one before spent', async () => {
+  const { createLibraryAi } = await import('../lib/library-ai.mjs')
+  // An allowance of 50 units; every call costs 32 (20 in, 3 out weighted ×4): the second call crosses it, the third is refused.
+  const spent = new Map()
+  const quota = {
+    checkAi(user) { if ((spent.get(user.id) ?? 0) >= 50) throw Object.assign(new Error('quota'), { status: 402 }) },
+    recordAi(user, amount) { spent.set(user.id, (spent.get(user.id) ?? 0) + amount) },
+  }
+  let running = 0
+  let most = 0
+  let calls = 0
+  const model = async () => {
+    calls++
+    most = Math.max(most, ++running)
+    await new Promise(resolve => setTimeout(resolve, 15))
+    running--
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: { input_tokens: 20, output_tokens: 3 } }))
+  }
+  const ai = createLibraryAi({ ai: { backend: 'direct', apiKey: 'k', baseUrl: 'http://model.invalid', model: 'm', maxTokens: 100, weights: { cached: 0.02, output: 4 } } }, quota, { fetch: model })
+  const ann = { id: 'ann' }
+  const results = await Promise.allSettled(Array.from({ length: 40 }, () => ai.complete(ann, { system: 's', prompt: 'p' })))
+  const statuses = results.map(result => result.status === 'fulfilled' ? 200 : result.reason.status)
+  assert.equal(most, 1, 'never two of one person\'s calls at once')
+  assert.deepEqual([calls, spent.get('ann')], [2, 64])
+  assert.deepEqual([statuses.filter(status => status === 200).length, statuses.filter(status => status === 402).length, statuses.filter(status => status === 429).length], [2, 3, 35])
+  // Two people do not wait for each other, and a line that has emptied takes calls again.
+  most = 0
+  await Promise.all([ai.complete({ id: 'ben' }, { system: 's', prompt: 'p' }), ai.complete({ id: 'cy' }, { system: 's', prompt: 'p' })])
+  assert.equal(most, 2)
+  assert.equal(await ai.complete({ id: 'ben' }, { system: 's', prompt: 'p' }), 'ok')
+})

@@ -23,8 +23,8 @@ struct AccountView: View {
                         .padding(.vertical, 4)
                     }
                 }
-                // Where a deployment sells plans, its own section says what one has; elsewhere the plan is a line.
-                let plan = session.account?.mode == "hosted" ? Slots.accountPlan : nil
+                // A deployment may put its own section here (Slots); a self-hosted server gets the plain line.
+                let plan = session.account?.mode != "selfhost" ? Slots.accountPlan : nil
                 if let plan { plan(session) }
                 if let account = session.account {
                     Section {

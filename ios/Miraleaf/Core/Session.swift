@@ -26,6 +26,15 @@ final class Session {
         api = API(base: URL(string: address) ?? URL(string: Self.defaultServer)!)
     }
 
+    /// Whether the app talks to its own service and not to a server whose address was entered. What the app
+    /// does for that service alone asks this: any other server is run by someone else. It is the address the
+    /// requests go to that is compared, letter for letter (a port, a path or another spelling is another server).
+    var onDefaultServer: Bool {
+        var address = api.base.absoluteString.lowercased()
+        if address.hasSuffix("/") { address.removeLast() }
+        return address == Self.defaultServer
+    }
+
     func start() async {
         config = try? await api.get("/api/config")
         await refresh()

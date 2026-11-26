@@ -260,6 +260,11 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
               {bib.undefined.map(entry => <button key={entry.key} className="refs-tag error" title={t('refsLibrary')} onClick={() => { setTab('library'); setQuery(entry.key.replace(/\d{4}.*/, '')) }}>{entry.key}{entry.count > 1 ? ` ×${entry.count}` : ''}</button>)}
             </div>
           )}
+          {(bib?.more > 0 || audit?.more > 0) && filter === 'all' && (
+            <div className="muted small" data-refs="more" style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '2px 8px 4px' }}>
+              <AlertTriangle size={12} />{[bib?.more > 0 && t('refsMore').replace('{n}', bib.more.toLocaleString()), audit?.more > 0 && t('refsAuditMore').replace('{n}', audit.more.toLocaleString())].filter(Boolean).join(' · ')}
+            </div>
+          )}
           {bib && bib.entries.length === 0 && <div className="muted small refs-empty">{t('refsNoEntries')}</div>}
           {entries.map(entry => {
             const answer = checks[entry.key]

@@ -7,6 +7,7 @@
  * Pure functions: shared by the browser and the tests.
  */
 import { applyBaseProfile, applyExactProfile, baseProfile } from './layout-profile.js'
+import { commandReader, commandsIn, firstFrom, placesOf } from './texscan.js'
 
 /* ------------------------------ utilities ------------------------------ */
 
@@ -47,13 +48,17 @@ export function stripComment(line) {
 
 const stripComments = text => text.split('\n').map(stripComment).join('\n')
 
+/** The \label{key} commands of a stretch of source, each as { 1: key } (what the expression \\label\{([^}]+)\} finds, read in one pass). */
+function* labelsIn(source) {
+  for (const command of commandsIn(source, /\\label(?=\{)/g, { optional: 0, filled: true })) yield { 1: command.argument, index: command.index }
+}
+
 /** First argument of \command{...} in text (balanced), with its absolute range. */
 export function commandArg(text, command, from = 0) {
-  const pattern = new RegExp(`\\\\${command}\\*?\\s*(?:\\[[^\\]]*\\])?\\s*\\{`, 'g')
-  pattern.lastIndex = from
-  const match = pattern.exec(text)
+  // \command*[…]{ — read by shared/texscan.js (the expression \\command\*?\s*(?:\[[^\]]*\])?\s*\{ reads on to the end of the text from every [ that never closes).
+  const match = commandReader(text, new RegExp(`\\\\${command}\\*?\\s*(?=[[{])`), { optional: 1, spaced: true })(from)
   if (!match) return null
-  const open = match.index + match[0].length - 1
+  const open = match.open
   const group = readGroup(text, open)
   return group ? { value: group[0], start: open + 1, end: group[1] - 1, commandStart: match.index, after: group[1] } : null
 }
@@ -124,21 +129,52 @@ export function parsePreamble(source) {
   const end = source.indexOf('\\begin{document}')
   const raw = end >= 0 ? source.slice(0, end) : source
   const pre = stripComments(raw)
-  const cls = pre.match(/\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}/)
+  // \documentclass[options]{class}, \usepackage[options]{names}: read by shared/texscan.js, as [, the [ … ] if there is one, and the { … }
+  // (an expression for the whole command reads on to the end of the preamble from every one whose bracket or brace never closes).
+  const withOptions = command => ({ 1: pre[command.match.index + command.match[0].length] === '[' ? pre.slice(command.match.index + command.match[0].length + 1, pre.lastIndexOf(']', command.open)) : undefined, 2: command.argument })
+  const declared = { optional: 1, spaced: true, filled: true }
+  const first = commandsIn(pre, /\\documentclass\s*(?=[[{])/g, declared).next().value
+  const cls = first ? withOptions(first) : null
   const options = (cls?.[1] ?? '').split(',').map(option => option.trim()).filter(Boolean)
   const packages = []
-  for (const match of pre.matchAll(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}/g)) {
+  for (const command of commandsIn(pre, /\\usepackage\s*(?=[[{])/g, declared)) {
+    const match = withOptions(command)
     for (const name of match[2].split(',')) packages.push({ name: name.trim(), options: (match[1] ?? '').split(',').map(option => option.trim()).filter(Boolean) })
   }
+  // Where each { of the preamble closes, found once: a definition's body is looked up (readGroup reads on to the end from every body that never closes).
+  let closes = null
+  const bodyAt = open => {
+    if (!closes) {
+      closes = new Int32Array(pre.length).fill(-1)
+      const stack = []
+      for (let at = 0; at < pre.length; at += 1) {
+        const char = pre[at]
+        if (char === '\\') at += 1
+        else if (char === '{') stack.push(at)
+        else if (char === '}' && stack.length) closes[stack.pop()] = at
+      }
+    }
+    return closes[open] < 0 ? null : [pre.slice(open + 1, closes[open]), closes[open] + 1]
+  }
   const macros = {}
-  const define = /\\(?:(?:re|provide)?newcommand|DeclareRobustCommand)\*?\s*\{?\s*\\([a-zA-Z@]+)\s*\}?\s*(?:\[(\d)\])?\s*(?:\[[^\]]*\])?\s*\{/g
+  // \newcommand{\x}[2][default]{body}: the name by the expression, then [n], [default] and the { of the body by hand — as
+  //   …\s*(?:\[(\d)\])?\s*(?:\[[^\]]*\])?\s*\{   reads them, which reads on to the end of the preamble from every [ that never closes.
+  const define = /\\(?:(?:re|provide)?newcommand|DeclareRobustCommand)\*?\s*\{?\s*\\([a-zA-Z@]+)\s*\}?\s*/g
+  let brackets = null
   for (let match; (match = define.exec(pre));) {
-    const group = readGroup(pre, match.index + match[0].length - 1)
-    if (group) macros[match[1]] = { args: Number(match[2] ?? 0), body: group[0] }
+    let at = match.index + match[0].length
+    const space = () => { while (at < pre.length && /\s/.test(pre[at])) at += 1 }
+    const args = /^\[\d\]/.test(pre.slice(at, at + 3)) ? pre[at + 1] : undefined
+    if (args !== undefined) { at += 3; space() }
+    if (pre[at] === '[') { const close = firstFrom(brackets ??= placesOf(pre, ']'), at + 1); if (close >= 0) { at = close + 1; space() } }
+    if (pre[at] !== '{') continue
+    const group = bodyAt(at)
+    if (group) macros[match[1]] = { args: Number(args ?? 0), body: group[0] }
+    define.lastIndex = at + 1
   }
   const def = /\\def\s*\\([a-zA-Z@]+)\s*((?:#\d)*)\s*\{/g
   for (let match; (match = def.exec(pre));) {
-    const group = readGroup(pre, match.index + match[0].length - 1)
+    const group = bodyAt(match.index + match[0].length - 1)
     if (group) macros[match[1]] = { args: match[2].length / 2, body: group[0] }
   }
   for (const match of pre.matchAll(/\\DeclareMathOperator\*?\s*\{\s*\\([a-zA-Z]+)\s*\}\s*\{([^}]*)\}/g)) macros[match[1]] = { args: 0, body: `\\operatorname{${match[2]}}`, math: true }
@@ -150,14 +186,14 @@ export function parsePreamble(source) {
   // \renewcommand{\figurename}{Fig.}, \def\refname{Works cited}: names the document sets itself.
   const names = {}
   for (const match of pre.matchAll(/\\(?:renewcommand\*?|def|providecommand)\s*\{?\s*\\(figure|table|abstract|contents|listfigure|listtable|ref|bib|chapter|appendix|part|proof|index)name\s*\}?\s*\{/g)) {
-    const group = readGroup(pre, match.index + match[0].length - 1)
+    const group = bodyAt(match.index + match[0].length - 1)
     if (group) names[match[1]] = group[0].trim()
   }
   return {
     raw, cls: cls?.[2] ?? 'article', options, packages, macros, within, names,
-    bibresources: [...pre.matchAll(/\\addbibresource\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g)].map(match => match[1].trim()),
-    bibstyle: stripComments(source).match(/\\bibliographystyle\s*\{([^}]+)\}/)?.[1].trim() ?? null,
-    citestyle: stripComments(source).match(/\\citestyle\s*\{([^}]+)\}/)?.[1].trim() ?? null,
+    bibresources: [...commandsIn(pre, /\\addbibresource\s*(?=[[{])/g, declared)].map(command => command.argument.trim()),
+    bibstyle: commandsIn(stripComments(source), /\\bibliographystyle\s*(?=\{)/g, { optional: 0, filled: true }).next().value?.argument.trim() ?? null,
+    citestyle: commandsIn(stripComments(source), /\\citestyle\s*(?=\{)/g, { optional: 0, filled: true }).next().value?.argument.trim() ?? null,
     title: commandArg(pre, 'title')?.value ?? null,
     author: commandArg(pre, 'author')?.value ?? null,
     date: commandArg(pre, 'date')?.value ?? null,
@@ -1340,14 +1376,18 @@ function stepCounter(ctx, name) {
 /** Keys of the citation commands in a stretch of source, in order (for numbering and for the reference list). */
 function collectCitations(ctx, source) {
   if (!source.includes('cite')) return
-  for (const match of source.matchAll(/\\([a-zA-Z]*[cC]ite[a-zA-Z]*)\*?\s*((?:\[[^\]]*\]\s*)*)\{([^{}]*)\}/g)) {
+  // The keys met so far, to tell a new one without going through the list (a paper of a hundred thousand keys did so for each).
+  const seen = ctx.cited ??= new Set(ctx.citations)
+  // \cite[…][…]{keys}, read by shared/texscan.js: the expression \\([a-zA-Z]*[cC]ite[a-zA-Z]*)\*?\s*((?:\[[^\]]*\]\s*)*)\{([^{}]*)\} costs the square of a text of unclosed commands.
+  for (const command of commandsIn(source, /\\([a-zA-Z]*[cC]ite[a-zA-Z]*)\*?\s*(?=[[{])/g, { spaced: true, plain: true })) {
+    const match = { 1: command.match[1], 3: command.argument, 0: { length: command.end - command.index }, index: command.index }
     if (!CITE.test(match[1])) continue
     let keys = match[3]
     // Multi-cite commands carry several {key} groups.
     if (MULTI_CITE.test(match[1])) { const rest = source.slice(match.index + match[0].length).match(/^(?:\s*(?:\[[^\]]*\]\s*)*\{[^{}]*\})*/)?.[0] ?? ''; keys += `,${[...rest.matchAll(/\{([^{}]*)\}/g)].map(group => group[1]).join(',')}` }
     for (const key of keys.split(',').map(item => item.trim()).filter(Boolean)) {
       if (key === '*') ctx.nocite = true
-      else if (!ctx.citations.includes(key)) ctx.citations.push(key)
+      else if (!seen.has(key)) { seen.add(key); ctx.citations.push(key) }
     }
   }
 }
@@ -1415,7 +1455,14 @@ function continuesParagraph(ctx, source, block) {
 
 function parseRegion(ctx, file, from, to, flags) {
   const source = ctx.texts[file]
-  const lineAt = offset => source.slice(0, offset).split('\n').length
+  // The line of a place: one more than the line breaks before it, which are listed once per file (the text before every block was split again).
+  const breaks = (ctx.breaks ??= {})[file] ??= placesOf(source, '\n')
+  const lineAt = offset => {
+    let low = 0
+    let high = breaks.length
+    while (low < high) { const middle = (low + high) >> 1; if (breaks[middle] < offset) low = middle + 1; else high = middle }
+    return low + 1
+  }
   const push = block => {
     block.file = file
     block.line = lineAt(block.start)
@@ -1424,7 +1471,7 @@ function parseRegion(ctx, file, from, to, flags) {
     if (ctx.lead) { block.lead = ctx.lead; ctx.lead = null }
     if (block.type === 'para' && !block.fixed && continuesParagraph(ctx, source, block)) block.continues = true
     collectCitations(ctx, stripComments(source.slice(block.start, block.end)))
-    for (const match of source.slice(block.start, block.end).matchAll(/\\label\{([^}]+)\}/g)) {
+    for (const match of labelsIn(source.slice(block.start, block.end))) {
       if (block.number !== undefined && block.number !== null) ctx.labels[match[1]] = { number: String(block.number), kind: block.kind ?? block.type }
       else ctx.labels[match[1]] ??= { ...ctx.current }
     }
@@ -1549,7 +1596,7 @@ function parseRegion(ctx, file, from, to, flags) {
         const innerStart = lineStart + rawLine.indexOf(env[0]) + env[0].length
         const innerEnd = close - `\\end{${name}}`.length
         parseRegion(ctx, file, innerStart, innerEnd, flags)
-        for (const match of stripComments(source.slice(innerStart, innerEnd)).replace(/\\begin\{([a-zA-Z*]+)\}[^]*?\\end\{\1\}/g, '').matchAll(/\\label\{([^}]+)\}/g)) ctx.labels[match[1]] = { kind: 'equation', number: parent }
+        for (const match of labelsIn(stripComments(source.slice(innerStart, innerEnd)).replace(/\\begin\{([a-zA-Z*]+)\}[^]*?\\end\{\1\}/g, ''))) ctx.labels[match[1]] = { kind: 'equation', number: parent }
         ctx.sub = outerGroup
         ctx.current = outerCurrent
       } else if (EQUATION.test(name)) {
@@ -1620,7 +1667,7 @@ function parseRegion(ctx, file, from, to, flags) {
       const end = group ? group[1] : lineEnd
       push({ type: 'heading', level: heading[1], start: at, end, number, text: { source: group?.[0] ?? '', start: at + heading[0].length, end: end - 1 }, ...(prefix ? { prefix } : {}), ...(heading[2] ? { starred: true } : {}), ...(ctx.matter ? { matter: ctx.matter } : {}), ...(ctx.appendix ? { appendix: true } : {}) })
       const trailing = source.slice(end, lineEnd)
-      for (const match of trailing.matchAll(/\\label\{([^}]+)\}/g)) ctx.labels[match[1]] = { ...ctx.current }
+      for (const match of labelsIn(trailing)) ctx.labels[match[1]] = { ...ctx.current }
       const rest = stripComment(trailing).replace(/\\label\{[^}]*\}/g, '').trim()
       if (rest) { paraStart = end; paraEnd = lineEnd; paraText = rest }
       continue

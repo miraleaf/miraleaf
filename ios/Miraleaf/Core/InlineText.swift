@@ -34,7 +34,7 @@ enum InlineText {
                 if let tex = run.tex, let rendered = MathRenderer.render(tex, size: (style.size * scale * 10).rounded() / 10, display: false) {
                     out = out + Text(Image(uiImage: rendered.image)).baselineOffset(-rendered.descent)
                 } else {
-                    out = out + Text(run.tex ?? "").font(Theme.paperMono(style.size * 0.9))
+                    out = out + Text(MathLimits.shown(run.tex ?? "")).font(Theme.paperMono(style.size * 0.9))
                 }
             case "cite", "ref":
                 var piece = Text(run.v ?? "").font(font(style)).foregroundColor(.accentColor)

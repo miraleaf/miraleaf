@@ -7,6 +7,8 @@
  * project's main file. Pure functions: no I/O.
  */
 
+import { commandsIn, replaceCommands } from './texscan.js';
+
 /** Normalize line endings so diffs and merges never disagree about `\r`. */
 export function normalizeText(text) {
   return String(text ?? '').replace(/\r\n?/g, '\n');
@@ -230,32 +232,71 @@ export function applyLocalEdit(originalText, draftText, latestText) {
   return { ok: true, text: out.join('\n'), mode: byWords ? 'merged-words' : 'merged' };
 }
 
-const FORMULA_PATTERNS = [
-  /\$\$([\s\S]*?)\$\$/g,
-  /\\\[([\s\S]*?)\\\]/g,
-  /\\\(([\s\S]*?)\\\)/g,
-  /\\begin\{(equation|align|gather|eqnarray|multline|displaymath)(\*?)\}([\s\S]*?)\\end\{\1\2\}/g,
-  /\$([^$\n]+?)\$/g,
-];
+/**
+ * Formulas as spans [start, end), found as these expressions find them, in this order of precedence:
+ *   \$\$([\s\S]*?)\$\$   \\\[([\s\S]*?)\\\]   \\\(([\s\S]*?)\\\)
+ *   \\begin\{(equation|align|gather|eqnarray|multline|displaymath)(\*?)\}([\s\S]*?)\\end\{\1\2\}   \$([^$\n]+?)\$
+ * Each is read in one pass: an expression reads on to the end of the text from every opening that never closes
+ * (a megabyte of `\[` took minutes), so the closing is looked up from the opening and not looked for again once
+ * there is none.
+ */
+function* between(text, open, close) {
+  for (let from = 0; ;) {
+    const start = text.indexOf(open, from);
+    if (start < 0) return;
+    const stop = text.indexOf(close, start + open.length);
+    if (stop < 0) return;
+    yield [start, stop + close.length];
+    from = stop + close.length;
+  }
+}
+
+function* environments(text) {
+  const begin = /\\begin\{(equation|align|gather|eqnarray|multline|displaymath)(\*?)\}/g;
+  const never = new Set();
+  for (let match; (match = begin.exec(text)) !== null;) {
+    const close = `\\end{${match[1]}${match[2]}}`;
+    const stop = never.has(close) ? -1 : text.indexOf(close, match.index + match[0].length);
+    if (stop < 0) { never.add(close); continue; }
+    yield [match.index, stop + close.length];
+    begin.lastIndex = stop + close.length;
+  }
+}
+
+function* inlineMath(text) {
+  // The next line break at or after the opening, looked up once per line.
+  let newline = -1;
+  for (let from = 0; ;) {
+    const start = text.indexOf('$', from);
+    if (start < 0) return;
+    const stop = text.indexOf('$', start + 1);
+    if (stop < 0) return;
+    if (newline !== -2 && newline < start) { newline = text.indexOf('\n', start); if (newline < 0) newline = -2; }
+    // Not empty, and on one line.
+    if (stop === start + 1 || (newline >= 0 && newline < stop)) { from = stop; continue; }
+    yield [start, stop + 1];
+    from = stop + 1;
+  }
+}
 
 function collectFormulaSpans(text) {
-  const spans = [];
-  const consumed = [];
-  const overlapsConsumed = (start, end) =>
-    consumed.some(([s, e]) => start < e && s < end);
-  for (const pattern of FORMULA_PATTERNS) {
-    pattern.lastIndex = 0;
-    let match;
-    while ((match = pattern.exec(text)) !== null) {
-      const start = match.index;
-      const end = match.index + match[0].length;
-      if (overlapsConsumed(start, end)) continue;
-      consumed.push([start, end]);
-      spans.push({ start, end, raw: match[0] });
-    }
+  // Spans taken by the kinds before, in order and apart from one another: a later kind's match that overlaps one is left out.
+  let consumed = [];
+  const overlapsConsumed = (start, end) => {
+    let low = 0;
+    let high = consumed.length;
+    while (low < high) { const middle = (low + high) >> 1; if (consumed[middle].start < end) low = middle + 1; else high = middle; }
+    return low > 0 && consumed[low - 1].end > start;
+  };
+  for (const matches of [between(text, '$$', '$$'), between(text, '\\[', '\\]'), between(text, '\\(', '\\)'), environments(text), inlineMath(text)]) {
+    const found = [];
+    for (const [start, end] of matches) if (!overlapsConsumed(start, end)) found.push({ start, end, raw: text.slice(start, end) });
+    if (!found.length) continue;
+    const merged = [];
+    for (let a = 0, b = 0; a < consumed.length || b < found.length;) merged.push(b >= found.length || (a < consumed.length && consumed[a].start < found[b].start) ? consumed[a++] : found[b++]);
+    consumed = merged;
   }
-  spans.sort((x, y) => x.start - y.start);
-  return spans;
+  return consumed;
 }
 
 function collapse(value) {
@@ -273,19 +314,20 @@ export function extractTokens(source) {
 
   // Prose numbers: exclude formulas, command arguments and the command names
   // themselves so `\ref{fig:2}` does not read as a prose number.
-  let prose = text;
-  for (const span of [...formulaSpans].sort((x, y) => y.start - x.start)) {
-    prose = prose.slice(0, span.start) + ' ' + prose.slice(span.end);
-  }
-  prose = prose.replace(/\\(?:label|ref|eqref|autoref|cref|Cref|pageref|nameref|cite[a-zA-Z]*)\*?(?:\[[^\]]*\])*\{[^}]*\}/g, ' ');
+  const pieces = [];
+  let at = 0;
+  for (const span of formulaSpans) { pieces.push(text.slice(at, span.start)); at = span.end; }
+  pieces.push(text.slice(at));
+  // Commands are read by shared/texscan.js: one expression for a whole \cite[…]{…} costs the square of a text of unclosed ones.
+  const prose = replaceCommands(pieces.join(' '), /\\(?:label|ref|eqref|autoref|cref|Cref|pageref|nameref|cite[a-zA-Z]*)\*?(?=[[{])/g, {}, ' ');
   const numbers = (prose.match(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g) ?? []).map(collapse);
 
-  const labels = [...text.matchAll(/\\label\{([^}]*)\}/g)].map((match) => collapse(match[1]));
-  const refs = [...text.matchAll(/\\(?:ref|eqref|autoref|cref|Cref|pageref|nameref)\*?\{([^}]*)\}/g)]
-    .flatMap((match) => match[1].split(',').map(collapse))
+  const labels = [...commandsIn(text, /\\label(?=\{)/g, { optional: 0 })].map((command) => collapse(command.argument));
+  const refs = [...commandsIn(text, /\\(?:ref|eqref|autoref|cref|Cref|pageref|nameref)\*?(?=\{)/g, { optional: 0 })]
+    .flatMap((command) => command.argument.split(',').map(collapse))
     .filter(Boolean);
-  const cites = [...text.matchAll(/\\cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}/g)]
-    .flatMap((match) => match[1].split(',').map(collapse))
+  const cites = [...commandsIn(text, /\\cite[a-zA-Z]*\*?(?=[[{])/g)]
+    .flatMap((command) => command.argument.split(',').map(collapse))
     .filter(Boolean);
 
   return { formulas, numbers, labels, refs, cites };

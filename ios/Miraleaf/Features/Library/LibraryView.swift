@@ -24,13 +24,15 @@ enum PdfShelf {
         return nil
     }
 
-    /// Fetches the paper's PDF; what comes back must be a PDF (a publisher's sign-in page is not one).
+    /// Fetches the paper's PDF; what comes back must be a PDF (a publisher's sign-in page is not one). The address
+    /// is the item's, which a member of a shared collection can write: only a public https address is asked, at
+    /// every redirect too, and no more than 200 MB is taken (`Download`, the rules of the desktop app's store).
     static func fetch(_ item: LibraryItem) async throws -> URL {
         guard let source = source(item) else { throw APIError(status: 0, message: String(localized: "No PDF address")) }
-        let (data, _) = try await URLSession.shared.data(from: source)
-        guard data.prefix(5) == Data("%PDF-".utf8) else { throw APIError(status: 0, message: String(localized: "Not an open PDF")) }
+        let fetched = try await Download.fetch(source, limit: Download.maxPDF, startingWith: "%PDF-")
         let target = file(item)
-        try data.write(to: target, options: .atomic)
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: fetched, to: target)
         return target
     }
 

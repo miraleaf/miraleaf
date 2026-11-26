@@ -4,6 +4,8 @@
  * letter from the points, the authors' answers and the changes made.
  */
 
+import { commandReader, commandsIn, delimitedReader, environmentReader, inlineMathReader, leftmost, replaceCommands } from './texscan.js'
+
 const NUMERAL = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
 const numberOf = value => value == null ? null : NUMERAL[value] ?? (/^\d+$/.test(value) ? Number(value) : value.toUpperCase().charCodeAt(0) - 64)
 
@@ -54,7 +56,8 @@ function reviewerHeading(line) {
   return null
 }
 
-const clean = text => text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+// Spaces before a line break go (each run looked at once: `[ \t]+\n` reads a long run of spaces again from every one of them).
+const clean = text => text.replace(/[ \t]+/g, (run, at) => text[at + run.length] === '\n' ? '' : run).replace(/\n{3,}/g, '\n\n').trim()
 
 /** The points of one reviewer's report. */
 function splitPoints(body) {
@@ -138,12 +141,39 @@ export function parseReviews(input) {
 
 /** The heading a line of a LaTeX source stands under (the nearest \chapter, \section … above it), or ''. `line` counts from 0. */
 export function headingBefore(text, line) {
-  const lines = String(text ?? '').split('\n')
-  for (let at = Math.min(line, lines.length - 1); at >= 0; at -= 1) {
-    const heading = lines[at].match(/\\(?:chapter|section|subsection|subsubsection)\*?(?:\[[^\]]*\])?\{([^}]*)\}/)
-    if (heading) return heading[1].trim().slice(0, 200)
+  const { lines, headings } = headingsOf(String(text ?? ''))
+  const at = Math.min(line, lines.length - 1)
+  // The last heading on a line at or above this one.
+  let low = 0
+  let high = headings.length
+  while (low < high) { const middle = (low + high) >> 1; if (headings[middle].line <= at) low = middle + 1; else high = middle }
+  return low ? headings[low - 1].title : ''
+}
+
+/**
+ * A text's lines, kept for the texts last asked about (a change is asked about hunk by hunk, each time with the whole
+ * of both texts: splitting them again per hunk made a long diff cost the product of its hunks and the file).
+ */
+const kept = []
+function linesOf(text) {
+  let entry = kept.find(candidate => candidate.text === text)
+  if (!entry) { entry = { text, lines: text.split('\n') }; kept.unshift(entry); kept.length = Math.min(kept.length, 4) }
+  return entry
+}
+
+/** The first heading of each line that has one (\chapter … \subsubsection, on one line), in order. */
+function headingsOf(text) {
+  const entry = linesOf(text)
+  if (!entry.headings) {
+    entry.headings = []
+    let line = 0
+    let newline = text.indexOf('\n')
+    for (const heading of commandsIn(text, /\\(?:chapter|section|subsection|subsubsection)\*?(?=[[{])/g, { optional: 1, line: true })) {
+      while (newline >= 0 && newline < heading.index) { line += 1; newline = text.indexOf('\n', newline + 1) }
+      if (entry.headings.at(-1)?.line !== line) entry.headings.push({ line, title: heading.argument.trim().slice(0, 200) })
+    }
   }
-  return ''
+  return entry
 }
 
 /** "R2.3", "E.1": how a point is referred to in threads and in the letter. */
@@ -178,8 +208,18 @@ const citeText = (keys, cites) => `[${keys.split(',').map(key => key.trim()).fil
  * author and year (`labels`, `cites`), since neither would resolve there.
  */
 export function responseTex(text, { labels, cites } = {}) {
-  const keep = /(\$\$[^$]+\$\$|\$[^$\n]+\$|\\(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|textbf|textit|emph|texttt|url)\*?(?:\[[^\]\n]*\])*\{[^{}\n]*\})/g
-  return String(text ?? '').split(keep).map((part, index) => {
+  // What is kept as typed — $$…$$, $…$ and \cite[…]{…}, \ref{…}, \textbf{…} … on one line — as the expression
+  //   (\$\$[^$]+\$\$|\$[^$\n]+\$|\\(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|textbf|textit|emph|texttt|url)\*?(?:\[[^\]\n]*\])*\{[^{}\n]*\})
+  // splits a text, read in one pass (shared/texscan.js).
+  const source = String(text ?? '')
+  const parts = []
+  let at = 0
+  for (const piece of leftmost([displayDollars(source), inlineMathReader(source), commandReader(source, /\\(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|textbf|textit|emph|texttt|url)\*?(?=[[{])/g, { plain: true, line: true })])) {
+    parts.push(source.slice(at, piece.index), source.slice(piece.index, piece.end))
+    at = piece.end
+  }
+  parts.push(source.slice(at))
+  return parts.map((part, index) => {
     if (!(index % 2)) return part.replace(/[{}&%#_^~<>|]|\\(?![%&#_{}$])/g, char => char === '~' ? '~' : TEX_SPECIAL[char])
     const command = part.match(/^\\(cite[a-z]*|ref|eqref|autoref|cref|Cref)\*?(?:\[[^\]\n]*\])*\{([^{}\n]*)\}$/)
     if (!command) return part
@@ -187,9 +227,43 @@ export function responseTex(text, { labels, cites } = {}) {
   }).join('')
 }
 
+/** A reader of `$$…$$` with no $ inside and something in it (an expression's `\$\$[^$]+\$\$`). */
+function displayDollars(text) {
+  return from => {
+    for (let index = text.indexOf('$$', from); index >= 0; index = text.indexOf('$$', index + 1)) {
+      const stop = text.indexOf('$', index + 2)
+      if (stop < 0) return null
+      if (stop > index + 2 && text[stop + 1] === '$') return { index, end: stop + 2 }
+    }
+    return null
+  }
+}
+
 const paragraphs = (text, convert) => String(text ?? '').trim().split(/\n\s*\n/).map(part => convert(part.trim()).replace(/\n/g, '\n')).filter(Boolean).join('\n\n')
 
-const MATH = /\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\\begin\{(equation|align|gather|multline|eqnarray|displaymath|math|flalign|alignat)(\*?)\}[\s\S]*?\\end\{\1\2\}/g
+const MATH_ENVIRONMENTS = 'equation|align|gather|multline|eqnarray|displaymath|math|flalign|alignat'
+/**
+ * The formulas of a text, as the expression
+ *   \$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\\begin\{(equation|…)(\*?)\}[\s\S]*?\\end\{\1\2\}
+ * finds them, read in one pass (the expression reads on to the end of the text from every opening that never closes).
+ */
+const formulasIn = text => leftmost([
+  delimitedReader(text, '$$', '$$', { filled: true }), inlineMathReader(text), delimitedReader(text, '\\(', '\\)', { filled: true }),
+  delimitedReader(text, '\\[', '\\]', { filled: true }), environmentReader(text, MATH_ENVIRONMENTS),
+])
+
+/** `\footnote{…}` (no braces inside) with the white space before it, said in passing: not part of the sentence it hangs on. */
+function footnotesSaid(text) {
+  let out = ''
+  let from = 0
+  for (const note of commandsIn(text, /\\footnote(?=\{)/g, { optional: 0, plain: true })) {
+    let start = note.index
+    while (start > from && /\s/.test(text[start - 1])) start -= 1
+    out += text.slice(from, start) + (CJK.test(note.argument) ? `（脚注：${note.argument.trim()}）` : ` (footnote: ${note.argument.trim()})`)
+    from = note.end
+  }
+  return out + text.slice(from)
+}
 
 /**
  * LaTeX source as a reader would say it: formatting commands dropped,
@@ -198,27 +272,25 @@ const MATH = /\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\\b
  */
 export function plainTex(source, { labels, cites } = {}) {
   const text = String(source ?? '').replace(/(^|[^\\])%.*$/gm, '$1')
+  // Commands with their arguments are read by shared/texscan.js: an expression for a whole \cite[…]{…} costs the square of a text of unclosed ones.
   const prose = part => {
-    let out = part.replace(/\\(?:cite[a-zA-Z]*|parencite|textcite|autocite|footcite)\*?(?:\[[^\]]*\])*\{([^}]*)\}/g, (all, keys) => citeText(keys, cites))
-      .replace(/\\(ref|eqref|autoref|cref|Cref|pageref)\*?\{([^}]*)\}/g, (all, command, key) => refText(command, key, labels))
-      .replace(/\\(?:label)\{[^}]*\}/g, '')
-      .replace(/\\(?:item)\b\s*/g, '• ')
-      .replace(/\\(?:begin|end)\{[^}]*\}(?:\[[^\]]*\])?/g, '')
+    let out = replaceCommands(part, /\\(?:cite[a-zA-Z]*|parencite|textcite|autocite|footcite)\*?(?=[[{])/g, {}, command => citeText(command.argument, cites))
+    out = replaceCommands(out, /\\(ref|eqref|autoref|cref|Cref|pageref)\*?(?=\{)/g, { optional: 0 }, command => refText(command.match[1], command.argument, labels))
+    out = replaceCommands(out, /\\label(?=\{)/g, { optional: 0 }, '').replace(/\\(?:item)\b\s*/g, '• ')
+    out = replaceCommands(out, /\\(?:begin|end)(?=\{)/g, { optional: 0, trailing: true }, '')
     for (let pass = 0; pass < 4; pass += 1) {
-      out = out.replace(/\\(?:textbf|textit|emph|texttt|textsc|textrm|textsf|underline|mbox|text|section|subsection|subsubsection|paragraph|caption)\*?\{([^{}]*)\}/g, '$1')
-        // A footnote is not part of the sentence it hangs on.
-        .replace(/\s*\\footnote\{([^{}]*)\}/g, (all, note) => CJK.test(note) ? `（脚注：${note.trim()}）` : ` (footnote: ${note.trim()})`)
+      out = footnotesSaid(out.replace(/\\(?:textbf|textit|emph|texttt|textsc|textrm|textsf|underline|mbox|text|section|subsection|subsubsection|paragraph|caption)\*?\{([^{}]*)\}/g, '$1'))
     }
     // Spaces TeX is told to make (`i.e.\ the`, `\,`) are spaces; `\@` prints nothing.
     return out.replace(/\\([%&#_{}$])/g, '$1').replace(/~/g, ' ').replace(/\\\\/g, '\n').replace(/\\[ ,;:]/g, ' ').replace(/\\[@!]/g, '')
   }
   let out = ''
   let at = 0
-  for (const match of text.matchAll(MATH)) {
-    out += prose(text.slice(at, match.index))
+  for (const formula of formulasIn(text)) {
+    out += prose(text.slice(at, formula.index))
     // A display environment: its body, without the label it carries.
-    out += match[1] ? match[0].replace(/^\\begin\{[^}]*\}/, '').replace(/\\end\{[^}]*\}$/, '').replace(/\\label\{[^}]*\}/g, '').trim() : match[0]
-    at = match.index + match[0].length
+    out += formula.name ? replaceCommands(formula.body, /\\label(?=\{)/g, { optional: 0 }, '').trim() : text.slice(formula.index, formula.end)
+    at = formula.end
   }
   out += prose(text.slice(at))
   return out.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -226,7 +298,7 @@ export function plainTex(source, { labels, cites } = {}) {
 
 const WIDE = '\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef“”‘’'
 /** The source's line breaks inside a passage, as a reader sees them: a space, or nothing between two Chinese characters. */
-export const joinLines = text => String(text ?? '').replace(new RegExp(`([${WIDE}])[ \\t]*\\n[ \\t]*(?=[${WIDE}])`, 'g'), '$1').replace(/\s*\n\s*/g, ' ')
+export const joinLines = text => String(text ?? '').replace(new RegExp(`([${WIDE}])[ \\t]*\\n[ \\t]*(?=[${WIDE}])`, 'g'), '$1').replace(/\s+/g, space => space.includes('\n') ? ' ' : space)
 
 // Where a sentence ends: its mark, any closing quote or bracket, then space and the start of another (not after "Fig." or "et al.").
 const SENTENCE_END = /(?<!\b(?:e\.g|i\.e|et al|cf|vs|resp|approx|Fig|Figs|Eq|Eqs|Sec|Tab|No|Dr|Prof|Ref|Refs))[.!?]["'”’)\]]*\s+(?=["'“‘(\[]?[A-Z\\$])|[。！？][”’）」』]*/g
@@ -258,17 +330,25 @@ const sentences = text => {
 const BREAKS_PARAGRAPH = /^\s*(?:$|\\(?:begin|end|section|subsection|subsubsection|chapter|paragraph|item|caption|label|\[|\])|%)/
 // Environments whose lines are not sentences.
 const NOT_PROSE = /^(?:tabular[xy*]?|longtable|array|equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|math|split|cases|[pbvBV]?matrix|verbatim|lstlisting|minted|tikzpicture|axis|algorithm|algorithmic|algorithm2e|thebibliography|filecontents)\*?$/
+// How far a paragraph is read around a change: one that runs on for more lines either way, or holds more characters, is quoted by its lines.
+const PARAGRAPH_LINES = 400
+const PARAGRAPH_CHARACTERS = 20_000
 /** The innermost environment line `index` of `lines` stands in, or ''. */
 function environmentAt(lines, index) {
-  const open = []
-  for (let at = 0; at < index && at < lines.length; at += 1) {
-    for (const match of lines[at].replace(/(^|[^\\])%.*$/, '$1').matchAll(/\\(begin|end)\{([^}]*)\}/g)) {
-      if (match[1] === 'begin') open.push(match[2])
-      else if (open.at(-1) === match[2]) open.pop()
+  // Asked hunk after hunk of one text: the environments open so far are kept and read on from, not read again from the top.
+  let state = environments.get(lines)
+  if (!state || state.upto > index) environments.set(lines, state = { upto: 0, open: [] })
+  for (; state.upto < index && state.upto < lines.length; state.upto += 1) {
+    const line = lines[state.upto]
+    if (!line.includes('\\begin') && !line.includes('\\end')) continue
+    for (const command of commandsIn(line.replace(/(^|[^\\])%.*$/, '$1'), /\\(begin|end)(?=\{)/g, { optional: 0 })) {
+      if (command.match[1] === 'begin') state.open.push(command.argument)
+      else if (state.open.at(-1) === command.argument) state.open.pop()
     }
   }
-  return open.at(-1) ?? ''
+  return state.open.at(-1) ?? ''
 }
+const environments = new WeakMap()
 
 /**
  * A change as a letter quotes it: the sentences it touches, whole, before
@@ -282,17 +362,21 @@ export function changedSentences(oldText, newText, hunk) {
   const lines = (hunk.removed ?? []).join('\n')
   const added = (hunk.added ?? []).join('\n')
   const whole = (text, from, to) => {
-    const all = String(text ?? '').split('\n')
+    const all = linesOf(String(text ?? '')).lines
     let [start, end] = [from, to]
     // An insertion stands between two lines: it belongs to the paragraph around it.
-    while (start > 0 && !BREAKS_PARAGRAPH.test(all[start - 1])) start -= 1
-    while (end < all.length && !BREAKS_PARAGRAPH.test(all[end])) end += 1
-    return all.slice(start, end).join('\n')
+    // A paragraph of hundreds of lines is not prose to quote by the sentence (null): each hunk of a long diff would read all of it again.
+    while (start > 0 && !BREAKS_PARAGRAPH.test(all[start - 1])) { if (from - start >= PARAGRAPH_LINES) return null; start -= 1 }
+    while (end < all.length && !BREAKS_PARAGRAPH.test(all[end])) { if (end - to >= PARAGRAPH_LINES) return null; end += 1 }
+    const passage = all.slice(start, end).join('\n')
+    return passage.length > PARAGRAPH_CHARACTERS ? null : passage
   }
   const touched = [...(hunk.removed ?? []), ...(hunk.added ?? [])]
   if (!touched.length || touched.some(line => BREAKS_PARAGRAPH.test(line) && line.trim())) return { before: lines, after: added }
-  if (NOT_PROSE.test(environmentAt(String(newText ?? '').split('\n'), hunk.newStart)) || NOT_PROSE.test(environmentAt(String(oldText ?? '').split('\n'), hunk.oldStart))) return { before: lines, after: added }
-  const [before, after] = [sentences(whole(oldText, hunk.oldStart, hunk.oldEnd)), sentences(whole(newText, hunk.newStart, hunk.newEnd))]
+  if (NOT_PROSE.test(environmentAt(linesOf(String(newText ?? '')).lines, hunk.newStart)) || NOT_PROSE.test(environmentAt(linesOf(String(oldText ?? '')).lines, hunk.oldStart))) return { before: lines, after: added }
+  const [paragraphBefore, paragraphAfter] = [whole(oldText, hunk.oldStart, hunk.oldEnd), whole(newText, hunk.newStart, hunk.newEnd)]
+  if (paragraphBefore === null || paragraphAfter === null) return { before: lines, after: added }
+  const [before, after] = [sentences(paragraphBefore), sentences(paragraphAfter)]
   let head = 0
   while (head < before.length && head < after.length && before[head].trim() === after[head].trim()) head += 1
   let tail = 0

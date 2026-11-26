@@ -99,9 +99,20 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
     assert.deepEqual([wrong.status, (await wrong.json()).error], [400, 'invalid_grant'])
     // The code was used by that attempt: the right verifier comes too late.
     assert.equal((await token({ grant_type: 'authorization_code', code, redirect_uri: params.redirect_uri, client_id: made.client_id, code_verifier: verifier })).status, 400)
-    const fresh = new URL((await alice.post('/api/oauth/authorize', { ...params, approve: true, chosen_scope: 'full' })).data.redirect).searchParams.get('code')
+    // Full access is for one project, never the whole account: a link anyone can make must not give that away in a click.
+    assert.equal((await alice.post('/api/oauth/authorize', { ...params, approve: true, chosen_scope: 'full' })).status, 400)
+    assert.equal((await alice.post('/api/oauth/authorize', { ...params, scope: 'full', approve: true, chosen_scope: 'full', project_id: null })).status, 400)
+    const fresh = new URL((await alice.post('/api/oauth/authorize', { ...params, approve: true, chosen_scope: 'full', project_id: projectId })).data.redirect).searchParams.get('code')
     const granted = await (await token({ grant_type: 'authorization_code', code: fresh, redirect_uri: params.redirect_uri, client_id: made.client_id, code_verifier: verifier })).json()
     assert.deepEqual([granted.token_type, granted.scope], ['Bearer', 'full'])
+    const bound = { authorization: `Bearer ${granted.access_token}` }
+    assert.deepEqual([(await fetch(`${app.base}/api/projects/${projectId}`, { headers: bound })).status, (await fetch(`${app.base}/api/projects`, { headers: bound })).status, (await fetch(`${app.base}/api/tokens`, { headers: bound })).status], [200, 403, 403])
+    // The page never comes with full access chosen by the request, and a client on another site is shown as that site.
+    const asked = (await alice.get(`/api/oauth/authorize?${new URLSearchParams({ ...params, scope: 'full' })}`)).data
+    assert.deepEqual([asked.scope, asked.local, asked.redirect], ['agent', true, 'http://127.0.0.1:5555'])
+    const remote = await (await register({ client_name: 'Claude Code', redirect_uris: ['https://elsewhere.example/cb'] })).json()
+    const shown = (await alice.get(`/api/oauth/authorize?${new URLSearchParams({ ...params, client_id: remote.client_id, redirect_uri: 'https://elsewhere.example/cb', scope: 'full' })}`)).data
+    assert.deepEqual([shown.scope, shown.local, shown.redirect], ['agent', false, 'https://elsewhere.example'])
     const denied = new URL((await alice.post('/api/oauth/authorize', { ...params, approve: false })).data.redirect)
     assert.deepEqual([denied.searchParams.get('error'), denied.searchParams.get('state'), denied.searchParams.get('code')], ['access_denied', 's1', null])
   })

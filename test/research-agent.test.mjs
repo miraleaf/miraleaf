@@ -296,6 +296,12 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
     assert.deepEqual([node.title, node.verification.state, node.verification.outcome], ['Main result (CVPR)', 'agent-checked', 'consistent'])
     const confirmed = (await alice.post(`/api/projects/${projectId}/ontology/nodes/${claim.data.id}/confirm`, {})).data
     assert.deepEqual([confirmed.verification.state, confirmed.verification.by, confirmed.verification.checked.outcome], ['confirmed', 'Alice', 'consistent'])
+    // An agent checking the same text again does not undo the person's confirmation: its finding stands beside it.
+    assert.deepEqual((await call('claim_check', { claim_id: claim.data.id, outcome: 'unbacked', note: 'No metric gives 2.1.' })).data, { claim: claim.data.id, state: 'confirmed', outcome: 'unbacked', note: 'Recorded beside the confirmation a person gave this text, which stands.' })
+    node = (await alice.get(`/api/projects/${projectId}/ontology`)).data.nodes.find(entry => entry.id === claim.data.id)
+    assert.deepEqual([node.verification.state, node.verification.by, node.verification.checked.outcome], ['confirmed', 'Alice', 'unbacked'])
+    assert.ok((await lint()).issues.some(issue => issue.node === claim.data.id && issue.rule === 'claim-check-failed'))
+    await call('claim_check', { claim_id: claim.data.id, outcome: 'consistent', note: '68.4 and 2.1 are among the linked metrics.' })
     // Changed afterwards: no longer confirmed for the text as it stands.
     await upload(alice, projectId, 'main.tex', (await fileText(alice, projectId, 'main.tex')).replace('a gain of 2.1 points', 'a gain of 2.3 points'))
     state = await lint()

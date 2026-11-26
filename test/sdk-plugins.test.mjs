@@ -277,7 +277,8 @@ test('agent plugins: the server\'s own, the command line, import from git, and M
     const alice = client(app.base)
     await alice.register('alice-cli-plugins@example.com', 'Alice')
     const { data: { id: projectId } } = await alice.post('/api/projects', { name: 'Paper', template: 'paper' })
-    const fullToken = (await alice.post('/api/tokens', { name: 'me', projectId, scope: 'full' })).data.token
+    // The person's own token: one bound to a project would import into that project, never as their own.
+    const fullToken = (await alice.post('/api/tokens', { name: 'me', scope: 'full' })).data.token
     const agentToken = (await alice.post('/api/tokens', { name: 'claude', projectId, scope: 'agent' })).data.token
     const agent = new Miraleaf({ url: app.base, token: agentToken })
     const listed = await agent.plugins()
@@ -287,7 +288,7 @@ test('agent plugins: the server\'s own, the command line, import from git, and M
     await assert.rejects(new Miraleaf({ url: app.base, token: fullToken }).enablePlugin('lab-wide', false), error => error.status === 403 && /official and the server's/.test(error.message))
 
     // The command line: export the official plugin, change a page, import it as one's own, see it in force, and back.
-    const env = { MIRALEAF_URL: app.base, MIRALEAF_TOKEN: fullToken }
+    const env = { MIRALEAF_URL: app.base, MIRALEAF_TOKEN: fullToken, MIRALEAF_PROJECT: projectId }
     const cli = (args, extra = {}) => run([sdkFile, ...args], { env: { ...env, ...extra } })
     const exported = await cli(['plugin', 'export', 'official', path.join(dir, 'mine')])
     assert.equal(exported.code, 0, exported.stderr)

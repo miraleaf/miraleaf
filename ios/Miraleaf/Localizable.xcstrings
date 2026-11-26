@@ -331,6 +331,16 @@
         }
       }
     },
+    "Download refused: not a public https address": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拒绝下载：不是公网 https 地址"
+          }
+        }
+      }
+    },
     "Drawn by TeX": {
       "localizations": {
         "zh-Hans": {
@@ -717,6 +727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "PDF"
+          }
+        }
+      }
+    },
+    "PDF larger than 200 MB": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 超过 200 MB"
           }
         }
       }

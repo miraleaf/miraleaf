@@ -18,7 +18,7 @@ export function OAuthConsent() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   useEffect(() => {
-    get(`/api/oauth/authorize?${new URLSearchParams(params)}`).then(answer => { setInfo(answer); setScope(answer.scope) }).catch(problem => setError(problem.message))
+    get(`/api/oauth/authorize?${new URLSearchParams(params)}`).then(setInfo).catch(problem => setError(problem.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   async function answer(approve) {
@@ -36,21 +36,23 @@ export function OAuthConsent() {
         {error && <div className="error-box">{error}</div>}
         {info && !done && (
           <>
-            <h2 className="serif"><Bot size={18} /> {info.client.name}</h2>
+            {/* A client on another site is that site, whatever it calls itself. */}
+            <h2 className="serif"><Bot size={18} /> {info.local === false ? new URL(info.redirect).host : info.client.name}</h2>
             <p className="muted">{t('oauthAsks')}</p>
+            {info.local === false && <div className="error-box">{t('oauthRemote')}</div>}
             <label className="radio-row"><input type="radio" checked={scope === 'agent'} onChange={() => setScope('agent')} /> {t('oauthScope_agent')}</label>
             <label className="radio-row"><input type="radio" checked={scope === 'full'} onChange={() => setScope('full')} /> {t('oauthScope_full')}</label>
             {info.project ? <p className="small">{t('oauthProject')}: <strong>{info.project.name}</strong></p> : (
               <label className="small">{t('oauthProject')}{' '}
                 <select value={projectId} onChange={event => setProjectId(event.target.value)}>
-                  <option value="">{t('oauthAnyProject')}</option>
+                  <option value="">{scope === 'full' ? t('oauthChooseProject') : t('oauthAnyProject')}</option>
                   {info.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
                 </select>
               </label>
             )}
             <p className="small muted" title={info.redirect}>{t('oauthReturns')} {info.redirect}</p>
             <div className="row gap">
-              <button className="primary" disabled={busy} onClick={() => answer(true)}><Check size={14} />{t('oauthAllow')}</button>
+              <button className="primary" disabled={busy || (scope === 'full' && !info.project && !projectId)} onClick={() => answer(true)}><Check size={14} />{t('oauthAllow')}</button>
               <button className="ghost" disabled={busy} onClick={() => answer(false)}><X size={14} />{t('oauthDeny')}</button>
             </div>
           </>
