@@ -90,7 +90,7 @@ Structure, following the venues' own guidance [S5, S6]:
 Each weakness must be **specific, anchored and actionable**. A field study at ICLR 2025 that gave reviewers automated feedback on their drafts targeted exactly this: turning "this paper could use more experimental baselines" into a statement of which experiment is missing where and why it matters [S8]. So:
 
 - Name the place (section, table, sentence) and quote it.
-- Say what is missing or wrong, and what would resolve it.
+- Say what is missing or wrong, and what would resolve it. When the remedy is rewriting, say what the text should put forward, narrow or move (section 5), not a hedge or an apology to add.
 - Mark it **major** (affects whether the central claims hold) or **minor** (would improve the paper), and mark whether fixing it needs new experiments or only rewriting. AAAI-26 asks reviewers to separate essential revisions from optional ones [S6].
 - Write about "the paper", not "you"; frame the point as how the paper could be better [S6].
 
@@ -109,11 +109,32 @@ For authors, and for the writing agent when asked to revise. These follow from s
 - **Quantify the headline claim and scope it in the same sentence**: what improved, from what to what, on which benchmark, against which baseline.
 - **Match the verb to the evidence**: "outperforms on X and Y" rather than "is superior"; "suggests" for a single observation; "shows" for a controlled comparison.
 - **Put the delta from prior work in the introduction**, naming the closest methods.
-- **State limitations yourself**, briefly and concretely; reviewers list unstated ones as weaknesses.
+- **State the limitations a reader needs to trust the central claim**, once, briefly and concretely, where limitations belong; reviewers list unstated ones of that kind as weaknesses. Do not scatter self-criticism through the rest of the paper.
 - **Give every contribution a home** (section, table or theorem) and say where.
 - **Answer the predictable questions in the text**: why these baselines, why this metric, how many seeds, what it costs.
 - **Keep numbers identical everywhere** — abstract, introduction, tables, conclusion.
 - **Lead captions with the takeaway**, and refer to every figure and table from the text.
+
+### Present the work; do not defend it
+
+A paper is the launch of a result, not a project report, a lab notebook or a self-review. Defensive writing — narrating what was tried, apologising for results, conceding weaknesses nobody raised — hands reviewers their objections and reads as machine-written. When writing or advising on the text:
+
+1. **Organise around what the work does best**: the new capability, problem, mechanism or view, the wider applicability, the lower cost, the better trade-off. What gives no advantage is not the spine of the paper.
+2. **No work report.** Not "we first tried…, then…, which failed". Keep only the logic that stands: why the problem matters, why existing methods fall short, what this paper offers, how the evidence supports it.
+3. **No unprompted negative verdicts.** Do not sum up where the paper is weak or loses; avoid self-diminishing words ("only", "still lags behind", "limited effect", "severe shortcomings"). Do not raise a local observation into a verdict on the whole method.
+4. **Do not compete on a dimension the work loses.** Choose the task definition, metric, setting, constraint or comparison in which its value shows, and say which contest it wins.
+5. **Reframe a result that does not favour it** instead of reporting a loss ("performs worse", "fails to surpass"). Ask: must it be discussed; is it explained by a different goal, constraint or setting; is it a reasonable trade-off; can the claim be narrowed to avoid a needless head-on comparison; should the story stop resting on it?
+6. **Say the advantages outright.** Do not leave reviewers to find the contribution in a table: say where the method works best, why, what practical problem that solves and why it matters next to existing methods.
+7. **Scope the comparison.** Not "best on every dataset, metric and setting": claim what the evidence firmly supports and choose the experiments that support exactly that. Persuasion comes from claims matching evidence, not from the number of contests.
+8. **Every experiment has a job**: show the method works, that the advantage comes from the key mechanism, that it has value in the target setting, or rule out the most likely alternative explanation. One that does none of these, distracts or invites a side argument is cut, shortened, moved to the appendix or redesigned.
+9. **Rebuild the story when the results call for it** — the problem solved, the order of contributions, the main result, title, abstract, introduction and experiments — rather than defending the first plan. The story serves the strongest evidence.
+10. **Do not hand reviewers a knife.** Check each sentence: does it widen what the paper must answer, raise a question nobody asked, describe a local effect as a general flaw, judge more broadly than the evidence, or attack the work where a more precise scope would do?
+11. **Open like a launch.** Abstract and introduction establish quickly an important unsolved problem, the gap in existing methods, this paper's idea and its weightiest result — not implementation details, the research process or long background, and no discussion of shortcomings before the contribution stands.
+12. **The conclusion reinforces what to remember** — what was solved, proposed and shown, and why it matters — with no new self-criticism or widened limits in the last paragraph.
+
+With unfavourable material, in this order: cut what is not about the central claim; narrow the claim; change to the evaluation dimension that shows the value; explain the result as a difference of goal or a reasonable trade-off; rearrange the experiments so the advantage is the visual and narrative centre; redefine the story; and only when it cannot be avoided and bears on the core conclusion, state it — once, plainly, where limitations belong.
+
+This is about framing, never about the facts. Do not hide or alter a result that bears on the central claim, do not drop a baseline because it wins, do not overstate: a claim the evidence does not carry is narrowed or cut, never inflated. Every number stays as measured.
 
 ## 6. Limits
 
