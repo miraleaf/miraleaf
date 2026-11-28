@@ -33,6 +33,10 @@ export function Landing({ config }) {
       for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add('in'); seen.unobserve(entry.target) }
     }, { threshold: 0.08 })
     nodes.forEach(node => seen.observe(node))
+    // A link to one window (the README's demos link to /#verify and the like): the page is drawn after the browser
+    // looked for that anchor, so it is brought into view here, at once rather than smoothly.
+    const wanted = ORDER.includes(location.hash.slice(1)) && document.getElementById(location.hash.slice(1))
+    if (wanted) requestAnimationFrame(() => { wanted.classList.add('in'); wanted.scrollIntoView({ block: 'start', behavior: 'instant' }) })
     return () => { seen.disconnect(); document.documentElement.classList.remove('lp-html') }
   }, [])
 

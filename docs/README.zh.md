@@ -7,7 +7,8 @@
 <p align="center">开源的 AI 协作 LaTeX 编辑器。和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com"><b>在线试用</b></a> ·
+<a href="https://miraleaf.lunemira.com"><b>主页</b></a> ·
+<a href="https://miraleaf.lunemira.com/signup">在线试用</a> ·
 <a href="DESKTOP.md">桌面端</a> ·
 <a href="SELF_HOSTING.md">自己部署</a> ·
 <a href="SDK.md">接入自己的 Agent</a> ·
@@ -22,7 +23,7 @@
 <a id="写作"></a>
 ## 页面就是编辑器
 
-![写作：实时协作、公式和表格就地改、建议模式](images/demo/write.zh.gif)
+[![写作：实时协作、公式和表格就地改、建议模式](images/demo/write.zh.gif)](https://miraleaf.lunemira.com/#write)
 
 - **实时协作。** 合作者的光标和选区就在页面上，所有改动合并进同一份源码。——[架构](ARCHITECTURE.md#collaboration-model)
 - **公式就地改。** 双击公式，改它的 LaTeX，页面上的结果随输入更新。——[在页面上编辑](VISUAL.md#editing-on-the-page)
@@ -36,7 +37,7 @@
 <a id="ai"></a>
 ## AI 提修改，你来定
 
-![AI 协作：选中交给 Agent、评论交给 AI、接入你自己的 Agent、投稿前先审一轮](images/demo/ai.zh.gif)
+[![AI 协作：选中交给 Agent、评论交给 AI、接入你自己的 Agent、投稿前先审一轮](images/demo/ai.zh.gif)](https://miraleaf.lunemira.com/#ai)
 
 - **选中，交给 Agent。** 修改以差异形式出现，逐条接受或拒绝，公式、数值和引用都会核对。——[研究 Agent](AGENT.md)
 - **评论交给 AI 处理。** 它在评论里回复，并附上一处修改。——[Agent 看到什么](AGENT.md#what-the-agent-sees)
@@ -46,7 +47,7 @@
 <a id="文献"></a>
 ## 读过的文献，写的时候就在手边
 
-![文献：一贴就收藏、边读边问、一张表横向比较、边写边引用](images/demo/library.zh.gif)
+[![文献：一贴就收藏、边读边问、一张表横向比较、边写边引用](images/demo/library.zh.gif)](https://miraleaf.lunemira.com/#library)
 
 - **一贴就收藏。** 粘贴 arXiv 编号、DOI 或链接，题录自动补全；网页用[浏览器插件](LIBRARY.md#browser-clipper-extension)收藏，旧库可以从 Zotero 导入。——[添加条目](LIBRARY.md#adding-items)
 - **边读边问。** 在阅读器里高亮、做标注，选中一段让 AI 解释，回答可以存下来。——[阅读](LIBRARY.md#reading)
@@ -56,7 +57,7 @@
 <a id="实验"></a>
 ## 每个数字都能追到那次运行
 
-![实验：训练代码里记一笔、声明连到结果、数字对不上会提醒](images/demo/evidence.zh.gif)
+[![实验：训练代码里记一笔、声明连到结果、数字对不上会提醒](images/demo/evidence.zh.gif)](https://miraleaf.lunemira.com/#evidence)
 
 - **训练代码里记一笔。** 几行 Python 就把一次运行连同指标、提交和数据版本记进项目。——[从代码记录运行](ONTOLOGY.md#logging-runs-from-code)
 - **声明连到结果。** 论文里的一句话连到表格、运行和提交，谁都能顺着查回去。——[本体图谱](ONTOLOGY.md)
@@ -72,7 +73,7 @@ log_run("mpr-enc6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.7
 <a id="核查"></a>
 ## 每条引用、每个数字都经得起查
 
-![核查：核对参考文献、引用对照原文、数字由你确认、AI 使用留痕](images/demo/verify.zh.gif)
+[![核查：核对参考文献、引用对照原文、数字由你确认、AI 使用留痕](images/demo/verify.zh.gif)](https://miraleaf.lunemira.com/#verify)
 
 - **核对参考文献。** 每条 `.bib` 条目，不管是谁写的，都去它的出处查（Crossref、arXiv、DBLP、OpenReview）：年份、作者对不上的，换成记录里的样子；标识符属于另一篇论文的，记为错误；查不到的标出来，由你确认。中文文献不在这些服务里，由你人工确认。——[参考文献核对](LIBRARY.md#the-audit-every-entry-held-to-its-record)
 - **引用对照原文。** 你的 Agent 读被引论文的原文，提交正文所依据的那段话，并对照它读过的页面核实；撑不起正文说法的引用，变成评论交给作者。——[引用核查](LIBRARY.md#citations-checked-against-their-sources)
@@ -88,7 +89,7 @@ node miraleaf.mjs ai-use --style guide         # 按指南 3.0 生成 AI 使用�
 <a id="投稿"></a>
 ## 从投稿检查到回复审稿人
 
-![投稿：按期刊要求检查、逐条回复审稿意见、标记稿和回复信、导出 Word](images/demo/submit.zh.gif)
+[![投稿：按期刊要求检查、逐条回复审稿意见、标记稿和回复信、导出 Word](images/demo/submit.zh.gif)](https://miraleaf.lunemira.com/#submit)
 
 - **按期刊要求检查。** 选好期刊，字数、图表、参考文献逐项核对，超限的一条点一下就定位到原文。——[投稿检查](SUBMISSION.md)
 - **逐条回复审稿意见。** 粘贴决定信，自动拆成一条条意见；每条写回复、关联修改，也可以让 Agent 起草。——[修回](REVISION.md)
@@ -98,7 +99,7 @@ node miraleaf.mjs ai-use --style guide         # 按指南 3.0 生成 AI 使用�
 <a id="本地与开源"></a>
 ## 在你的电脑上编译，数据留在你手里
 
-![本地与开源：在本机编译、PDF 共享给成员、自己部署](images/demo/local.zh.gif)
+[![本地与开源：在本机编译、PDF 共享给成员、自己部署](images/demo/local.zh.gif)](https://miraleaf.lunemira.com/#local)
 
 - **在本机编译。** [桌面端](DESKTOP.md)（macOS、Windows，[下载](https://github.com/miraleaf/miraleaf/releases/latest)）用你电脑上的 TeX 编译，或一键安装 TinyTeX，缺少的宏包自动补齐；不用排共享队列，服务器不运行 TeX。
 - **PDF 共享给成员。** 编译出的 PDF 上传给项目成员，只用浏览器的合作者也能预览和下载。——[共享 PDF](DESKTOP.md#sharing-the-pdf)

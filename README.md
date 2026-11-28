@@ -7,7 +7,8 @@
 <p align="center">Open-source AI collaborative LaTeX editor. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com"><b>Try it online</b></a> ·
+<a href="https://miraleaf.lunemira.com"><b>Home page</b></a> ·
+<a href="https://miraleaf.lunemira.com/signup">Try it online</a> ·
 <a href="docs/DESKTOP.md">Desktop app</a> ·
 <a href="docs/SELF_HOSTING.md">Self-hosting</a> ·
 <a href="docs/SDK.md">Your own agent</a> ·
@@ -22,7 +23,7 @@
 <a id="writing"></a>
 ## The page is the editor
 
-![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)
+[![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.lunemira.com/#write)
 
 - **Live collaboration.** Co-authors' carets and selections are on the page, and every edit lands in one shared source. — [Architecture](docs/ARCHITECTURE.md#collaboration-model)
 - **Formulas, in place.** Double-click a formula and edit its LaTeX; the page updates as you type. — [Editing on the page](docs/VISUAL.md#editing-on-the-page)
@@ -36,7 +37,7 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 <a id="ai"></a>
 ## AI proposes, you decide
 
-![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)
+[![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)](https://miraleaf.lunemira.com/#ai)
 
 - **Select, then ask.** Hand a sentence to the agent; the change comes back as a diff you accept or reject, with formulas, numbers and citations checked. — [The research agent](docs/AGENT.md)
 - **Let AI handle a comment.** It replies in the thread and attaches an edit. — [What the agent sees](docs/AGENT.md#what-the-agent-sees)
@@ -46,7 +47,7 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 <a id="library"></a>
 ## What you read, at hand as you write
 
-![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)
+[![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)](https://miraleaf.lunemira.com/#library)
 
 - **Paste to save.** An arXiv id, a DOI or a link fills in the record; clip web pages with the [browser extension](docs/LIBRARY.md#browser-clipper-extension) or import from Zotero. — [Adding items](docs/LIBRARY.md#adding-items)
 - **Read and ask.** Highlight and annotate in the reader; select a passage, let AI explain it, keep the answer. — [Reading](docs/LIBRARY.md#reading)
@@ -56,7 +57,7 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 <a id="experiments"></a>
 ## Every number points back to its run
 
-![Experiments: log runs from code, link claims to results, mismatches are flagged](docs/images/demo/evidence.en.gif)
+[![Experiments: log runs from code, link claims to results, mismatches are flagged](docs/images/demo/evidence.en.gif)](https://miraleaf.lunemira.com/#evidence)
 
 - **Log runs from code.** A few lines of Python record a run with its metrics, commit and dataset version. — [Logging runs from code](docs/ONTOLOGY.md#logging-runs-from-code)
 - **Link claims to results.** A sentence links to its table, run and commit, so anyone can trace it back. — [The ontology](docs/ONTOLOGY.md)
@@ -72,7 +73,7 @@ log_run("mpr-enc6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.7
 <a id="verify"></a>
 ## Every reference and every number holds up
 
-![Verify: audit the references, citations against sources, numbers confirmed by you, AI use on the record](docs/images/demo/verify.en.gif)
+[![Verify: audit the references, citations against sources, numbers confirmed by you, AI use on the record](docs/images/demo/verify.en.gif)](https://miraleaf.lunemira.com/#verify)
 
 - **Audit the references.** Every `.bib` entry, whoever wrote it, is looked up where its paper is recorded (Crossref, arXiv, DBLP, OpenReview); a wrong year or author is replaced from the record, an identifier that belongs to another paper is an error, and what cannot be found is flagged for you to confirm. — [The audit](docs/LIBRARY.md#the-audit-every-entry-held-to-its-record)
 - **Citations against sources.** Your agent reads the cited paper and files the passage the sentence rests on, checked against the pages it read; a citation that does not hold becomes a comment for the authors. — [Citations checked](docs/LIBRARY.md#citations-checked-against-their-sources)
@@ -88,7 +89,7 @@ node miraleaf.mjs ai-use --style venue         # the AI-use statement, drafted f
 <a id="submission"></a>
 ## From submission checks to the response letter
 
-![Submission: checks against the journal, answers to reviewers, marked manuscript, Word export](docs/images/demo/submit.en.gif)
+[![Submission: checks against the journal, answers to reviewers, marked manuscript, Word export](docs/images/demo/submit.en.gif)](https://miraleaf.lunemira.com/#submit)
 
 - **Check against the journal.** Words, figures and references against the journal's limits; click an issue to jump to it. — [Submission checks](docs/SUBMISSION.md)
 - **Answer reviewers point by point.** Paste the decision letter and it is split into points; answer each, link the change, or let the agent draft. — [Revision rounds](docs/REVISION.md)
@@ -98,7 +99,7 @@ node miraleaf.mjs ai-use --style venue         # the AI-use statement, drafted f
 <a id="local-and-open"></a>
 ## Built on your computer, kept in your hands
 
-![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)
+[![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)](https://miraleaf.lunemira.com/#local)
 
 - **Compile on your machine.** The [desktop app](docs/DESKTOP.md) ([download](https://github.com/miraleaf/miraleaf/releases/latest) for macOS and Windows) builds with the TeX on your computer, or installs TinyTeX, and fetches missing packages. No shared queue; the server runs no TeX.
 - **Share the PDF.** The compiled PDF is uploaded for project members, so browser-only co-authors can preview and download it. — [Sharing the PDF](docs/DESKTOP.md#sharing-the-pdf)
