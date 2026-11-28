@@ -34,10 +34,24 @@ export function Landing({ config }) {
     }, { threshold: 0.08 })
     nodes.forEach(node => seen.observe(node))
     // A link to one window (the README's demos link to /#verify and the like): the page is drawn after the browser
-    // looked for that anchor, so it is brought into view here, at once rather than smoothly.
+    // looked for that anchor, so it is brought into view here, at once rather than smoothly — and kept there while the
+    // page settles (the web fonts arriving make it shorter, and Chromium does not hold the place), until the reader
+    // scrolls or after a few seconds.
     const wanted = ORDER.includes(location.hash.slice(1)) && document.getElementById(location.hash.slice(1))
-    if (wanted) requestAnimationFrame(() => { wanted.classList.add('in'); wanted.scrollIntoView({ block: 'start', behavior: 'instant' }) })
-    return () => { seen.disconnect(); document.documentElement.classList.remove('lp-html') }
+    let settle = () => {}
+    if (wanted) {
+      let holding = true
+      const bring = () => { if (!holding) return; wanted.classList.add('in'); wanted.scrollIntoView({ block: 'start', behavior: 'instant' }) }
+      const resized = new ResizeObserver(() => requestAnimationFrame(bring))
+      // A frame already asked for must not pull the reader back once they move: `holding` is read when it runs.
+      const done = () => { holding = false; resized.disconnect(); clearTimeout(timer); for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(type, done) }
+      const timer = setTimeout(done, 4000)
+      for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(type, done, { passive: true })
+      requestAnimationFrame(bring)
+      resized.observe(document.body)
+      settle = done
+    }
+    return () => { settle(); seen.disconnect(); document.documentElement.classList.remove('lp-html') }
   }, [])
 
   const showcase = (id, index) => (
