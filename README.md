@@ -100,7 +100,7 @@ node miraleaf.mjs ai-use --style venue         # the AI-use statement, drafted f
 
 ![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)
 
-- **Compile on your machine.** The [desktop app](docs/DESKTOP.md) (macOS, Windows) builds with the TeX on your computer, or installs TinyTeX, and fetches missing packages. No shared queue; the server runs no TeX.
+- **Compile on your machine.** The [desktop app](docs/DESKTOP.md) ([download](https://github.com/miraleaf/miraleaf/releases/latest) for macOS and Windows) builds with the TeX on your computer, or installs TinyTeX, and fetches missing packages. No shared queue; the server runs no TeX.
 - **Share the PDF.** The compiled PDF is uploaded for project members, so browser-only co-authors can preview and download it. — [Sharing the PDF](docs/DESKTOP.md#sharing-the-pdf)
 - **Host it yourself.** AGPL-3.0, every feature and no limits. Run it with Docker on your own server; your papers and data stay with you. — [Self-hosting](docs/SELF_HOSTING.md)
 
@@ -112,6 +112,8 @@ cp .env.example .env            # set MIRALEAF_PUBLIC_URL and DEEPSEEK_API_KEY
 docker compose up -d --build
 open http://localhost:3000      # the first account you create becomes admin
 ```
+
+Papers are compiled on each author's computer: install the [desktop app](https://github.com/miraleaf/miraleaf/releases/latest) and give it your server's address. Everything else works in the browser alone.
 
 TLS, a reverse proxy, a one-command deploy to an existing server and bare-metal installs are in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md). From source (Node.js ≥ 22.13; ≥ 24.9 for the DeepSeek Harness agent):
 

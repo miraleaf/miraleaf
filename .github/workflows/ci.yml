@@ -23,3 +23,27 @@ jobs:
       - run: npm run build
       - name: Browser end-to-end
         run: npx playwright install --with-deps chromium && npx playwright test -c e2e/playwright.config.mjs
+
+  # The README's quick start, as a self-hoster runs it: the Docker image built with its TeX, the
+  # compose file and .env.example as they stand, the first account made, the page and the SDK served.
+  self-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: cp .env.example .env && docker compose up -d --build
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+      - name: The server answers, signs the first account up as admin and serves the app
+        run: |
+          for attempt in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 5; done
+          curl -fsS http://127.0.0.1:3000/healthz
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:3000/sdk/miraleaf.mjs | head -2 | grep -q 'SPDX-License-Identifier: MIT'
+          made=$(curl -fsS -c cookies.txt -H 'content-type: application/json' -d '{"email":"admin@example.com","name":"Admin","password":"a long made-up password"}' http://127.0.0.1:3000/api/auth/register)
+          echo "$made" | grep -q '"isAdmin":true'
+          curl -fsS -b cookies.txt http://127.0.0.1:3000/api/me | grep -q 'admin@example.com'
+          docker compose exec -T superleaf sh -c 'command -v pdflatex'
+      - name: Server log
+        if: always()
+        run: docker compose logs --tail 200

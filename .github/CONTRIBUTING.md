@@ -2,6 +2,8 @@
 
 Thanks for helping! Miraleaf is published under the AGPL-3.0, and the same code is also offered under a commercial licence (see the README). So that both stay possible, every contribution is made under the [Contributor License Agreement](CLA.md): you keep your copyright and license your contribution to the project, which keeps publishing it under the AGPL. To agree, write in your pull request: "I have read CLA.md and agree to it for this and my future contributions to Miraleaf."
 
+Please keep to the [code of conduct](../CODE_OF_CONDUCT.md), and report security problems privately ([SECURITY.md](SECURITY.md)).
+
 Only submit work you wrote yourself or may contribute; if part of it comes from elsewhere (code, data, text), name the source and its licence in the pull request. Test data should be made up for the test, not copied from real records.
 
 ## Setup

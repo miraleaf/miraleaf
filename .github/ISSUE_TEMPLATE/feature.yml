@@ -1,0 +1,16 @@
+name: Feature request
+description: Something Miraleaf could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The work you were doing when you missed it, and what gets in the way now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it, if you have an idea.

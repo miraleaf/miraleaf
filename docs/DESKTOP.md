@@ -10,6 +10,21 @@ Miraleaf splits the work in two:
 | the DeepSeek agent | SyncTeX both ways |
 | build summaries (status, issues, log tail) | TikZ / algorithm snippets of the Visual view |
 
+## Download
+
+The installers are on the [releases page](https://github.com/miraleaf/miraleaf/releases/latest) (the web app's *Get the desktop app* links there too; `MIRALEAF_DESKTOP_DOWNLOAD_URL` points it elsewhere):
+
+| | File |
+|---|---|
+| macOS, Apple silicon | `Miraleaf-<version>-mac-arm64.dmg` |
+| macOS, Intel | `Miraleaf-<version>-mac-x64.dmg` |
+| Windows, x64 | `Miraleaf-<version>-win-x64.exe` |
+| Windows, ARM | `Miraleaf-<version>-win-arm64.exe` |
+
+The builds are not signed by a publisher. On macOS, open the app the first time from Finder with right-click → *Open* (or *System Settings → Privacy & Security → Open Anyway*); on Windows, SmartScreen asks once: *More info → Run anyway*. To build them yourself, see *Develop and package* below.
+
+On first start the app asks for the server's address (*Server and TeX settings…*, ⌘, or Ctrl+,): your own instance's, or the hosted service's, which it offers. It then finds the TeX on the computer, or installs TinyTeX for you (below).
+
 ## Sharing the PDF
 
 After a successful compile the app uploads the PDF, and the project keeps the latest one. It is a preview for members who open the project in a plain browser, which cannot compile: they see it in the PDF tab with who built it and how long ago, and a "source changed" mark once the project has been edited since. The desktop app never shows the shared PDF; it always shows the one it compiled itself.

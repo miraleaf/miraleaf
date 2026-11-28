@@ -100,7 +100,7 @@ node miraleaf.mjs ai-use --style guide         # 按指南 3.0 生成 AI 使用�
 
 ![本地与开源：在本机编译、PDF 共享给成员、自己部署](images/demo/local.zh.gif)
 
-- **在本机编译。** [桌面端](DESKTOP.md)（macOS、Windows）用你电脑上的 TeX 编译，或一键安装 TinyTeX，缺少的宏包自动补齐；不用排共享队列，服务器不运行 TeX。
+- **在本机编译。** [桌面端](DESKTOP.md)（macOS、Windows，[下载](https://github.com/miraleaf/miraleaf/releases/latest)）用你电脑上的 TeX 编译，或一键安装 TinyTeX，缺少的宏包自动补齐；不用排共享队列，服务器不运行 TeX。
 - **PDF 共享给成员。** 编译出的 PDF 上传给项目成员，只用浏览器的合作者也能预览和下载。——[共享 PDF](DESKTOP.md#sharing-the-pdf)
 - **自己部署。** AGPL-3.0 开源，全部功能、没有限制；用 Docker 部署在自己的服务器上，论文和实验数据留在你手里。——[自己部署](SELF_HOSTING.md)
 
@@ -112,6 +112,8 @@ cp .env.example .env            # 填写 MIRALEAF_PUBLIC_URL 和 DEEPSEEK_API_KE
 docker compose up -d --build
 open http://localhost:3000      # 第一个注册的账号自动成为管理员
 ```
+
+论文在每位作者自己的电脑上编译：安装[桌面端](https://github.com/miraleaf/miraleaf/releases/latest)，填入你的服务器地址即可。其余功能只用浏览器就能完成。
 
 TLS、反向代理、一条命令部署到已有服务器以及不用 Docker 的安装方式，见 [docs/SELF_HOSTING.md](SELF_HOSTING.md)。从源码运行（Node.js ≥ 22.13；使用 DeepSeek Harness Agent 需 ≥ 24.9）：
 
