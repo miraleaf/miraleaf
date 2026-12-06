@@ -1,7 +1,9 @@
 name: Desktop app
 # Builds the Miraleaf desktop installers (.dmg for macOS, .exe for Windows).
 # Push a tag like desktop-v0.1.0 to publish them on a GitHub release; run it
-# manually to get the installers as workflow artifacts.
+# manually to get the installers as workflow artifacts (kept 3 days).
+# Tag builds skip the artifact upload: the release already holds the same
+# files, and duplicating them used up the org's Actions storage quota.
 on:
   push: { tags: ['desktop-v*'] }
   workflow_dispatch:
@@ -41,7 +43,9 @@ jobs:
           fi
           npm run dist -- ${{ matrix.os == 'macos-latest' && '--mac' || '--win' }} "${args[@]}"
       - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/desktop-v') }}
         with:
+          retention-days: 3
           name: miraleaf-${{ matrix.os }}
           path: |
             desktop/dist/*.dmg
