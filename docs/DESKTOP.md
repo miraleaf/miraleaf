@@ -12,7 +12,7 @@ Miraleaf splits the work in two:
 
 ## Download
 
-The installers are on the [releases page](https://github.com/miraleaf/miraleaf/releases/latest) (the web app's *Get the desktop app* links there too; `MIRALEAF_DESKTOP_DOWNLOAD_URL` points it elsewhere):
+Get the macOS or Windows installer from the [Miraleaf download page](https://miraleaf.lunemira.com/download/). It lists the version and SHA-256 for each build. On [GitHub Releases](https://github.com/miraleaf/miraleaf/releases), look for a tag starting with `desktop-v`. Self-hosters can set `MIRALEAF_DESKTOP_DOWNLOAD_URL` to choose where the download button leads.
 
 | | File |
 |---|---|
