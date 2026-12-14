@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.miraleaf/miraleaf",
+  "title": "Miraleaf",
+  "description": "Propose LaTeX edits, check citations and review research manuscripts with your agent.",
+  "version": "0.1.0",
+  "websiteUrl": "https://miraleaf.lunemira.com/help/agents",
+  "repository": {
+    "url": "https://github.com/miraleaf/miraleaf",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://miraleaf.lunemira.com/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://miraleaf.lunemira.com/api/sdk/mcp"
+    }
+  ]
+}
