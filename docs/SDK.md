@@ -90,6 +90,22 @@ MIRALEAF_TOKEN = "ml_…"
 
 Set `MIRALEAF_PROJECT` as well when the token is not bound to a project.
 
+### Gemini CLI
+
+Install the extension to connect to the hosted Miraleaf instance:
+
+```sh
+gemini extensions install https://github.com/miraleaf/miraleaf
+```
+
+Start a new Gemini CLI session, then run `/mcp auth miraleaf` if Miraleaf asks you to sign in. On the consent screen, select the project you want the agent to work on. Ask it to read the methods section and propose one clarity edit. Review the proposed edit in Miraleaf.
+
+For a self-hosted instance, add its MCP endpoint directly:
+
+```sh
+gemini mcp add miraleaf https://your-miraleaf.example/api/sdk/mcp --transport http
+```
+
 ## How an agent learns to work here
 
 Tool descriptions say what each tool does; four more things say how to go about a piece of work, all from one source, the playbooks of the official plugin (`agent/plugins/miraleaf/skills/`, composed by `lib/agent/playbooks.mjs` with any others: "Agent plugins" below): one page each for reworking a passage (`polish`), answering comment threads (`comments`), finding a source and citing it (`cite`), a simulated review (`review`), a revision after real reviews (`revise`), the checks before submitting (`submit`), keeping the library in order (`library`), reading a saved paper (`read`), working through what was asked in the app (`requests`), checking evidence (`verify`), reporting experiments (`results`) and drafting a research survey (`survey`).

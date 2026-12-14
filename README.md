@@ -35,7 +35,7 @@ Open the [local demo](http://localhost:3000/demo) or [create the first account](
 
 [Connect Claude Code or Codex](docs/SDK.md#connecting-an-agent) over MCP. Ask for a shorter paragraph, compare the proposed edits with your draft and accept only the changes you want.
 
-[Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf) · [MCP setup guide](https://miraleaf.lunemira.com/help/agents)
+[Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf) · [MCP setup guide](https://miraleaf.lunemira.com/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
 
 [![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-ai#ai)
 

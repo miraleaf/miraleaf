@@ -1,0 +1,10 @@
+{
+  "name": "miraleaf",
+  "version": "0.1.0",
+  "description": "Propose LaTeX edits, check citations, and review research manuscripts in Miraleaf.",
+  "mcpServers": {
+    "miraleaf": {
+      "httpUrl": "https://miraleaf.lunemira.com/api/sdk/mcp"
+    }
+  }
+}
