@@ -7,17 +7,14 @@
 <p align="center">Miraleaf 是可自托管的开源 LaTeX 编辑器。和合作者直接在页面上实时修改正文、公式和表格，保留标准 LaTeX 源码。</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com/demo?lang=zh&amp;ref=github-demo-zh"><b>免登录试写</b></a> ·
+<a href="https://miraleaf.lunemira.com/?lang=zh&amp;ref=github-home-zh"><b>官网</b></a> ·
 <a href="#快速开始"><b>用 Docker 部署</b></a> ·
 <a href="https://miraleaf.lunemira.com/download/">桌面端与插件</a> ·
 <a href="#参与贡献">参与贡献</a> ·
-<a href="https://miraleaf.lunemira.com/?lang=zh&amp;ref=github-home-zh">官网</a> ·
 <a href="../README.md">English</a>
 </p>
 
 [![写作：实时协作、公式和表格就地改、建议模式](images/demo/write.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-write-zh#write)
-
-[免登录试写](https://miraleaf.lunemira.com/demo?lang=zh&ref=github-demo-zh)时，把表格里的 **8.4** 改成 **9.1**，看 LaTeX 源码同步更新。离开前可下载 `.tex` 文件。
 
 ## 快速开始
 

@@ -7,17 +7,14 @@
 <p align="center">Miraleaf is an open-source LaTeX editor you can host yourself. Write with co-authors in real time. Edit text, equations and tables directly on the page and keep standard LaTeX source.</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com/demo?lang=en&amp;ref=github-demo"><b>Try without signing up</b></a> ·
+<a href="https://miraleaf.lunemira.com/?lang=en&amp;ref=github-home"><b>Website</b></a> ·
 <a href="#quick-start"><b>Self-host with Docker</b></a> ·
 <a href="https://miraleaf.lunemira.com/download/">Desktop &amp; Clipper</a> ·
 <a href="#contribute">Contribute</a> ·
-<a href="https://miraleaf.lunemira.com/?lang=en&amp;ref=github-home">Website</a> ·
 <a href="docs/README.zh.md">中文</a>
 </p>
 
 [![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-write#write)
-
-[Try the sample paper](https://miraleaf.lunemira.com/demo?lang=en&ref=github-demo). Change **8.4** to **9.1** in the table, watch the LaTeX source update and download your `.tex` file.
 
 ## Quick start
 
