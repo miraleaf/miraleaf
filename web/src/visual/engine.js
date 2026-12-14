@@ -1553,6 +1553,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     let before = null   // the source when the edit started; null while the cell shows its rendering
     let shown = ''
     let point = null
+    let initialCaret
     const value = () => td.textContent.replace(/​/g, '').replace(/ /g, ' ').trim()
     td.value = value
     const finish = apply => {
@@ -1595,16 +1596,19 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       const at = point
       point = null
       // The click landed on the rendering: put the caret at the same spot of the source once it is laid out.
-      setTimeout(() => {
-        if (document.activeElement !== td || before === null) return
-        // Opened again on a page drawn anew (reopenLive): the caret is where it stood already.
-        if (td.reopened) { td.reopened = false; return }
+      // A reopened cell already has its caret. Later keyboard input or a selection
+      // takes precedence over positioning the caret for the original click.
+      if (td.reopened) { td.reopened = false; return }
+      initialCaret = setTimeout(() => {
+        if (document.activeElement !== td || before === null || !getSelection().isCollapsed) return
         const hit = at && caretAt(at[0], at[1])
         if (hit && td.contains(hit.startContainer)) { getSelection().removeAllRanges(); getSelection().addRange(hit) } else setCaret(td, Infinity)
         scheduleReflow()
       }, 0)
     })
+    td.addEventListener('beforeinput', () => clearTimeout(initialCaret))
     td.addEventListener('keydown', event => {
+      clearTimeout(initialCaret)
       if (event.isComposing || event.keyCode === 229) return
       if (suggestKey(event)) return
       if ((event.metaKey || event.ctrlKey) && !event.altKey && /^[biu]$/.test(event.key)) {
@@ -1646,7 +1650,10 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       }
       document.execCommand('insertText', false, clip.replace(/\s*\n\s*/g, ' '))
     })
-    td.addEventListener('blur', () => { if (!internal) { formatBar.remove(); finish(true) } })
+    td.addEventListener('blur', () => {
+      clearTimeout(initialCaret)
+      if (!internal) { formatBar.remove(); finish(true) }
+    })
   }
 
   /** A collapsed range at a point of the viewport (WebKit and Chromium have caretRangeFromPoint, Firefox caretPositionFromPoint). */

@@ -55,3 +55,21 @@ test('a shared link opens in the selected language on a narrow screen', async ({
   await expect(page).toHaveURL(/\/signup$/)
   await expect(page).not.toHaveTitle(/免登录试写|在线试写/)
 })
+
+test('a delayed focus callback preserves a table selection made with the keyboard', async ({ page }) => {
+  const now = new Date('2026-01-01T00:00:00Z')
+  await page.clock.install({ time: now })
+  await page.goto('/demo?lang=en')
+  const cell = page.getByRole('cell', { name: '8.4', exact: true })
+  await expect(cell).toBeVisible()
+  // Select the value before the deferred initial caret placement gets a turn.
+  await page.clock.pauseAt(new Date(now.getTime() + 60_000))
+  await cell.focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.clock.runFor(10)
+  expect(await page.evaluate(() => getSelection().toString())).toBe('8.4')
+  await page.keyboard.type('9.1')
+  await page.keyboard.press('Enter')
+  await page.clock.resume()
+  await expect(page.getByRole('cell', { name: '9.1', exact: true })).toBeVisible()
+})
