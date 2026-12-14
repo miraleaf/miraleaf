@@ -1,31 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, BookOpenText, Check, CloudDownload, Copy, Download, ExternalLink, FileText, FileUp, Globe, HardDrive, Library as LibraryIcon, Link2, List, MessageSquareQuote, Network, NotebookPen, Plus, Puzzle, RefreshCw, Search, Shapes, Sparkles, Table2, TableProperties, Waypoints, Trash2, Users, X } from 'lucide-react'
+import { Folder, SlidersHorizontal, BookOpen, BookOpenText, Check, CloudDownload, Copy, Download, ExternalLink, FileText, FileUp, Globe, HardDrive, Library as LibraryIcon, Link2, List, MessageSquareQuote, Network, NotebookPen, Plus, Puzzle, RefreshCw, Search, Shapes, Sparkles, Table2, TableProperties, Waypoints, Trash2, Users, X } from 'lucide-react'
 import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
+import { ConfirmAction } from '../components/ConfirmAction.jsx'
+import { Modal, NameDialog } from '../components/Modal.jsx'
 import { Header } from './Dashboard.jsx'
-import { CONCEPT_TYPES, ITEM_KINDS, LINK_KINDS, PAPER_TYPES, fromPage, fromText, normalizeArxiv, paperIdsInText, snapshotPaper, titleOverlap } from '../../../shared/capture.js'
+import { SITE_NAMES, CONCEPT_TYPES, ITEM_KINDS, LINK_KINDS, PAPER_TYPES, fromPage, fromText, normalizeArxiv, paperIdsInText, snapshotPaper, titleOverlap } from '../../../shared/capture.js'
 import { bridge, followIdentity } from '../desktop.js'
 import { navigate } from '../main.jsx'
 import { slot } from '../plugins.js'
 
-// A deployment's limits on full-paper reading, if it has any (web/src/plugins.js).
-const extractionLimit = slot('extractionLimit')
 import { LibraryGraph } from '../components/LibraryGraph.jsx'
 import { AspectTable } from '../components/AspectTable.jsx'
 import { PaperMap } from '../components/PaperMap.jsx'
 import { readPdf, saveReferences } from '../pdftext.js'
 import { pdfSource } from '../components/PdfViewer.jsx'
 import { BIB_TARGETS, formatBib, targetName } from '../../../shared/bibformat.js'
+import { ClippedContent } from '../components/library/ClippedContent.jsx'
 import { LibraryTable } from '../components/library/LibraryTable.jsx'
 import { SideFilters } from '../components/library/SideFilters.jsx'
 import { CiteCard } from '../components/library/CiteCard.jsx'
 import { BulkBar } from '../components/library/BulkBar.jsx'
-import { SMART, SORTS } from '../components/library/status.js'
+import { SMART, SORTS, searchText } from '../components/library/status.js'
 import './library-import.css'
 import './library.css'
 
 const kindIcon = { paper: FileText, blog: BookOpen, post: MessageSquareQuote, web: Globe, note: NotebookPen, concept: Shapes }
-const siteLabel = { x: 'X', xiaohongshu: '小红书', arxiv: 'arXiv', openreview: 'OpenReview', acl: 'ACL Anthology', zhihu: '知乎', wechat: '微信公众号', medium: 'Medium', substack: 'Substack', github: 'GitHub', doi: 'DOI', pubmed: 'PubMed', pmc: 'PMC' }
+const siteLabel = { ...SITE_NAMES, xiaohongshu: '小红书', zhihu: '知乎', wechat: '微信公众号', jike: '即刻', weibo: '微博', douyin: '抖音', juejin: '掘金' }
 
 // What a paper's type adds to its form, beside title, authors and date: a book has a publisher where an article has a journal.
 const PUBLISHED_BY = { book: 'libPublisher', thesis: 'libSchool', report: 'libInstitution' }
@@ -57,30 +58,76 @@ function byline(item, t) {
   return [names && !item.authors?.length ? `${names} (ed.)` : names, item.venue ?? item.publisher, item.date?.slice(0, 4), item.site && siteLabel[item.site]].filter(Boolean).join(' · ')
 }
 
-export function Library({ me, config }) {
+function DetailPane({ compact, onClose, title, children }) {
+  return compact ? <Modal label={title} onClose={onClose}>{children}</Modal> : children
+}
+
+export function Library({ me, config, drafts, setDrafts, libraryView }) {
   const { t, lang } = useI18n()
   const [collections, setCollections] = useState(null)
   const [invitations, setInvitations] = useState([])
-  const [current, setCurrent] = useState(() => new URLSearchParams(location.search).get('c'))
+  // Hold search terms in memory only for the trip to a paper and back.
+  const [saved] = useState(() => {
+    const params = new URLSearchParams(location.search)
+    const collection = params.get('c')
+    if (collection && params.get('item')) return { collection, id: params.get('item'), fromClipper: true }
+    const previous = libraryView.current
+    return previous?.user === me.user.id && (!collection || previous.collection === collection)
+      ? previous : { collection }
+  })
+  const [current, setCurrent] = useState(saved.collection)
+  const restore = useRef(saved.id)
   const [items, setItems] = useState([])
   const [links, setLinks] = useState([])
   const [selected, setSelected] = useState(null)
-  const [query, setQuery] = useState('')
-  const [kind, setKind] = useState('')
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 960px)').matches)
+  useEffect(() => {
+    const screen = matchMedia('(max-width: 960px)')
+    const change = () => setCompact(screen.matches)
+    screen.addEventListener('change', change)
+    return () => screen.removeEventListener('change', change)
+  }, [])
+  // Each item keeps only the edited fields. A late save may not clear newer typing.
+  function updateDraft(id, fields, expected) {
+    setDrafts(all => {
+      if (expected && all[id] !== expected) return all
+      const next = { ...all }
+      if (fields && Object.keys(fields).length) next[id] = fields
+      else delete next[id]
+      return next
+    })
+  }
+  const [query, setQuery] = useState(saved.query ?? '')
+  const [kind, setKind] = useState(saved.kind ?? '')
   const [adding, setAdding] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [collectionDialog, setCollectionDialog] = useState(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [newCollection, setNewCollection] = useState(null)
   const [showMembers, setShowMembers] = useState(false)
-  const [view, setView] = useState('list')
+  const [view, setView] = useState(saved.view ?? 'list')
   const [local, setLocal] = useState({}) // item key → PDF on this computer (desktop app)
   const [features, setFeatures] = useState(null)
   const [sort, setSort] = useState(() => { try { return localStorage.getItem('miraleaf.lib.sort') || 'added' } catch { return 'added' } })
-  const [smart, setSmart] = useState('') // one of the sidebar's ready-made filters: recent, preprint, incomplete, untagged
-  const [tag, setTag] = useState('')
+  const [reversed, setReversed] = useState(saved.reversed ?? false)
+  function sortBy(key) {
+    setReversed(key === sort && !reversed)
+    setSort(key)
+  }
+  const [smart, setSmart] = useState(saved.smart ?? '') // one of the sidebar's ready-made filters: recent, preprint, incomplete, untagged
+  const [tag, setTag] = useState(saved.tag ?? '')
   const [checked, setChecked] = useState(() => new Set())
   const importInput = useRef(null)
+  const addInput = useRef(null)
+  const filtered = Boolean(query || smart || tag || kind)
+  function resetFilters() {
+    setQuery('')
+    setSmart('')
+    setTag('')
+    setKind('')
+  }
   const searchInput = useRef(null)
 
   const loadCollections = useCallback(async () => {
@@ -95,39 +142,68 @@ export function Library({ me, config }) {
   const collection = collections?.find(entry => entry.id === current)
   const canEdit = collection && collection.role !== 'viewer'
 
+  const currentCollection = useRef(current)
+  const itemRequest = useRef(0)
   const loadItems = useCallback(async () => {
-    if (!current) return
+    if (!current || current !== currentCollection.current) return
+    const ticket = ++itemRequest.current
     const [list, edges] = await Promise.all([get(`/api/library/collections/${current}/items`), get(`/api/library/collections/${current}/links`)])
+    if (ticket !== itemRequest.current || current !== currentCollection.current) return
     setItems(list)
     setLinks(edges)
     if (bridge?.library) bridge.library.status(list.filter(entry => entry.kind !== 'concept').map(entry => entry.key)).then(setLocal).catch(() => {})
   }, [current])
   useEffect(() => {
+    currentCollection.current = current
+    setItems([])
+    setLinks([])
     setSelected(null)
     setShowMembers(false)
     setNotice('')
     setError('')
     setChecked(new Set())
-    setSmart('')
-    setTag('')
+    if (current !== saved.collection) restore.current = null
+    if (!restore.current) resetFilters()
+    setFiltersOpen(false)
     if (current) history.replaceState(null, '', `/library?c=${current}`)
     loadItems().catch(problem => setError(problem.message))
   }, [current, loadItems])
 
+  const searching = !!query.trim()
+  const index = useMemo(() => searching ? items.map(searchText) : null, [items, searching])
   const visible = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-    return items.filter(item => (!kind || item.kind === kind) && (!smart || SMART[smart](item)) && (!tag || item.tags?.includes(tag)) && terms.every(term => JSON.stringify(item).toLowerCase().includes(term)))
-      .sort(SORTS[sort] ?? SORTS.added)
-  }, [items, query, kind, smart, tag, sort])
+    const compare = SORTS[sort] ?? SORTS.added
+    return items.filter((item, i) => (!kind || item.kind === kind) && (!smart || SMART[smart](item)) && (!tag || item.tags?.includes(tag)) && terms.every(term => index[i].includes(term)))
+      .sort(reversed ? (a, b) => compare(b, a) : compare)
+  }, [items, query, kind, smart, tag, sort, reversed, index])
+  function read(id) {
+    libraryView.current = { user: me.user.id, collection: current, id, query, kind, smart, tag, reversed, view, top: window.scrollY }
+    navigate(`/library/read/${id}`, { fromLibrary: true })
+  }
+  useEffect(() => {
+    if (!restore.current || !items.length || !collection) return
+    restore.current = null
+    if (saved.fromClipper) {
+      if (!items.some(entry => entry.id === saved.id)) return
+      setSelected(saved.id)
+    } else window.scrollTo({ top: saved.top, behavior: 'instant' })
+    const trigger = document.querySelector(`.lib-row[data-id="${saved.id}"] .open-reader`)
+    trigger?.focus({ preventScroll: true })
+    trigger?.closest('.lib-row').scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [items, collection, saved])
   const active = items.find(item => item.id === selected)
   const picked = useMemo(() => items.filter(item => checked.has(item.id)), [items, checked])
   useEffect(() => { try { localStorage.setItem('miraleaf.lib.sort', sort) } catch { /* private mode */ } }, [sort])
-  // "/" goes to the search box, as in a mail client.
+  // "/" and the project search shortcut both focus the library search.
   useEffect(() => {
     const onKey = event => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.activeElement?.isContentEditable) return
+      if (document.querySelector('dialog[open]') || event.defaultPrevented || event.isComposing) return
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.activeElement?.isContentEditable
+      if (event.key === 'Escape' && !typing) { setSelected(null); setFiltersOpen(false); return }
+      if (event.metaKey || event.ctrlKey ? event.key.toLowerCase() !== 'k' : event.key !== '/' || typing) return
       event.preventDefault()
-      searchInput.current?.focus()
+      searchInput.current?.select()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -167,6 +243,7 @@ export function Library({ me, config }) {
       const result = await followIdentity(await post(`/api/library/collections/${current}/items`, body))
       setAdding('')
       await Promise.all([loadItems(), loadCollections()])
+      if (currentCollection.current !== current) return
       setSelected(result.item.id)
       if (!result.created) setNotice(t('libAlready'))
     } catch (problem) { setError(problem.message) } finally { setBusy(false) }
@@ -182,6 +259,7 @@ export function Library({ me, config }) {
       if (file.size > 6_000_000) throw new Error(t('libImportTooBig'))
       const result = await post(`/api/library/collections/${current}/import`, { text: await readExport(file), filename: file.name })
       await Promise.all([loadItems(), loadCollections()])
+      if (currentCollection.current !== current) return
       const reasons = ['untitled', 'too-many', 'limit', 'invalid'].map(reason => [reason, result.skipped.filter(entry => entry.reason === reason).length]).filter(([, count]) => count)
       setNotice([
         t('libImportDone').replace('{added}', result.added).replace('{existing}', result.existing),
@@ -201,13 +279,6 @@ export function Library({ me, config }) {
     } catch (problem) { setError(problem.message) }
   }
 
-  async function renameCollection() {
-    const name = prompt(t('rename'), collection.name)
-    if (!name?.trim()) return
-    await patch(`/api/library/collections/${current}`, { name: name.trim() }).catch(problem => setError(problem.message))
-    loadCollections()
-  }
-
   // A shared collection is joined by the person asked, never put in their library for them.
   async function answerInvitation(entry, join) {
     try {
@@ -219,17 +290,23 @@ export function Library({ me, config }) {
   }
 
   async function deleteCollection() {
-    if (!confirm(t('libDeleteCollection').replace('{name}', collection.name))) return
-    await del(`/api/library/collections/${current}`).catch(problem => setError(problem.message))
+    await del(`/api/library/collections/${current}`)
     setCurrent(null)
-    loadCollections()
+    await loadCollections()
   }
 
   return (
-    <div className="page">
+    <div className="page library-page">
       <Header me={me} config={config} />
+      {collectionDialog === 'rename' && collection && <NameDialog label={t('rename')} action={t('libSave')} initial={collection.name}
+        onClose={() => setCollectionDialog(null)} onSave={async name => { await patch(`/api/library/collections/${current}`, { name }); await loadCollections() }} />}
+      {collectionDialog === 'delete' && collection && <ConfirmAction title={t('libDeleteCollection').replace('{name}', collection.name)}
+        action={t('delete')} onConfirm={deleteCollection} onClose={() => setCollectionDialog(null)} />}
       <main className="library">
-        <aside className="library-side">
+        <button className="library-side-toggle" aria-expanded={filtersOpen} aria-controls="collection-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+          <SlidersHorizontal size={15} />{t('uxFilters')}{invitations.length > 0 && <span className="badge">{invitations.length}</span>}
+        </button>
+        <aside id="collection-filters" className={`library-side${filtersOpen ? ' expanded' : ''}`}>
           <div className="library-side-head"><LibraryIcon size={16} /><span className="serif big">{t('library')}</span></div>
           {invitations.length > 0 && (
             <div className="library-invites">
@@ -244,8 +321,8 @@ export function Library({ me, config }) {
             </div>
           )}
           {collections?.map(entry => (
-            <button key={entry.id} className={`library-collection ${entry.id === current ? 'active' : ''}`} onClick={() => setCurrent(entry.id)}>
-              <span className="grow ellipsis">{entry.personal ? t('libPersonal') : entry.name}</span>
+            <button key={entry.id} className={`library-collection ${entry.id === current ? 'active' : ''}`} aria-pressed={entry.id === current} onClick={() => { setFiltersOpen(false); setCurrent(entry.id) }}>
+              <Folder size={15} /><span className="grow ellipsis">{entry.personal ? t('libPersonal') : entry.name}</span>
               {entry.members > 1 && <Users size={12} className="muted" />}
               <span className="muted small">{entry.items}</span>
             </button>
@@ -288,51 +365,67 @@ export function Library({ me, config }) {
                   {BIB_TARGETS.map(option => <option key={option.id} value={option.id}>{targetName(option, lang)}</option>)}
                 </select>
                 <a className="button small ghost" href={`/api/library/collections/${current}/export.jsonld`} title={t('libExportGraph')}>JSON-LD</a>
-                {!collection.personal && collection.role === 'owner' && <button className="ghost small" onClick={renameCollection}>{t('rename')}</button>}
-                {!collection.personal && collection.role === 'owner' && <button className="ghost small danger" onClick={deleteCollection}><Trash2 size={14} /></button>}
+                {!collection.personal && collection.role === 'owner' && <button className="ghost small" onClick={() => setCollectionDialog('rename')}>{t('rename')}</button>}
+                {!collection.personal && collection.role === 'owner' && <button className="ghost small danger" aria-label={t('delete')} onClick={() => setCollectionDialog('delete')}><Trash2 size={14} /></button>}
               </div>
             </div>
           )}
           {showMembers && collection && <Members collection={collection} me={me} onChange={loadCollections} onLeft={() => { setCurrent(null); loadCollections() }} />}
           {canEdit && (
             <form className="library-add" onSubmit={add}>
-              <input value={adding} onChange={event => setAdding(event.target.value)} placeholder={t('libAddHint')} title={t('libAddPlaceholder')} />
-              <button className="primary" disabled={busy || !adding.trim()}><Plus size={15} />{t('libAdd')}</button>
+              <Link2 size={17} className="muted" />
+              <input ref={addInput} aria-label={t('libAddHint')} value={adding} onChange={event => setAdding(event.target.value)} placeholder={t('libAddHint')} title={t('libAddPlaceholder')} />
+              <button className="primary" disabled={busy || !adding.trim()}><Plus size={15} />{busy ? t('uxSaving') : t('libAdd')}</button>
             </form>
           )}
-          {error && <div className="error-box">{error}</div>}
-          {notice && <div className="notice-box">{notice}</div>}
+          {error && <div className="error-box" role="alert">{error}</div>}
+          {notice && <div className="notice-box library-notice" role="status"><span className="grow">{notice}</span><button className="ghost tiny" aria-label={t('uxClose')} onClick={() => setNotice('')}><X size={14} /></button></div>}
           <div className="library-filter">
-            <div className="library-search"><Search size={14} className="muted" /><input ref={searchInput} value={query} onChange={event => setQuery(event.target.value)} placeholder={t('libSearch')} />{(smart || tag) && <button className="chip accent lib-active-filter" onClick={() => { setSmart(''); setTag('') }}>{tag || t(`libFilter${smart[0].toUpperCase()}${smart.slice(1)}`)} <X size={10} /></button>}</div>
+            <div className="library-search">
+              <Search size={16} className="muted" />
+              <input ref={searchInput} type="search" aria-label={t('libSearch')} aria-keyshortcuts="/ Meta+k Control+k" value={query}
+                onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); setQuery('') } }}
+                onChange={event => setQuery(event.target.value)} placeholder={t('libSearch')} />
+              {query ? <button className="ghost tiny" aria-label={t('uxClear')} onClick={() => { setQuery(''); searchInput.current.focus() }}><X size={14} /></button> : <kbd>/</kbd>}
+            </div>
+            <div className="segmented">
+              {[['list', 'list', List], ['table', 'libCompare', Table2], ['graph', 'graph', Network], ['map', 'libPaperMap', Waypoints]].map(([id, key, Icon]) =>
+                <button key={id} className={view === id ? 'on' : ''} title={t(key)} aria-label={t(key)} aria-pressed={view === id} onClick={() => setView(id)}>
+                  <Icon size={15} /><span>{t(key)}</span>
+                </button>)}
+            </div>
+          </div>
+          <div className="library-kinds">
             {['', ...ITEM_KINDS].map(value => (
-              <button key={value || 'all'} className={`chip-button ${kind === value ? 'active' : ''}`} onClick={() => setKind(value)}>
+              <button key={value || 'all'} aria-pressed={kind === value} className={`chip-button ${kind === value ? 'active' : ''}`} onClick={() => setKind(value)}>
                 {t(value ? `libKind_${value}` : 'libAll')}
               </button>
             ))}
-            <div className="segmented">
-              <button className={view === 'list' ? 'on' : ''} title={t('list')} onClick={() => setView('list')}><List size={14} /></button>
-              <button className={view === 'table' ? 'on' : ''} title={t('libCompare')} onClick={() => setView('table')}><Table2 size={14} /></button>
-              <button className={view === 'graph' ? 'on' : ''} title={t('graph')} onClick={() => setView('graph')}><Network size={14} /></button>
-              <button className={view === 'map' ? 'on' : ''} title={t('libPaperMap')} onClick={() => setView('map')}><Waypoints size={14} /></button>
-            </div>
+            {(smart || tag) && <button className="chip accent lib-active-filter" onClick={() => { setSmart(''); setTag('') }}>{tag || t(`libFilter${smart[0].toUpperCase()}${smart.slice(1)}`)} <X size={11} /></button>}
+            {filtered && <button className="ghost small" onClick={resetFilters}>{t('uxReset')}</button>}
           </div>
           {picked.length > 0 && view === 'list' && (
             <BulkBar items={picked} collections={collections ?? []} collectionId={current} canEdit={canEdit} onClear={() => setChecked(new Set())}
               onChanged={async () => { await Promise.all([loadItems(), loadCollections()]) }} onNotice={setNotice} onError={setError} />
           )}
           <div className="library-body">
-            {view === 'map' ? <PaperMap collection={collection} items={items} local={local} selected={selected} onSelect={setSelected} canEdit={canEdit} onChanged={loadItems} onError={setError} />
+            {view === 'map' ? <PaperMap key={current} collection={collection} items={items} filteredItems={filtered ? visible : null} local={local} selected={selected} onSelect={setSelected} canEdit={canEdit} onChanged={loadItems} onError={setError} />
             : view === 'table' ? <AspectTable collection={collection} items={visible} selected={selected} onSelect={setSelected} canEdit={canEdit} onAspects={loadCollections} onError={setError} />
             : view === 'graph' ? <LibraryGraph items={visible} links={links} aspects={collection?.aspects ?? []} selected={selected} onSelect={setSelected} t={t} /> : (
-            <LibraryTable items={visible} selected={selected} onSelect={setSelected} checked={checked} onChecked={setChecked} sort={sort} onSort={setSort} local={local}
-              empty={collections ? (items.length === 0 ? t('libEmpty') : t('refsNoMatch')) : ''} />
+            <LibraryTable onRead={read}
+              onReset={filtered ? resetFilters : canEdit ? () => addInput.current?.focus() : null} filtered={filtered}
+              drafts={drafts} items={visible} selected={selected} onSelect={setSelected} checked={checked} onChecked={setChecked} sort={sort} reversed={reversed} onSort={sortBy} local={local}
+              empty={collections ? (items.length === 0 && !filtered ? t('libEmpty') : t('refsNoMatch')) : ''} />
             )}
             {active && (
-              <ItemDetail key={active.id} item={active} items={items} links={links} collections={collections} aspects={collection?.aspects ?? []} extraction={features?.extractions ? { ...features.extractions, aiRemaining: features.aiRemaining } : null} onUsage={loadCollections} canEdit={canEdit} localPdf={local[active.key]}
+              <DetailPane compact={compact} title={active.title} onClose={() => setSelected(null)}>
+              <ItemDetail onRead={read} compact={compact} onClose={() => setSelected(null)} draft={drafts[active.id]}
+                updateDraft={(fields, expected) => updateDraft(active.id, fields, expected)} key={active.id} item={active} items={items} links={links} collections={collections} aspects={collection?.aspects ?? []} extraction={features?.extractions ? { ...features.extractions, aiRemaining: features.aiRemaining } : null} onUsage={loadCollections} canEdit={canEdit} localPdf={local[active.key]}
                 onLocal={async () => bridge?.library && setLocal(await bridge.library.status(items.filter(entry => entry.kind !== 'concept').map(entry => entry.key)))}
                 onChanged={async () => { await Promise.all([loadItems(), loadCollections()]) }}
-                onDeleted={async () => { setSelected(null); await Promise.all([loadItems(), loadCollections()]) }}
+                onDeleted={async () => { updateDraft(active.id, null); setSelected(null); await Promise.all([loadItems(), loadCollections()]) }}
                 onError={setError} onNotice={setNotice} />
+              </DetailPane>
             )}
           </div>
         </section>
@@ -341,21 +434,34 @@ export function Library({ me, config }) {
   )
 }
 
-function ItemDetail({ item, items, links, collections, aspects, extraction, onUsage, canEdit, localPdf, onLocal, onChanged, onDeleted, onError, onNotice }) {
+function ItemDetail({ onRead, compact, onClose, draft, updateDraft, item, items, links, collections, aspects, extraction, onUsage, canEdit, localPdf, onLocal, onChanged, onDeleted, onError, onNotice }) {
   const { t } = useI18n()
-  const [form, setForm] = useState(() => ({
+  const initial = {
     kind: item.kind, title: item.title, authors: (item.authors ?? []).join('; '), date: item.date ?? '', venue: item.venue ?? '',
     url: item.url ?? '', tags: (item.tags ?? []).join(', '), note: item.note ?? '',
     type: item.type ?? '', publisher: item.publisher ?? '', volume: item.volume ?? '', issue: item.issue ?? '', pages: item.pages ?? '', place: item.place ?? '', edition: item.edition ?? '',
-  }))
-  const [dirty, setDirty] = useState(false)
+  }
+  const form = { ...initial, ...draft }
+  const dirty = Boolean(draft)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [linkForm, setLinkForm] = useState({ kind: 'related', to: '' })
-  const set = (field, value) => { setForm(old => ({ ...old, [field]: value })); setDirty(true) }
+  function set(field, value) {
+    setSaved(false)
+    setSaveError('')
+    const fields = { ...draft, [field]: value }
+    if (value === initial[field]) delete fields[field]
+    updateDraft(fields)
+  }
   const others = items.filter(other => other.id !== item.id)
   const titleOf = itemId => items.find(other => other.id === itemId)?.title ?? '?'
   const related = links.filter(edge => edge.from === item.id || edge.to === item.id)
 
   async function save() {
+    if (saving || !form.title.trim() || !canEdit) return false
+    setSaving(true)
+    setSaveError('')
     try {
       // A new title can be a new identity (an item with no DOI, arXiv id or link): the PDF on this computer follows it.
       await followIdentity(await patch(`/api/library/items/${item.id}`, {
@@ -365,15 +471,15 @@ function ItemDetail({ item, items, links, collections, aspects, extraction, onUs
         // Only a paper has a type and what goes with it; an empty value clears the field.
         ...(form.kind === 'paper' ? { type: form.type, publisher: form.publisher.trim(), volume: form.volume.trim(), issue: form.issue.trim(), pages: form.pages.trim(), place: form.place.trim(), edition: form.edition.trim() } : {}),
       }))
-      setDirty(false)
-      onChanged()
-    } catch (problem) { onError(problem.message) }
+      await onChanged()
+      updateDraft(null, draft)
+      setSaved(true)
+      return true
+    } catch (problem) { setSaveError(problem.message); return false }
+    finally { setSaving(false) }
   }
 
-  async function remove() {
-    if (!confirm(t('libDeleteItem'))) return
-    try { await del(`/api/library/items/${item.id}`); onDeleted() } catch (problem) { onError(problem.message) }
-  }
+  const [deleting, setDeleting] = useState(false)
 
   async function copyTo(collectionId) {
     if (!collectionId) return
@@ -394,11 +500,16 @@ function ItemDetail({ item, items, links, collections, aspects, extraction, onUs
     try { await del(`/api/library/collections/${item.collectionId}/links`, { kind: edge.kind, from: edge.from, to: edge.to }); onChanged() } catch (problem) { onError(problem.message) }
   }
 
-  const readOnly = !canEdit
+  const readOnly = !canEdit || saving
   // A paper saved before types existed shows its volume, issue and pages if it has any.
   const typeFields = form.kind !== 'paper' ? null : TYPE_FIELDS[form.type] ?? (item.volume || item.issue || item.pages ? TYPE_FIELDS.article : null)
   return (
-    <aside className="library-detail card">
+    <aside className="library-detail card" onKeyDown={event => {
+      if (canEdit && dirty && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); save() }
+    }}>
+      {deleting && <ConfirmAction title={t('libDeleteItem')} detail={item.title} action={t('delete')} onClose={() => setDeleting(false)}
+        onConfirm={async () => { await del(`/api/library/items/${item.id}`); await onDeleted() }} />}
+      <button className="ghost library-back" onClick={onClose}><X size={15} />{t('uxBackList')}</button>
       <div className="row gap-s library-detail-head">
         <select className="small" value={form.kind} disabled={readOnly} onChange={event => set('kind', event.target.value)}>
           {ITEM_KINDS.map(value => <option key={value} value={value}>{t(`libOne_${value}`)}</option>)}
@@ -412,7 +523,7 @@ function ItemDetail({ item, items, links, collections, aspects, extraction, onUs
         {item.site && <span className="chip">{siteLabel[item.site] ?? item.site}</span>}
         {/* The two buttons keep together when the line is too short for everything. */}
         <span className="row gap-s library-detail-actions">
-          {item.kind !== 'concept' && <button className="small primary" onClick={() => navigate(`/library/read/${item.id}`)}><BookOpenText size={14} />{t('libRead')}</button>}
+          {item.kind !== 'concept' && <button className="small primary" disabled={saving || (dirty && !form.title.trim())} onClick={async () => { if (!dirty || await save()) onRead(item.id) }}><BookOpenText size={14} />{dirty ? t('uxSaveRead') : t('libRead')}</button>}
           {item.url && <a className="button small ghost" href={item.url} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} />{t('open')}</a>}
         </span>
       </div>
@@ -422,7 +533,7 @@ function ItemDetail({ item, items, links, collections, aspects, extraction, onUs
         </select>
       )}
       {bridge?.library && item.kind !== 'concept' && <LocalPdf item={item} local={localPdf} onChange={onLocal} onError={onError} />}
-      <textarea className="library-title-input serif" rows={2} value={form.title} readOnly={readOnly} onChange={event => set('title', event.target.value)} />
+      <textarea aria-label={t('libColTitle')} className="library-title-input serif" rows={2} value={form.title} readOnly={readOnly} onChange={event => set('title', event.target.value)} />
       {item.kind !== 'concept' && <CiteCard item={item} canEdit={canEdit} onChanged={onChanged} onNotice={onNotice} onError={onError} />}
       <label>{t('libAuthors')}<input value={form.authors} readOnly={readOnly} onChange={event => set('authors', event.target.value)} /></label>
       <div className="row gap">
@@ -452,16 +563,19 @@ function ItemDetail({ item, items, links, collections, aspects, extraction, onUs
           {item.pdfUrl && <span className="chip" title={item.pdfUrl}>PDF · {t('libPdfLocal')}</span>}
         </div>
       )}
-      {item.quote && <blockquote className="library-quote">{item.quote}</blockquote>}
-      {(item.abstract || item.excerpt) && <details open={!item.abstract || item.kind !== 'paper'}><summary className="small muted">{item.abstract ? t('libAbstract') : t('libExcerpt')}</summary><p className="library-text">{item.abstract || item.excerpt}</p></details>}
-      {item.images?.length > 0 && <div className="library-images">{item.images.slice(0, 4).map(src => <img key={src} src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />)}</div>}
+      <ClippedContent item={item} />
       <label>{t('libTags')}<input value={form.tags} readOnly={readOnly} placeholder="nlp, agents" onChange={event => set('tags', event.target.value)} /></label>
       <label>{t('libNote')}<textarea rows={4} value={form.note} readOnly={readOnly} onChange={event => set('note', event.target.value)} /></label>
       {canEdit && (
-        <div className="row gap-s">
-          <button className="primary small" disabled={!dirty || !form.title.trim()} onClick={save}>{t('libSave')}</button>
-          <span className="grow" />
-          <button className="ghost small danger" onClick={remove}><Trash2 size={14} />{t('delete')}</button>
+        <div className="library-save">
+          {saveError && <div role="alert" className="error-box small">{saveError}</div>}
+          <div className="row gap-s wrap">
+            <button className="primary small" disabled={!dirty || saving || !form.title.trim()} onClick={save}>{saving ? t('uxSaving') : t('libSave')}</button>
+            <span className="small muted" role="status">{dirty ? t('uxUnsaved') : saved ? t('uxSaved') : ''}</span>
+            {dirty && <button className="tiny ghost" disabled={saving} onClick={() => { updateDraft(null); setSaveError('') }}>{t('uxDiscard')}</button>}
+            <span className="grow" />
+            <button className="ghost small danger" disabled={saving} onClick={() => setDeleting(true)}><Trash2 size={14} />{t('delete')}</button>
+          </div>
         </div>
       )}
 
@@ -592,6 +706,7 @@ function LocalPdf({ item, local, onChange, onError }) {
  * Each answer shows its evidence; quotes not found in the text are flagged.
  */
 export function Suggestions({ item, extraction = null, onApplied, onUsed = null, onError, getText = null }) {
+  const extractionLimit = slot('extractionLimit')
   const { t, lang } = useI18n()
   const [state, setState] = useState(null) // null | 'choose' | 'loading' | result
   const [chosen, setChosen] = useState(new Set())
@@ -991,7 +1106,42 @@ function ZoteroImport({ collection, canEdit, onChange }) {
 
 function ClipperCard() {
   const { t } = useI18n()
-  return <div className="lib-side-line small muted" title={t('libClipperTip')}><Puzzle size={13} />{t('libClipperShort')}</div>
+  const [open, setOpen] = useState(false)
+  const [safari, setSafari] = useState(() => /Macintosh.*Version\/[^ ]+ Safari\//.test(navigator.userAgent))
+  return <>
+    <button className="lib-side-line ghost small" onClick={() => setOpen(true)} title={t('libClipperTip')}>
+      <Puzzle size={14} />{t('libClipperShort')}<Download size={13} />
+    </button>
+    {open && <Modal label={t('libClipperShort')} onClose={() => setOpen(false)}>
+      <div className="modal clip-guide">
+        <div className="row gap"><Puzzle size={20} /><h3 className="grow">{t('libClipperShort')}</h3>
+          <button className="ghost" aria-label={t('close')} onClick={() => setOpen(false)}><X size={16} /></button>
+        </div>
+        <p>{t('libClipperTip')}</p>
+        <div className="segmented">
+          <button className={!safari ? 'on' : ''} aria-pressed={!safari} onClick={() => setSafari(false)}>Chrome / Edge</button>
+          <button className={safari ? 'on' : ''} aria-pressed={safari} onClick={() => setSafari(true)}>Safari · macOS</button>
+        </div>
+        <a className="button primary" download="miraleaf-clipper.zip" href="/miraleaf-clipper.zip"><Download size={15} />{t(safari ? 'libSafariDownload' : 'libClipperDownload')}</a>
+        {safari ? <>
+          <ol>
+            <li>{t('libSafariDeveloper')}</li>
+            <li>{t('libSafariTemporary')}</li>
+            <li>{t('libSafariServer')} <code>{location.origin}</code></li>
+          </ol>
+          <p className="small muted">{t('libSafariLifetime')}</p>
+          <details><summary>{t('libSafariApp')}</summary><p>{t('libSafariEnable')}</p></details>
+        </> : <>
+          <ol>
+            <li>{t('libClipperInstall')} <code>chrome://extensions</code> / <code>edge://extensions</code></li>
+            <li>{t('libClipperLoad')}</li>
+            <li>{t('libClipperServer')} <code>{location.origin}</code></li>
+          </ol>
+          <p className="small muted">{t('libClipperUse')}</p>
+        </>}
+      </div>
+    </Modal>}
+  </>
 }
 
 /**

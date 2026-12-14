@@ -21,7 +21,8 @@
     "build": "vite build",
     "start": "node bin/server.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
-    "test:e2e": "playwright test -c e2e/playwright.config.mjs",
+    "test:e2e": "node e2e/run.mjs",
+    "test:e2e:docker": "bash e2e/docker.sh",
     "admin": "node bin/miraleaf.mjs",
     "build:extension": "node extension/build.mjs",
     "build:safari": "node extension/build.mjs --safari extension/safari"

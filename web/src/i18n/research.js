@@ -3,7 +3,9 @@ export default {
   zh: {
     // AI use
     aiUse: 'AI 使用', aiUseNone: '还没有 AI 使用记录', aiUseAccepted: '接受', aiUseRejected: '拒绝', aiUseWords: '字', aiUseComments: '评论',
-    aiUseStyle_venue: '会议 / 期刊', aiUseStyle_guide: '指南 3.0', aiUseStyle_journal: '中文期刊', aiUseCopy: '复制声明', aiUseCopied: '已复制',
+    aiUseStyle_venue: '会议 / 期刊', aiUseStyle_guide: '指南 3.0', aiUseStyle_journal: '中文期刊', aiUseStyle_thesis: '学位论文', aiUseCopy: '复制声明', aiUseCopied: '已复制',
+    aiUseUrl: '官方网址', aiUseParams: '参数设置（未调整写“默认设置”）', aiUseElsewhere: '在 Miraleaf 之外用过的 AI（没有写“无”）', aiUseSave: '保存',
+    aiUsePage_record: '过程记录', aiUsePage_thesis: '学位论文材料', aiUsePage_dossier: '会议审查材料',
     // reference audit
     auditRun: '核对', auditRunning: '核对中…', auditAgain: '重新核对', auditConfirm: '确认无误', auditUnconfirm: '取消确认', auditFix: '用记录替换',
     audit_verified: '已核实', audit_mismatch: '与记录不符', audit_hijacked: '标识符属于他文', 'audit_not-found': '查不到', audit_unverifiable: '无法自动核对', audit_confirmed: '已人工确认', audit_unchecked: '未核对',
@@ -18,7 +20,9 @@ export default {
   },
   en: {
     aiUse: 'AI use', aiUseNone: 'No AI use recorded yet', aiUseAccepted: 'accepted', aiUseRejected: 'rejected', aiUseWords: 'words', aiUseComments: 'comments',
-    aiUseStyle_venue: 'Venue', aiUseStyle_guide: 'Guide 3.0', aiUseStyle_journal: 'CN journal', aiUseCopy: 'Copy statement', aiUseCopied: 'Copied',
+    aiUseStyle_venue: 'Venue', aiUseStyle_guide: 'Guide 3.0', aiUseStyle_journal: 'CN journal', aiUseStyle_thesis: 'Thesis (CN)', aiUseCopy: 'Copy statement', aiUseCopied: 'Copied',
+    aiUseUrl: 'Official address', aiUseParams: 'Settings (“default” if unchanged)', aiUseElsewhere: 'AI used outside Miraleaf (“none” if none)', aiUseSave: 'Save',
+    aiUsePage_record: 'Record', aiUsePage_thesis: 'Thesis pack', aiUsePage_dossier: 'Venue dossier',
     auditRun: 'Audit', auditRunning: 'Auditing…', auditAgain: 'Audit again', auditConfirm: 'Confirm', auditUnconfirm: 'Unconfirm', auditFix: 'Use record',
     audit_verified: 'Verified', audit_mismatch: 'Differs from record', audit_hijacked: 'Identifier is another paper\'s', 'audit_not-found': 'Not found', audit_unverifiable: 'Cannot be looked up', audit_confirmed: 'Confirmed by hand', audit_unchecked: 'Not checked',
     fileOffer: 'File', fileNew: 'New file', fileReplaces: 'Replaces the file', fileRun: 'Run', fileAccept: 'Accept', fileReject: 'Reject', fileCurrent: 'Now', fileOffered: 'Offered',

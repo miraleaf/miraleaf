@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Bot, Check, Copy, Download, FileDiff, GitPullRequestArrow, Loader2, MessageSquareText, Plus, Scissors, Trash2, X } from 'lucide-react'
 import { api, del, get, patch, post, relativeTime } from '../../api.js'
 import { localize, useI18n } from '../../i18n.js'
 import { canMark, markedManuscript } from '../../desktop.js'
 import { useTexProgress } from '../../texProgress.js'
 import { parseReviews } from '@shared/revision.js'
+import { useSubmissionDraft } from './useSubmissionDraft.js'
 import './revision.css'
 
 /** Rows a textarea needs to show its text, within bounds. */
@@ -15,18 +16,22 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (all, key) => values[k
 const pointInstruction = (point, round) => `This thread is point ${point.label} of the journal's reviews (revision round "${round.title}"). Find the passage it concerns and decide what should change. If the paper should change, propose it with propose_edit with comment_id set to this thread; if it needs an experiment or a decision only the authors can make, say so under the thread instead. Then write the authors' response for the letter with revision_respond (point "${point.label}"): what was done and where, written as it will stand in the letter once your proposal is accepted (no "proposed" or "pending" in it).`
 
 /** The form a decision letter goes through: paste, split into reviewers and points, correct, import. */
-function ImportForm({ projectId, versions, suggested, onDone, onCancel }) {
+function ImportForm({ drafts, projectId, versions, suggested, onDone, onCancel }) {
   const { t } = useI18n()
-  const [title, setTitle] = useState(suggested)
-  const [versionId, setVersionId] = useState(versions.find(version => !version.auto)?.id ?? '')
-  const [journal, setJournal] = useState('')
-  const [manuscript, setManuscript] = useState('')
-  const [text, setText] = useState('')
-  const [parsed, setParsed] = useState(null)
+  const [title, setTitle] = useState(drafts.import?.title ?? suggested)
+  const [versionId, setVersionId] = useState(drafts.import?.versionId ?? versions.find(version => !version.auto)?.id ?? '')
+  const [journal, setJournal] = useState(drafts.import?.journal ?? '')
+  const [manuscript, setManuscript] = useState(drafts.import?.manuscript ?? '')
+  const [text, setText] = useState(drafts.import?.text ?? '')
+  const [parsed, setParsed] = useState(drafts.import?.parsed ?? null)
+  useEffect(() => {
+    drafts.import = { title, versionId, journal, manuscript, text, parsed }
+  }, [drafts, title, versionId, journal, manuscript, text, parsed])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const count = parsed?.reviewers.reduce((sum, reviewer) => sum + reviewer.points.filter(point => point.text.trim()).length, 0) ?? 0
 
+  const tooLong = parsed && (parsed.letter.length > 40_000 || parsed.reviewers.some(reviewer => reviewer.points.some(point => point.text.trim().length > 7000)))
   const change = (ri, pi, value) => setParsed(state => ({ ...state, reviewers: state.reviewers.map((reviewer, r) => r !== ri ? reviewer : { ...reviewer, points: reviewer.points.map((point, p) => p !== pi ? point : { ...point, text: value }) }) }))
   const drop = (ri, pi) => setParsed(state => ({ ...state, reviewers: state.reviewers.map((reviewer, r) => r !== ri ? reviewer : { ...reviewer, points: reviewer.points.filter((point, p) => p !== pi) }).filter(reviewer => reviewer.points.length) }))
   const join = (ri, pi) => setParsed(state => ({ ...state, reviewers: state.reviewers.map((reviewer, r) => r !== ri ? reviewer : { ...reviewer, points: reviewer.points.flatMap((point, p) => p === pi ? [] : p === pi - 1 ? [{ ...point, text: `${point.text}\n\n${reviewer.points[pi].text}` }] : [point]) }) }))
@@ -36,8 +41,8 @@ function ImportForm({ projectId, versions, suggested, onDone, onCancel }) {
     setBusy(true)
     setError('')
     try {
-      const reviewers = parsed.reviewers.map(reviewer => ({ name: reviewer.name.trim() || t('revReviewer'), editor: Boolean(reviewer.editor), points: reviewer.points.filter(point => point.text.trim()).map(point => ({ text: point.text.trim().slice(0, 7000), ...(point.section ? { section: point.section } : {}) })) })).filter(reviewer => reviewer.points.length)
-      onDone(await post(`/api/projects/${projectId}/revisions`, { title: title.trim() || suggested, versionId: versionId || null, journal: journal.trim(), manuscript: manuscript.trim(), letter: parsed.letter.slice(0, 40_000), reviewers }))
+      const reviewers = parsed.reviewers.map(reviewer => ({ name: reviewer.name.trim() || t('revReviewer'), editor: Boolean(reviewer.editor), points: reviewer.points.filter(point => point.text.trim()).map(point => ({ text: point.text.trim(), ...(point.section ? { section: point.section } : {}) })) })).filter(reviewer => reviewer.points.length)
+      onDone(await post(`/api/projects/${projectId}/revisions`, { title: title.trim() || suggested, versionId: versionId || null, journal: journal.trim(), manuscript: manuscript.trim(), letter: parsed.letter, reviewers }))
     } catch (problem) { setError(problem.message) } finally { setBusy(false) }
   }
 
@@ -78,11 +83,12 @@ function ImportForm({ projectId, versions, suggested, onDone, onCancel }) {
               ))}
             </div>
           ))}
+          {tooLong && <div className="error-box small" role="alert">{t('revTooLong')}</div>}
           {error && <div className="error-box small">{error}</div>}
           <div className="row gap-s">
             <button className="small" onClick={() => setParsed(null)}>{t('cancel')}</button>
             <span className="grow" />
-            <button className="small primary" disabled={!count || busy} onClick={submit}>{busy ? <Loader2 size={12} className="spin" /> : <Check size={12} />}{fill(t('revImport'), { n: count })}</button>
+            <button className="small primary" disabled={!count || tooLong || busy} onClick={submit}>{busy ? <Loader2 size={12} className="spin" /> : <Check size={12} />}{fill(t('revImport'), { n: count })}</button>
           </div>
         </>
       )}
@@ -150,24 +156,19 @@ function MarkedRow({ projectId, round, versions, canEdit, hasDesktop, onChanged 
   )
 }
 
-function Point({ projectId, point, round, canEdit, onSaved, onJump, onOpenPanel, onOpenThread, onError }) {
+function Point({ letter, projectId, point, round, canEdit, onSaved, onJump, onOpenPanel, onOpenThread, onError }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(null)
   const [asking, setAsking] = useState(false)
   // Changes made by hand since the submitted version that this point does not quote yet (null: the list is closed).
   const [pick, setPick] = useState(null)
-  const value = draft ?? point.response
+  const value = letter.fields.get(point.id) ?? point.response
   const act = async request => { try { onSaved(await request) } catch (problem) { onError(problem.message) } }
   async function togglePick() {
     if (pick) { setPick(null); return }
     try { setPick((await get(`/api/projects/${projectId}/revisions/${round.id}/changes`)).filter(change => !change.points.includes(point.id))) } catch (problem) { onError(problem.message) }
   }
 
-  async function save() {
-    if (draft === null || draft === point.response) { setDraft(null); return }
-    try { onSaved(await patch(`/api/projects/${projectId}/revision-points/${point.id}`, { response: draft })); setDraft(null) } catch (problem) { onError(problem.message) }
-  }
   async function askAgent() {
     setAsking(true)
     try { await post(`/api/projects/${projectId}/comments/${point.commentId}/agent`, { instruction: pointInstruction(point, round) }); onOpenPanel('agent') } catch (problem) { onError(problem.message) } finally { setAsking(false) }
@@ -184,11 +185,12 @@ function Point({ projectId, point, round, canEdit, onSaved, onJump, onOpenPanel,
         {point.commentId && <button className="tiny ghost" title={t('revThread')} onClick={() => onOpenThread(point.commentId)}><MessageSquareText size={13} />{point.replies || ''}</button>}
         {canEdit && <button className={`tiny ghost ${pick ? 'on' : ''}`} title={t('revQuote')} onClick={togglePick}><FileDiff size={13} /></button>}
         {canEdit && point.commentId && <button className="tiny ghost" title={t('agent')} disabled={asking} onClick={askAgent}>{asking ? <Loader2 size={13} className="spin" /> : <Bot size={13} />}</button>}
-        {canEdit && <button className="tiny ghost" title={t('delete')} onClick={async () => { try { onSaved(await del(`/api/projects/${projectId}/revision-points/${point.id}`)) } catch (problem) { onError(problem.message) } }}><Trash2 size={12} /></button>}
+        {canEdit && <button className="tiny ghost" title={t('delete')} onClick={async () => { if (!window.confirm(t('revDeletePoint')) || !await letter.save()) return; try { onSaved(await del(`/api/projects/${projectId}/revision-points/${point.id}`)) } catch (problem) { onError(problem.message) } }}><Trash2 size={12} /></button>}
       </div>
       <p className={`rev-text ${open ? '' : 'clamp'}`} onClick={() => setOpen(!open)}>{point.text}</p>
       <textarea className="small" rows={rowsFor(value)} placeholder={t('revResponse')} disabled={!canEdit} value={value}
-        onChange={event => setDraft(event.target.value)} onBlur={save} />
+        aria-label={`${point.label} · ${t('revResponse')}`}
+        onChange={event => letter.change(point.id, event.target.value)} onBlur={letter.save} />
       {point.changes.map(change => (
         <div key={change.id} className="rev-change">
           <span className="row gap-s small muted">
@@ -216,14 +218,25 @@ function Point({ projectId, point, round, canEdit, onSaved, onJump, onOpenPanel,
 }
 
 /** Revision rounds: the reviewers' points of a decision letter, the marked-up manuscript, the response letter. */
-export function RevisionTab({ projectId, canEdit, hasDesktop, comments = [], proposals = [], refreshKey, onJump, onOpenPanel, onOpenThread, onAskAgent }) {
+export function RevisionTab({ submissionDrafts, projectId, canEdit, hasDesktop, comments = [], proposals = [], refreshKey, onJump, onOpenPanel, onOpenThread, onAskAgent }) {
   const { t } = useI18n()
   const store = `miraleaf.revision.${projectId}`
   const [rounds, setRounds] = useState(null)
   const [roundId, setRoundId] = useState(() => { try { return localStorage.getItem(store) } catch { return null } })
   const [round, setRound] = useState(null)
   const [versions, setVersions] = useState([])
-  const [importing, setImporting] = useState(false)
+  const [importing, setImporting] = useState(Boolean(submissionDrafts.import))
+  const request = useRef(0)
+  const accept = useCallback(updated => {
+    ++request.current
+    setRound(current => current?.id === updated.id ? updated : current)
+  }, [])
+  const base = `/api/projects/${projectId}`
+  const id = round?.id
+  const letter = useSubmissionDraft(submissionDrafts.queues, id, (key, text) =>
+    key === 'opening' || key === 'closing'
+      ? patch(`${base}/revisions/${id}`, { [key]: text })
+      : patch(`${base}/revision-points/${key}`, { response: text }), accept)
   const [adding, setAdding] = useState(null)
   const [copied, setCopied] = useState(false)
   const [wording, setWording] = useState(false)
@@ -231,25 +244,41 @@ export function RevisionTab({ projectId, canEdit, hasDesktop, comments = [], pro
   // A point's state lives in its thread and in the proposals that answer it: follow both.
   const signature = useMemo(() => `${comments.map(comment => `${comment.id}${comment.resolved ? 1 : 0}${comment.replies?.length ?? 0}`).join('')}|${proposals.map(proposal => `${proposal.id}${proposal.status}${proposal.hunks?.length ?? 0}`).join('')}`, [comments, proposals])
 
-  const choose = id => { setRoundId(id); try { id ? localStorage.setItem(store, id) : localStorage.removeItem(store) } catch { /* private mode */ } }
+  const choose = id => { ++request.current; setAdding(null); setRoundId(id); try { id ? localStorage.setItem(store, id) : localStorage.removeItem(store) } catch { /* private mode */ } }
   const load = useCallback(async () => {
+    const ticket = ++request.current
     const [list, saved] = await Promise.all([get(`/api/projects/${projectId}/revisions`), get(`/api/projects/${projectId}/versions`)])
+    if (ticket !== request.current) return
+    const chosen = list.find(item => item.id === roundId) ?? list[0] ?? null
+    const next = chosen ? await get(`/api/projects/${projectId}/revisions/${chosen.id}`) : null
+    if (ticket !== request.current) return
+    setRound(next)
     setRounds(list)
     // Named versions first: the submitted one is among them; automatic snapshots follow.
     setVersions([...saved.filter(version => !version.auto), ...saved.filter(version => version.auto)])
-    const chosen = list.find(item => item.id === roundId) ?? list[0] ?? null
-    setRound(chosen ? await get(`/api/projects/${projectId}/revisions/${chosen.id}`) : null)
   }, [projectId, roundId])
   useEffect(() => { load().catch(problem => setError(problem.message)) }, [load, refreshKey, signature])
 
-  /** The letter as a Word file: its plainest LaTeX form, converted here in the browser like the paper itself (shared/docx). */
-  async function letterDocx() {
+  async function exportLetter(format) {
     setWording(true)
+    setError('')
     try {
-      const source = await (await api('GET', `/api/projects/${projectId}/revisions/${round.id}/letter?format=doc`, undefined, { raw: true })).text()
-      const { exportDocx, MIME } = await import('@shared/docx/index.js')
-      const { bytes } = await exportDocx({ texts: { 'letter.tex': source }, main: 'letter.tex' })
-      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bytes], { type: MIME })), download: 'response-letter.docx' })
+      if (!await letter.save()) return
+      const type = format === 'docx' ? 'doc' : format === 'copy' ? 'md' : format
+      const response = await api('GET', `/api/projects/${projectId}/revisions/${round.id}/letter?format=${type}`, undefined, { raw: true })
+      if (format === 'copy') {
+        await navigator.clipboard.writeText(await response.text())
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+        return
+      }
+      let blob
+      if (format === 'docx') {
+        const { exportDocx, MIME } = await import('@shared/docx/index.js')
+        const { bytes } = await exportDocx({ texts: { 'letter.tex': await response.text() }, main: 'letter.tex' })
+        blob = new Blob([bytes], { type: MIME })
+      } else blob = await response.blob()
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `response-letter.${format}` })
       document.body.append(link)
       link.click()
       link.remove()
@@ -257,54 +286,62 @@ export function RevisionTab({ projectId, canEdit, hasDesktop, comments = [], pro
     } catch (problem) { setError(problem.message) } finally { setWording(false) }
   }
 
-  if (!rounds) return <div className="panel-scroll" />
-  const letterUrl = format => `/api/projects/${projectId}/revisions/${round.id}/letter?format=${format}&download`
+  if (!rounds) return <div className="panel-scroll pad" role="status">{error ? <>{error} <button onClick={() => { setError(''); load().catch(problem => setError(problem.message)) }}>{t('uxRetry')}</button></> : t('uxLoading')}</div>
   // Responses are written as they will stand once their proposals are accepted: the letter says how many are still open.
   const pendingProposals = (round?.reviewers ?? []).flatMap(reviewer => reviewer.points).reduce((sum, point) => sum + (point.proposals ?? 0), 0)
-  const setMeta = async change => { try { setRound(await patch(`/api/projects/${projectId}/revisions/${round.id}`, change)) } catch (problem) { setError(problem.message) } }
 
   return (
     <div className="panel-scroll rev">
       {error && <div className="error-box small" onClick={() => setError('')}>{error}</div>}
       {(importing || !round) ? (
         canEdit
-          ? <ImportForm projectId={projectId} versions={versions} suggested={`R${rounds.length + 1}`} onCancel={round ? () => setImporting(false) : null} onDone={made => { setImporting(false); choose(made.id); setRound(made); load().catch(() => {}) }} />
+          ? <ImportForm drafts={submissionDrafts} projectId={projectId} versions={versions} suggested={`R${rounds.length + 1}`} onCancel={round ? () => { delete submissionDrafts.import; setImporting(false) } : null} onDone={made => { delete submissionDrafts.import; setImporting(false); choose(made.id); setRound(made) }} />
           : <p className="muted small">{t('revEmpty')}</p>
       ) : (
         <>
           <div className="row gap-s">
-            <select className="small grow" aria-label={t('revRound')} value={round.id} onChange={event => choose(event.target.value)}>
+            <select className="small grow" aria-label={t('revRound')} value={round.id} onChange={async event => { const id = event.target.value; if (await letter.save()) choose(id) }}>
               {rounds.map(item => <option key={item.id} value={item.id}>{item.title}{item.journal ? ` · ${item.journal}` : ''}</option>)}
             </select>
             {canEdit && <button className="small" onClick={() => setImporting(true)}><Plus size={12} />{t('revNew')}</button>}
-            {canEdit && <button className="tiny ghost" title={t('delete')} onClick={async () => { if (!window.confirm(t('revDeleteRound'))) return; await del(`/api/projects/${projectId}/revisions/${round.id}`); choose(null); setRound(null); load().catch(() => {}) }}><Trash2 size={13} /></button>}
+            {canEdit && <button className="tiny ghost" title={t('delete')} onClick={async () => {
+              if (!window.confirm(t('revDeleteRound'))) return
+              try {
+                await del(`/api/projects/${projectId}/revisions/${round.id}`)
+                submissionDrafts.queues.delete(round.id)
+                choose(null)
+                if (!roundId) await load()
+              } catch (problem) { setError(problem.message) }
+            }}><Trash2 size={13} /></button>}
           </div>
           <div className="row gap-s small">
             <span className="muted grow" data-testid="rev-progress">{fill(t('revProgress'), { a: round.answered, n: round.total, c: round.changed })}</span>
             {canEdit && <button className="small" onClick={() => onAskAgent(`Work through the revision round "${round.title}": call revision_points, and for every point that has no response yet, find the passage, propose the change with propose_edit (comment_id = the point's thread) where the paper should change, and write the authors' response with revision_respond. Points that need a new experiment or the authors' decision: say so in the response and under the thread, and change nothing.`)}><Bot size={12} />{t('revAgentAll')}</button>}
           </div>
 
-          <MarkedRow projectId={projectId} round={round} versions={versions} canEdit={canEdit} hasDesktop={hasDesktop} onChanged={() => load().catch(() => {})} />
+          <MarkedRow key={round.id} projectId={projectId} round={round} versions={versions} canEdit={canEdit} hasDesktop={hasDesktop} onChanged={() => load().catch(() => {})} />
 
           <div className="rev-block">
-            <div className="row gap-s">
+            <div className="row gap-s wrap">
               <span className="strong small">{t('revLetter')}</span>
               {pendingProposals > 0 && <button className="tiny ghost rev-flag warn" data-testid="rev-letter-pending" title={t('revLetterPending')} onClick={() => onOpenPanel('review')}><GitPullRequestArrow size={12} />{pendingProposals}</button>}
               <span className="grow" />
-              {['tex', 'md', 'txt'].map(format => <a key={format} className="button tiny" href={letterUrl(format)} download={`response-letter.${format}`}><Download size={11} />.{format}</a>)}
-              <button className="tiny" disabled={wording} onClick={letterDocx}>{wording ? <Loader2 size={11} className="spin" /> : <Download size={11} />}.docx</button>
-              <button className="tiny" onClick={async () => {
-                const text = await (await api('GET', `/api/projects/${projectId}/revisions/${round.id}/letter?format=md`, undefined, { raw: true })).text()
-                await navigator.clipboard.writeText(text)
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              }}><Copy size={11} />{copied ? t('revCopied') : t('revCopy')}</button>
+              {canEdit && <span role="status" className="small muted">{letter.pending ? t('uxSaving') : letter.fields.size ? t('uxUnsaved') : letter.saved ? t('uxSaved') : ''}</span>}
+            </div>
+            {letter.error && <div className="error-box small" role="alert">{t('revNotSaved')} {letter.error}
+              <button className="tiny" onClick={letter.save}>{t('uxRetry')}</button>
+              <button className="tiny ghost" onClick={() => letter.discard(letter.fields.keys().next().value)}>{t('uxDiscard')}</button>
+            </div>}
+            <div className="row gap-s wrap rev-downloads">
+              {['tex', 'md', 'txt', 'docx'].map(format => <button key={format} className="tiny" disabled={wording} onClick={() => exportLetter(format)}><Download size={11} />.{format}</button>)}
+              <button className="tiny" disabled={wording} onClick={() => exportLetter('copy')}><Copy size={11} />{copied ? t('revCopied') : t('revCopy')}</button>
             </div>
             {canEdit && (
-              <details className="small">
+              <details className="small" key={round.id}>
                 <summary className="muted">{t('revOpening')} / {t('revClosing')}</summary>
-                <textarea className="small" rows={3} placeholder={t('revOpening')} defaultValue={round.opening} onBlur={event => event.target.value !== round.opening && setMeta({ opening: event.target.value })} />
-                <textarea className="small" rows={2} placeholder={t('revClosing')} defaultValue={round.closing} onBlur={event => event.target.value !== round.closing && setMeta({ closing: event.target.value })} />
+                {['opening', 'closing'].map(field => <textarea key={field} className="small" rows={field === 'opening' ? 3 : 2}
+                  placeholder={t(field === 'opening' ? 'revOpening' : 'revClosing')} value={letter.fields.get(field) ?? round[field] ?? ''}
+                  onChange={event => letter.change(field, event.target.value)} onBlur={letter.save} />)}
               </details>
             )}
           </div>
@@ -315,7 +352,7 @@ export function RevisionTab({ projectId, canEdit, hasDesktop, comments = [], pro
                 <span className="grow">{reviewer.name}</span>
                 {canEdit && <button className="tiny ghost" title={t('revAddPoint')} onClick={() => setAdding({ reviewer: reviewer.name, editor: reviewer.editor, text: '' })}><Plus size={12} /></button>}
               </h4>
-              {reviewer.points.map(point => <Point key={point.id} projectId={projectId} point={point} round={round} canEdit={canEdit} onSaved={setRound} onJump={onJump} onOpenPanel={onOpenPanel} onOpenThread={onOpenThread} onError={setError} />)}
+              {reviewer.points.map(point => <Point letter={letter} key={point.id} projectId={projectId} point={point} round={round} canEdit={canEdit} onSaved={accept} onJump={onJump} onOpenPanel={onOpenPanel} onOpenThread={onOpenThread} onError={setError} />)}
               {adding && adding.reviewer === reviewer.name && adding.editor === reviewer.editor && (
                 <form className="rev-point" onSubmit={async event => {
                   event.preventDefault()

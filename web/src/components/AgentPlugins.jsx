@@ -1,3 +1,4 @@
+import { Modal } from './Modal.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { BookOpen, ChevronDown, ChevronRight, Download, Puzzle, Trash2, Upload, X } from 'lucide-react'
@@ -93,12 +94,12 @@ export function AgentPlugins({ projectId = null, onClose }) {
   )
   const from = entry => entry.layer === 'official' ? t('agentPluginOfficial') : `${{ server: t('agentPluginServer'), personal: t('agentPluginMine'), project: t('agentPluginProject') }[entry.layer]} · ${entry.plugin}`
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <Modal label={t('agentPlugins')} onClose={onClose}>
       <div className="modal agent-plugins" onClick={event => event.stopPropagation()}>
         <div className="row gap-s">
           <Puzzle size={16} /><span className="strong grow">{t('agentPlugins')}</span>
           <a className="ghost-link small" href="/help/agents#plugins" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentGuide')}</a>
-          <button className="ghost tiny" onClick={onClose}><X size={14} /></button>
+          <button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button>
         </div>
         <div className="row gap-s wrap">
           <div className="segmented">
@@ -161,6 +162,6 @@ export function AgentPlugins({ projectId = null, onClose }) {
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   )
 }

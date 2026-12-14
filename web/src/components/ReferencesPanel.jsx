@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BookMarked, Check, FileDown, Library as LibraryIcon, Link2, Loader2, Quote, RefreshCw, Search, Settings2, ShieldCheck, X } from 'lucide-react'
 import { get, post, put } from '../api.js'
 import { useI18n } from '../i18n.js'
@@ -23,7 +23,7 @@ const COMMANDS = { natbib: ['cite', 'citep', 'citet'], biblatex: ['cite', 'paren
 
 const people = (names, count = names?.length ?? 0) => !names?.length ? '' : count > 2 ? `${names[0].split(/\s+/).pop()} et al.` : names.map(name => name.split(/\s+/).pop()).join(' & ')
 
-export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCite, onJump, onMount }) {
+export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCite, citationPosition, onJump, onMount }) {
   const { t, lang } = useI18n()
   const [bib, setBib] = useState(null)
   const [tab, setTab] = useState(() => stored('miraleaf.refs.tab', 'library'))
@@ -41,6 +41,11 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const statusTimer = useRef(null)
+  const position = useRef(null)
+  useLayoutEffect(() => {
+    position.current = citationPosition
+    return () => { position.current = null }
+  }, [citationPosition])
 
   const loadBib = useCallback(() => get(`/api/projects/${projectId}/bibliography`).then(setBib).catch(problem => setError(problem.message)), [projectId])
   useEffect(() => { loadBib() }, [loadBib, refreshKey])
@@ -119,19 +124,19 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
   }
 
   async function cite(item, entry) {
-    const place = (key, options) => {
-      const state = onCite(citeCommand(key, { command, pages: pages[item.id] ?? '', target: bib?.target }), options)
+    if (busy[item.id]) return
+    const place = key => {
+      const state = onCite(citeCommand(key, { command, pages: pages[item.id] ?? '', target: bib?.target }), { save: !entry })
       say(t(state === 'armed' ? 'refsArmed' : state === 'copied' ? 'refsCopied' : 'refsInserted'))
     }
     if (entry) return place(entry.key)
-    // Not in the .bib yet. The citation goes in first, while the caret is where the writer left it, and its paragraph is saved:
-    // the import changes a file, and the page is drawn again from the files. The key is the item's own unless another entry
-    // already has that key — then the import decides, and the citation follows it.
-    const own = item.citeKey && !bib?.entries.some(other => other.key === item.citeKey) ? item.citeKey : null
-    if (own) place(own, { save: true })
+    // Only the project knows the final key. A failed import must leave the manuscript untouched.
+    // A lookup can take seconds. Never insert into a different selection when it finishes.
+    const start = citationPosition()
     const result = await importItem(item)
-    if (result && !own) place(result.key)
-    else if (result && result.key !== own) note(item.id, 'warn', `${t('refsInBib')}: ${result.key}`)
+    if (!result || !position.current) return
+    if (position.current() !== start) return note(item.id, 'warn', t('refsCaretMoved'))
+    place(result.key)
   }
 
   async function check(key, apply = false) {
@@ -233,7 +238,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
                   {/* The caret stays where it is in the paper while this is pressed. */}
                   {canEdit && <button className="tiny primary" disabled={busy[item.id]} onMouseDown={event => event.preventDefault()} onClick={() => cite(item, entry)}><Quote size={12} />{t('refsCite')}</button>}
                 </div>
-                {notes[item.id] && <div className={`refs-note small ${notes[item.id].tone}`}>{notes[item.id].text}</div>}
+                {notes[item.id] && <div role={notes[item.id].tone === 'error' ? 'alert' : 'status'} className={`refs-note small ${notes[item.id].tone}`}>{notes[item.id].text}</div>}
               </div>
             )
           })}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Gavel, Hourglass, Loader2, MessageSquareText, Plug, Sparkles, UserRoundSearch, X } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
+import { slot } from '../plugins.js'
 import { InsightsPanel } from './InsightsPanel.jsx'
 
 const VENUES = [['generic', 'ML conference'], ['aaai', 'AAAI'], ['iclr', 'ICLR'], ['neurips', 'NeurIPS']]
@@ -36,13 +37,14 @@ function ReviewBody({ review, L, t, reader }) {
   )
 }
 
-export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOpenComments }) {
+export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, onAskAgent, onOpenComments }) {
   const { lang, t } = useI18n()
   const L = (zh, en) => lang === 'zh' ? zh : en
+  const ReviewActions = slot('ReviewActions')
+  const [starting, setStarting] = useState(false)
   const [data, setData] = useState(null)
   // Remembered per project: one made from a template starts with the reader of that template (Dashboard.jsx).
   const [venue, setVenue] = useState(() => localStorage.getItem(`miraleaf.venue.${projectId}`) || localStorage.getItem('miraleaf.venue') || 'generic')
-  const [note, setNote] = useState('')
   const [picked, setPicked] = useState(0)
   const [error, setError] = useState('')
 
@@ -57,12 +59,15 @@ export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOp
     return () => clearInterval(timer)
   }, [running, queued])
 
-  async function start() {
+  async function start(extra = {}) {
+    if (starting || running) return
+    setStarting(true)
     setError('')
     localStorage.setItem(`miraleaf.venue.${projectId}`, venue)
     if (!readers.some(item => item.key === venue)) localStorage.setItem('miraleaf.venue', venue)
-    try { await post(`/api/projects/${projectId}/reviews`, { venue, language: lang === 'zh' ? 'zh' : 'en', note }); setPicked(0); await load() }
-    catch (problem) { setError(localize(problem.message, lang)) }
+    try { await post(`/api/projects/${projectId}/reviews`, { venue, language: lang === 'zh' ? 'zh' : 'en', note, ...extra }); setPicked(0); await load() }
+    catch (problem) { setError(localize(problem.message, lang)); await load() }
+    finally { setStarting(false) }
   }
 
   async function withdraw(request) {
@@ -81,13 +86,19 @@ export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOp
   useEffect(() => { if (data?.venues && !data.venues.some(item => item.key === venue)) setVenue('generic') }, [data, venue])
   if (!data) return <div className="panel"><p className="pad muted">…</p></div>
   const round = data.rounds[picked]
-  const meta = round?.meta?.review
+  const meta = round?.meta?.status === 'done' ? round.meta.review : null
+  const issue = round?.error || round?.meta?.error
   // Readers of documents that are not papers: an admissions committee, thesis examiners, contest judges, a hiring panel.
   const isReader = key => readers.some(item => item.key === key)
   const reading = isReader(round?.venue)
   const journal = isJournal(round?.venue)
   const groups = journal ? [['must', t('reviewMust')], ['should', t('reviewShould')], ['could', t('reviewCould')]]
     : [['must', L('必须改（否则很可能被拒）', 'Must fix (likely reject otherwise)')], ['should', L('应该改（能提分）', 'Should fix (raises scores)')], ['could', L('可以改（润色）', 'Could fix (polish)')]]
+  const startButton = (
+    <button className="primary small" disabled={running || starting} onClick={() => start()}>
+      {queued ? <Hourglass size={13} /> : running || starting ? <Loader2 size={13} className="spin" /> : <UserRoundSearch size={13} />}{queued ? L('等待中…', 'Waiting…') : running || starting ? L('审稿中…', 'Reviewing…') : L('开始一轮审稿', 'Start a review round')}
+    </button>
+  )
   const plan = meta?.actions?.map(action => `[${action.priority}] ${action.text}`).join('\n')
   return (
     <div className="panel reviewer-panel">
@@ -112,9 +123,9 @@ export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOp
               </select>
               <input className="small grow" value={note} onChange={event => setNote(event.target.value)} placeholder={isReader(venue) ? L('申请的项目、职位要求或想让读者重点看的地方（可选）', 'The programme, the job posting, or what readers should focus on (optional)') : L('希望审稿人重点看什么（可选）', 'What should reviewers focus on? (optional)')} />
             </div>
-            <button className="primary small" disabled={running} onClick={start}>
-              {queued ? <Hourglass size={13} /> : running ? <Loader2 size={13} className="spin" /> : <UserRoundSearch size={13} />}{queued ? L('等待中…', 'Waiting…') : running ? L('审稿中…', 'Reviewing…') : L('开始一轮审稿', 'Start a review round')}
-            </button>
+            {ReviewActions && data.options
+              ? <ReviewActions options={data.options} start={start} running={running || starting} venue={venue} rounds={data.rounds} selected={round}>{startButton}</ReviewActions>
+              : startButton}
           </div>
         )}
         {error && <div className="error-box small">{error}</div>}
@@ -140,7 +151,15 @@ export function ReviewerPanel({ projectId, canEdit, refreshKey, onAskAgent, onOp
                 {round.request.mine && <button className="tiny ghost" title={L('撤回', 'Withdraw')} onClick={() => withdraw(round.request)}><X size={12} /></button>}
               </div>
             )}
-            {round.status === 'error' && <div className="error-box small">{localize(round.error ?? '', lang)}</div>}
+            {(round.status === 'error' || round.meta.status === 'error') && (
+              <div className="error-box small" role="alert">
+                <strong>{L('本轮评审未完成', 'Review incomplete')}</strong>
+                {issue && <div>{localize(issue, lang)}</div>}
+                {!meta && round.reviewers.some(slot => slot.comments?.length > 0) && (
+                  <button className="small" onClick={onOpenComments}><MessageSquareText size={13} />{L('查看原文批注', 'See comments in the text')}</button>
+                )}
+              </div>
+            )}
 
             {meta && (
               <div className="claim-card review-card chair">

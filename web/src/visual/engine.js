@@ -318,7 +318,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     if (name === 'href') return chip(raw, inline(required[1]?.value ?? first, depth + 1), 'wrap')
     if (name === 'textcolor' || name === 'colorbox') return chip(raw, `<span style="color:${/^[a-zA-Z]+$/.test(first) ? esc(first) : 'inherit'}">${inline(required[1]?.value ?? '', depth + 1)}</span>`, 'wrap')
     if (name === 'ensuremath') return chip(raw, math(first, false), 'math')
-    if (name === 'label' || name === 'vspace' || name === 'hspace') return chip(raw, '', 'hidden')
+    if (name === 'color' || name === 'label' || name === 'vspace' || name === 'hspace') return chip(raw, '', 'hidden')
     // IEEEtran's author block: the names on a line of their own, the affiliation under them.
     if (name === 'IEEEauthorblockN' || name === 'IEEEauthorblockA') return chip(raw, `${inline(first, depth + 1)}${name === 'IEEEauthorblockN' ? '<br>' : ''}`, 'wrap')
     // colortbl's commands colour a cell, a row or a column of a table (tableElement): they print nothing themselves.
@@ -359,6 +359,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       await new Promise(resolve => setTimeout(resolve, 30))
       return { ok: true, start: at, end: at + text.length }
     }
+    if (!projectId) throw new Error(L('示例仅支持本地编辑', 'The sample supports local edits only'))
     if (!suggesting) {
       // The page can be behind the files (a redraw that waits, see render): the block is written where the files last read have it.
       const moved = held && typeof from === 'string' && held[path] !== from ? movedRange(from, held[path], start, end) : null
@@ -948,7 +949,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     if (selection.isCollapsed) settleSoon()
     const formats = Boolean(canEdit && element && selection.rangeCount && !selection.isCollapsed && element.contains(selection.anchorNode) && element.contains(selection.focusNode))
     // Comment / ask-the-agent on any selection that maps to source, also where nothing is editable.
-    const extra = selection.rangeCount && !selection.isCollapsed ? marks.barButtons() : []
+    const extra = projectId && selection.rangeCount && !selection.isCollapsed ? marks.barButtons() : []
     if (!formats && !extra.length) { formatBar.remove(); return }
     const rect = selection.getRangeAt(0).getBoundingClientRect()
     if (!rect.width) { formatBar.remove(); return }
@@ -1194,7 +1195,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
 
   function graphic(options, name, block, available, boxed = false) {
     const holder = graphicHolder(options, name, block, available, boxed)
-    if (canEdit && !previewing && block.range) {
+    if (projectId && canEdit && !previewing && block.range) {
       holder.style.position = 'relative'
       const swap = make('button', 'vx-swap vx-ui', L('换图', 'Replace image'))
       swap.type = 'button'
@@ -1218,7 +1219,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     // Inside a panel (sub-figure, minipage) every one of these lengths is the panel's width, as in TeX.
     const reference = boxed ? { linewidth: available, hsize: available, columnwidth: available, textwidth: available } : { linewidth: available, hsize: available, columnwidth: Math.min(available, state.layout.columnWidth), textwidth: state.layout.text[0] }
     const width = image => Math.min(available, fraction ? (Number(fraction[1]) || 1) * reference[fraction[2]] : fixed ? dimension(fixed[1], state.layout.size) : image.width * (scale ? Number(scale[1]) : 1))
-    if (!file) { holder.classList.remove('pending'); holder.textContent = `[${name}]`; return holder }
+    if (!projectId || !file) { holder.classList.remove('pending'); holder.textContent = `[${name}]`; return holder }
     const url = `/api/projects/${projectId}/files/${file.id}/raw`
     holder.style.width = `${fraction ? (Number(fraction[1]) || 1) * reference[fraction[2]] : Math.min(available, 160)}pt`
     if (file.type === 'application/pdf') place(holder, pdfImage(url, `${file.id}:${file.size}:${file.updated}`), image => { holder.style.width = ''; return width(image) })
@@ -1300,6 +1301,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       holder.classList.add('pending')
       holder.textContent = '…'
     }
+    if (!projectId) return drawn ? holder : needsDesktop(tex)
     // TeX is asked only for what the browser cannot draw faithfully. In the desktop app it is local and free, so it always runs.
     if (!hasDesktop && fidelity === 'exact') return holder
     const key = `snip:${projectId}:${available.toFixed(0)}:${tex}`
@@ -2709,8 +2711,17 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     if (!state) return
     const pageWidth = state.layout.page[0] * pxPerPt()
     const fit = Math.min(1.45, Math.max(0.3, (host.clientWidth - 28) / pageWidth))
-    const value = zoom || fit
+    // On phones use the paper's text width. Keep the margins reachable by scrolling.
+    const textWidth = state.layout.text[0] * pxPerPt()
+    const fitText = !zoom && projectId && host.clientWidth < 540 && textWidth > 0
+    const value = zoom || (fitText ? Math.min(1, Math.max(fit, (host.clientWidth - 28) / textWidth)) : fit)
+    // Keep the same passage in view when side panels change the available width.
+    const previous = Number(pages.style.zoom) || 1
+    const top = host.scrollTop
     pages.style.zoom = String(value)
+    if (previous !== value && top > 0) host.scrollTop = top * value / previous
+    if (fitText) host.scrollLeft = Math.round(state.layout.margin.left * pxPerPt() * value)
+    else if (!zoom) host.scrollLeft = 0
     onLayout?.({ ...state.layout, zoom: value, pages: pages.childElementCount })
   }
 
@@ -2746,6 +2757,14 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       const lead = focused ? (back.cell ? caretOffset(focused) : caretSource(focused)) : null
       if (where && lead != null) back.point = live.point(range.file, where.start + Math.min(lead, where.end - where.start), -1)
       if (where) back.now = live.text(range.file).slice(where.start, where.end)
+      // Parsing a half-typed command can turn it into a chip and move the
+      // caret. Keep its editable text only while this exact block is unchanged.
+      if (focused && back.now === element.live.sent) {
+        if (suggest?.element === focused) back.choice = suggest.items[suggest.index].key
+        if (!back.cell && (back.choice || /\\[A-Za-z]*\*?(?:\[[^\]]*\])*(?:\{[^{}]*)?$/.test(typedAt(focused)?.before ?? ''))) {
+          back.typing = [...focused.childNodes]
+        }
+      }
       back.origin = element.live.origin
       element.live = null
     }
@@ -2783,6 +2802,10 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       .sort((a, b) => (a.range.end - a.range.start) - (b.range.end - b.range.start))[0]
     if (!target) { live.cursor(null); return }
     const same = state.texts[back.file].slice(target.range.start, target.range.end) === back.now
+    if (same && back.typing) {
+      target.replaceChildren(...back.typing)
+      if (target.twin) target.twin.innerHTML = target.innerHTML
+    }
     liveCarry = { file: back.file, origin: back.origin }
     // A cell shows its source once it has the focus: the caret goes there at once (typing may already be on its way), not where a click would put it.
     if (back.cell) target.reopened = true
@@ -2793,6 +2816,11 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     else if (same) setCaret(target, back.caret)
     else setCaretSource(target, at - target.range.start)
     hop(target)
+    if (same && back.choice && (document.activeElement === target || document.activeElement === target.twin)) {
+      updateSuggest(document.activeElement)
+      const index = suggest?.items.findIndex(item => item.key === back.choice) ?? -1
+      if (index > 0) { suggest.index = index; suggest.draw() }
+    }
   }
 
   /** What kept the page from being drawn again is saved or given up: draw what the files hold now. A save on its way reads them again itself. */
@@ -2821,7 +2849,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     const back = open ? leave(open) : null
     picking?.clear()
     // With the layout TeX measured for this preamble when it is known (profile.js); it is asked for otherwise, and the page is laid out again when it comes.
-    const doc = parseDocument(texts, main, { profile: profiles.lookup(texts, main) })
+    const doc = parseDocument(texts, main, { profile: projectId ? profiles.lookup(texts, main) : null })
     const bib = {}
     for (const [path, text] of Object.entries(texts)) if (path.endsWith('.bib')) Object.assign(bib, parseBib(text))
     const katexMacros = { '\\textsc': '\\htmlClass{sc}{\\text{#1}}', '\\bm': '\\boldsymbol{#1}', '\\mbox': '\\text{#1}', '\\ensuremath': '#1' }
@@ -2912,8 +2940,16 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     setComments: (list, active) => marks.setComments(list, active),
     setProposals: list => { openProposals = list ?? []; marks.setProposals(list) },
     showComment: id => marks.openComment(id, true),
+    focusComment: id => marks.focusComment(id),
     editing: () => root.contains(document.activeElement) && document.activeElement.isContentEditable,
-    showProposal: id => marks.showHunk(id),
+    showProposal: (id, index) => marks.showHunk(id, index),
+    // Importing a reference can redraw the page. Compare the location, not the DOM node.
+    citationPosition() {
+      const active = document.activeElement
+      if (!root.contains(active) || !active.isContentEditable) return null
+      const range = (active.origin ?? active).range
+      return [range?.file, range?.start, active.tagName === 'TD' ? caretOffset(active) : caretSource(active), getSelection().toString()]
+    },
     /**
      * A citation (its LaTeX source) at the caret of the block being edited: 'inserted'. With no caret on the page it waits
      * for the next click into a block and goes there: 'armed' (Escape, or `null`, calls it off). `save` writes the block
@@ -2935,6 +2971,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     scrollToFile(path) {
       const element = state?.elements.find(item => item.block?.file === path && item.isConnected)
       element?.scrollIntoView({ block: 'start' })
+      return Boolean(element)
     },
     destroy() { destroyed = true; clearTimeout(remoteTimer?.id); document.removeEventListener('selectionchange', onSelectionChange); profiles.dispose(); marks.destroy(); edits.destroy(); clearTimeout(repaginateTimer); clearTimeout(reflowTimer); document.querySelectorAll('.vx-pop, .vx-suggest, .vx-fmt, .vx-card').forEach(node => node.remove()); document.removeEventListener('keydown', pickKey); document.removeEventListener('keydown', placingKey); document.removeEventListener('mousedown', pickOutside); document.removeEventListener('scroll', pickPlace, { capture: true }); for (const type of ['copy', 'cut', 'paste']) document.removeEventListener(type, pickClipboard); resize.disconnect(); host.replaceChildren() },
   }

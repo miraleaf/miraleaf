@@ -115,6 +115,8 @@ final class CollabHub {
                 do {
                     while !Task.isCancelled {
                         let message = try await socket.receive()
+                        // The same file may have been closed and reopened while awaiting a frame.
+                        guard self.sockets[fileId] === socket else { return }
                         guard case .data(let data) = message else { continue }
                         wait = 1
                         if self.held[fileId] != nil { self.held[fileId]?.append(data.base64EncodedString()) } else { self.receive(fileId, data.base64EncodedString()) }
@@ -125,6 +127,8 @@ final class CollabHub {
                     #endif
                     socket.cancel(with: .goingAway, reason: nil)
                 }
+                // A cancelled receive can finish after the new link has already started.
+                guard self.sockets[fileId] === socket else { return }
                 self.online.remove(fileId)
                 self.peers[fileId] = nil
                 self.sockets[fileId] = nil

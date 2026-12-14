@@ -2,15 +2,15 @@
 
 <h1 align="center">Miraleaf</h1>
 
-<p align="center"><b>在排版好的页面上，一起把论文写完。</b></p>
+<p align="center"><b>在排好版的页面上一起写，保存的仍是 LaTeX。</b></p>
 
-<p align="center">开源的 AI 协作 LaTeX 编辑器。和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。</p>
+<p align="center">Miraleaf 是可自托管的开源 LaTeX 编辑器。和合作者实时改同一篇论文，逐条审阅 AI 提出的修改，也能通过 MCP 接入自己的 Agent。</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com"><b>主页</b></a> ·
-<a href="https://miraleaf.lunemira.com/signup">在线试用</a> ·
+<a href="https://miraleaf.lunemira.com/?ref=github-home-zh"><b>主页</b></a> ·
+<a href="https://miraleaf.lunemira.com/demo?lang=zh&amp;ref=github-demo-zh"><b>免登录试写</b></a> ·
+<a href="#快速开始">本地运行</a> ·
 <a href="DESKTOP.md">桌面端</a> ·
-<a href="SELF_HOSTING.md">自己部署</a> ·
 <a href="SDK.md">接入自己的 Agent</a> ·
 <a href="#文档">文档</a> ·
 <a href="../README.md">English</a>
@@ -23,7 +23,11 @@
 <a id="写作"></a>
 ## 页面就是编辑器
 
+[打开示例论文](https://miraleaf.lunemira.com/demo?lang=zh&ref=github-demo-zh)，把表格里的 **8.4** 改成 **9.1**，看看 `planes.tex` 的哪一行跟着变了。再双击公式改一改，下载编辑后的文件。示例在浏览器中运行，刷新页面会重置。
+
 [![写作：实时协作、公式和表格就地改、建议模式](images/demo/write.zh.gif)](https://miraleaf.lunemira.com/#write)
+
+已有论文？[在线创建项目](https://miraleaf.lunemira.com/signup?ref=github-project-zh)或[在本地运行](#快速开始)，然后[上传 LaTeX 压缩包](EXPORT.md#bringing-a-project-in-zip)。导入后请核对主文件和跳过的文件。
 
 - **实时协作。** 合作者的光标和选区就在页面上，所有改动合并进同一份源码。——[架构](ARCHITECTURE.md#collaboration-model)
 - **公式就地改。** 双击公式，改它的 LaTeX，页面上的结果随输入更新。——[在页面上编辑](VISUAL.md#editing-on-the-page)
@@ -49,10 +53,10 @@
 
 [![文献：一贴就收藏、边读边问、一张表横向比较、边写边引用](images/demo/library.zh.gif)](https://miraleaf.lunemira.com/#library)
 
-- **一贴就收藏。** 粘贴 arXiv 编号、DOI 或链接，题录自动补全；网页用[浏览器插件](LIBRARY.md#browser-clipper-extension)收藏，旧库可以从 Zotero 导入。——[添加条目](LIBRARY.md#adding-items)
+- **一贴就收藏。** 粘贴 arXiv 编号或 DOI 可查询题录，普通链接按粘贴的内容保存。网页用[浏览器插件](LIBRARY.md#browser-clipper-extension)收藏，旧库可以从 Zotero 导入。——[添加条目](LIBRARY.md#adding-items)
 - **边读边问。** 在阅读器里高亮、做标注，选中一段让 AI 解释，回答可以存下来。——[阅读](LIBRARY.md#reading)
-- **一张表横向比较。** 每一列是向每篇文献提的一个问题，AI 从全文里抽出答案，并附上原文。——[比较表](LIBRARY.md#the-librarys-ontology-and-the-comparison-table)
-- **边写边引用。** 在页面上输入 `\cite{`，文献库里的条目随即列出；预印本会换成正式发表的版本。——[引用](LIBRARY.md#citing-a-projects-bibliography)
+- **一张表横向比较。** 每列向不同文献提出同一个问题。AI 从你提供的 PDF 中提取答案并附上原文。没有 PDF 时，依据摘要作答。——[比较表](LIBRARY.md#the-librarys-ontology-and-the-comparison-table)
+- **边写边引用。** 在参考文献面板点“引用”即可导入并引用文献。在正文中输入 `\cite{` 可检索项目的参考文献。导入预印本时，匹配到正式发表的版本就会采用。——[引用](LIBRARY.md#citing-a-projects-bibliography)
 
 <a id="实验"></a>
 ## 每个数字都能追到那次运行
@@ -71,14 +75,14 @@ log_run("mpr-enc6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.7
 ```
 
 <a id="核查"></a>
-## 每条引用、每个数字都经得起查
+## 核对文献，追溯改动
 
 [![核查：核对参考文献、引用对照原文、数字由你确认、AI 使用留痕](images/demo/verify.zh.gif)](https://miraleaf.lunemira.com/#verify)
 
 - **核对参考文献。** 每条 `.bib` 条目，不管是谁写的，都去它的出处查（Crossref、arXiv、DBLP、OpenReview）：年份、作者对不上的，换成记录里的样子；标识符属于另一篇论文的，记为错误；查不到的标出来，由你确认。中文文献不在这些服务里，由你人工确认。——[参考文献核对](LIBRARY.md#the-audit-every-entry-held-to-its-record)
 - **引用对照原文。** 你的 Agent 读被引论文的原文，提交正文所依据的那段话，并对照它读过的页面核实；撑不起正文说法的引用，变成评论交给作者。——[引用核查](LIBRARY.md#citations-checked-against-their-sources)
 - **数字由你确认。** 实验循环的整份日志（`results.tsv`、CSV、JSON Lines）一条命令导入；Agent 把声明里的每个数字对回运行，只有人能确认。代码生成的图表作为文件提交，由你接受。——[声明的核查与确认](ONTOLOGY.md#claims-checked-and-confirmed)
-- **AI 使用留痕。** Agent 的每处修改、评论和核查都记在它名下（工具、版本、模型），连同你接受了哪些；会议和期刊要求的 AI 使用声明（包括《学术出版中AIGC使用边界指南3.0》的格式）由此生成。——[AI 使用记录](SDK.md#the-record-of-ai-use)
+- **回看 AI 使用过程。** 导出在 Miraleaf 中的提问和回复、Agent 工具调用、修改建议和采纳记录，用于起草 AI 使用声明。外部 Agent 自己收到的提示词、从别处粘贴的内容来源无法追溯。——[记录范围](SDK.md#the-process-record-and-the-pages-made-from-it)
 
 ```bash
 node miraleaf.mjs log-runs results.tsv         # 在仓库里：miraleaf log-run --from results.tsv
@@ -101,37 +105,45 @@ node miraleaf.mjs ai-use --style guide         # 按指南 3.0 生成 AI 使用�
 
 [![本地与开源：在本机编译、PDF 共享给成员、自己部署](images/demo/local.zh.gif)](https://miraleaf.lunemira.com/#local)
 
-- **在本机编译。** [桌面端](DESKTOP.md)（macOS、Windows，[下载](https://github.com/miraleaf/miraleaf/releases/latest)）用你电脑上的 TeX 编译，或一键安装 TinyTeX，缺少的宏包自动补齐；不用排共享队列，服务器不运行 TeX。
+- **在本机编译。** [桌面端](DESKTOP.md)（macOS、Windows，[下载](https://github.com/miraleaf/miraleaf/releases/latest)）用你电脑上的 TeX 编译，或一键安装 TinyTeX，缺少的宏包自动补齐。服务器可以渲染单个 TikZ 图等片段，整篇论文由桌面端编译。
 - **PDF 共享给成员。** 编译出的 PDF 上传给项目成员，只用浏览器的合作者也能预览和下载。——[共享 PDF](DESKTOP.md#sharing-the-pdf)
 - **自己部署。** AGPL-3.0 开源，全部功能、没有限制；用 Docker 部署在自己的服务器上，论文和实验数据留在你手里。——[自己部署](SELF_HOSTING.md)
 
 ## 快速开始
 
+用 Docker Compose 在本机启动。编辑与协作无需 AI 密钥。
+
 ```bash
-git clone https://github.com/miraleaf/miraleaf.git && cd miraleaf
-cp .env.example .env            # 填写 MIRALEAF_PUBLIC_URL 和 DEEPSEEK_API_KEY
+git clone https://github.com/miraleaf/miraleaf.git
+cd miraleaf
+cp .env.example .env
 docker compose up -d --build
-open http://localhost:3000      # 第一个注册的账号自动成为管理员
 ```
 
-论文在每位作者自己的电脑上编译：安装[桌面端](https://github.com/miraleaf/miraleaf/releases/latest)，填入你的服务器地址即可。其余功能只用浏览器就能完成。
+打开 [localhost:3000/demo](http://localhost:3000/demo?lang=zh) 试写。要保存项目，请[注册账号](http://localhost:3000/signup)，第一个账号自动成为管理员。
 
-TLS、反向代理、一条命令部署到已有服务器以及不用 Docker 的安装方式，见 [docs/SELF_HOSTING.md](SELF_HOSTING.md)。从源码运行（Node.js ≥ 22.13；使用 DeepSeek Harness Agent 需 ≥ 24.9）：
+- **编译整篇论文**时，用[桌面端](DESKTOP.md#download)连接自己的服务器。合作者可在浏览器中查看共享的 PDF。
+- **使用内置 Agent** 时，在 `.env` 中填写 `DEEPSEEK_API_KEY`，再运行一次 `docker compose up -d`。
+- **给课题组部署**时，按[自托管指南](SELF_HOSTING.md)配置 `MIRALEAF_PUBLIC_URL`、注册方式和 TLS。
+
+### 从源码开发
+
+需要 Node.js ≥ 22.13，DeepSeek Harness Agent 需要 ≥ 24.9。
 
 ```bash
-npm install
-npm run dev        # API + Vite 开发服务器，热更新
-npm test           # API、协同、编译、Agent（模拟模型）、CLI
-npm run build && npm start
+npm ci
+npm run dev        # API 端口 3000，网页端口 5173
 ```
+
+测试方法见[贡献指南](../.github/CONTRIBUTING.md)，后续计划见[路线图](ROADMAP.md)。遇到排版问题，欢迎用能复现问题的最小虚构 TeX 示例[提交反馈](https://github.com/miraleaf/miraleaf/issues/new?template=bug.yml)。请勿在公开问题中附上未发表的论文。
 
 ## 接入 Claude Code、Codex
 
-```bash
-claude mcp add --transport http miraleaf https://your-miraleaf/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
-```
+在项目里打开 **Agent → 连接 Agent**，复制对应客户端的命令，按提示在浏览器中授权。可以先用示例论文试试这句话。
 
-项目里的“连接 Agent”对话框会替你写好这一行。Agent 可以阅读论文、评论、提出修改，修改在页面上由你接受，每次改动都以 git diff 返回给它。另有单文件的 JavaScript 客户端和命令行（`sdk/miraleaf.mjs`）。——[docs/SDK.md](SDK.md)、[帮助页](https://miraleaf.lunemira.com/help/agents)
+> 请把第一段改得更简洁，保留所有数字、公式和引用，在评论中解释修改理由。
+
+在页面上逐条审阅修改建议。[SDK 指南](SDK.md#connecting-an-agent)介绍了 MCP、单文件客户端和令牌权限。[连接帮助](https://miraleaf.lunemira.com/help/agents)无需登录即可查看。
 
 <a id="文档"></a>
 ## 文档

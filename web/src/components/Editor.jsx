@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, Decoration, rectangularSelection, dropCursor } from '@codemirror/view'
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, Decoration, WidgetType, rectangularSelection, dropCursor } from '@codemirror/view'
 import { EditorState, StateEffect, StateField, Compartment } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { StreamLanguage, syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter, indentOnInput } from '@codemirror/language'
@@ -12,6 +12,8 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
 import { post, wsUrl } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { tidyPeers } from '../peers.js'
+import { wordChanges } from '@shared/align.js'
+import { placeProposals } from '@shared/proposal-place.js'
 
 const palette = ['#1f6f8b', '#b5523b', '#6a4c93', '#2f7d4f', '#c27c0e', '#a23a72', '#3d5a80', '#7a6c1f']
 export const colorFor = id => palette[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length]
@@ -26,6 +28,30 @@ const highlightField = StateField.define({
   },
   provide: field => EditorView.decorations.from(field),
 })
+
+// Open proposals on this file, in place: the words one removes struck out, the words it adds after them.
+const setProposalMarks = StateEffect.define()
+const proposalField = StateField.define({
+  create: () => Decoration.none,
+  update(value, transaction) {
+    value = value.map(transaction.changes)
+    for (const effect of transaction.effects) if (effect.is(setProposalMarks)) value = effect.value
+    return value
+  },
+  provide: field => EditorView.decorations.from(field),
+})
+class ProposedText extends WidgetType {
+  constructor(text, key, block) { super(); this.text = text; this.key = key; this.block = block }
+  eq(other) { return other.text === this.text && other.key === this.key && other.block === this.block }
+  toDOM() {
+    const node = document.createElement('span')
+    node.className = `cm-prop-ins${this.block ? ' block' : ''}`
+    node.dataset.proposal = this.key
+    node.textContent = this.text
+    return node
+  }
+  ignoreEvent() { return false }
+}
 
 const flashLine = StateEffect.define()
 const flashField = StateField.define({
@@ -50,6 +76,9 @@ const theme = EditorView.theme({
   '.cm-comment-mark': { background: 'rgba(230, 180, 40, 0.28)', borderBottom: '2px solid rgba(200, 150, 20, 0.7)', cursor: 'pointer' },
   '.cm-comment-mark.active': { background: 'rgba(230, 180, 40, 0.55)' },
   '.cm-claim-mark': { borderBottom: '2px dotted var(--leaf)' },
+  '.cm-prop-del': { background: 'rgba(214, 60, 60, 0.14)', color: '#a3171f', textDecoration: 'line-through', cursor: 'pointer' },
+  '.cm-prop-ins': { background: 'rgba(46, 160, 90, 0.2)', color: '#0a5a2c', borderBottom: '1px solid rgba(46, 160, 90, 0.8)', borderRadius: '2px', cursor: 'pointer', whiteSpace: 'pre-wrap', marginLeft: '0.5ch' },
+  '.cm-prop-ins.block': { display: 'block', marginLeft: 0 },
   '.cm-flash-line': { background: 'rgba(59, 63, 166, 0.16)', transition: 'background 1s' },
   '.cm-ySelectionInfo': { fontFamily: 'var(--sans)', fontSize: '11px', padding: '1px 4px', borderRadius: '3px', opacity: 1, top: '-1.3em' },
 }, { dark: false })
@@ -88,7 +117,7 @@ function latexCompletions(symbolsRef) {
  * the file instead: nothing typed reaches collaborators, and submitting turns
  * the draft into a suggestion (a proposal) merged onto the file as it is then.
  */
-export function Editor({ projectId, fileId, path, readOnly, suggesting = false, user, symbols, commentRanges, claimRanges, onSelection, onCursor, apiRef, onCommentClick, onStatus }) {
+export function Editor({ projectId, fileId, path, readOnly, suggesting = false, user, symbols, commentRanges, claimRanges, proposals, onSelection, onCursor, apiRef, onCommentClick, onProposalClick, onStatus }) {
   const { t } = useI18n()
   const draft = useRef(null)
   const [dirty, setDirty] = useState(false)
@@ -98,8 +127,9 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
   const symbolsRef = useRef(symbols)
   const callbacks = useRef({})
   const [connected, setConnected] = useState(false)
+  const [synced, setSynced] = useState(0)
   symbolsRef.current = symbols
-  callbacks.current = { onSelection, onCursor, onCommentClick, commentRanges }
+  callbacks.current = { onSelection, onCursor, onCommentClick, onProposalClick, commentRanges }
 
   useEffect(() => {
     const doc = new Y.Doc()
@@ -121,7 +151,7 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
           EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           bracketMatching(), closeBrackets(), autocompletion({ override: [latexCompletions(symbolsRef)] }), rectangularSelection(),
           highlightActiveLine(), highlightSelectionMatches(), EditorView.lineWrapping,
-          StreamLanguage.define(stex), theme, highlightField, flashField,
+          StreamLanguage.define(stex), theme, highlightField, proposalField, flashField,
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...completionKeymap, ...(suggesting ? historyKeymap : yUndoManagerKeymap), indentWithTab]),
           suggesting ? history() : yCollab(ytext, provider.awareness, { undoManager }),
           editable.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
@@ -143,6 +173,8 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
           }),
           EditorView.domEventHandlers({
             click(event, view) {
+              const proposed = event.target.closest?.('[data-proposal]')
+              if (proposed) { callbacks.current.onProposalClick?.(proposed.dataset.proposal); return false }
               const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
               if (pos == null) return false
               const hit = (callbacks.current.commentRanges ?? []).find(range => pos >= range.start && pos <= range.end)
@@ -173,7 +205,7 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
       view,
     }
     // When the doc first syncs, the y-codemirror binding fills the editor; jump requests queued earlier run then.
-    provider.once('sync', () => apiRef?.current?.onSynced?.())
+    provider.once('sync', () => { apiRef?.current?.onSynced?.(); setSynced(count => count + 1) })
     if (suggesting) {
       // The draft starts from the file as it is now; later edits by others are merged in when it is submitted.
       const start = () => {
@@ -225,6 +257,27 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
     marks.sort((a, b) => a.from - b.from || a.to - b.to)
     view.dispatch({ effects: setHighlights.of(Decoration.set(marks, true)) })
   }, [commentRanges, claimRanges, connected])
+
+  // Proposals are placed in the text as the editor has it; of several that rewrite one passage the newest is shown.
+  // In a draft (suggesting mode) the text is one's own and nothing is marked.
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    const marks = []
+    if (!suggesting) {
+      for (const item of placeProposals(proposals ?? [], view.state.doc.toString(), path)) {
+        if (item.hidden) continue
+        for (const change of wordChanges(item.removed, item.added)) {
+          const from = item.at + change.start
+          const to = item.at + change.end
+          if (to > view.state.doc.length) continue
+          if (to > from) marks.push(Decoration.mark({ class: 'cm-prop-del', attributes: { 'data-proposal': item.key } }).range(from, to))
+          if (change.added) marks.push(Decoration.widget({ widget: new ProposedText(change.added, item.key, !item.removed), side: 1 }).range(to))
+        }
+      }
+    }
+    view.dispatch({ effects: setProposalMarks.of(Decoration.set(marks, true)) })
+  }, [proposals, path, connected, synced, suggesting])
 
   const act = run => async () => { setNote(''); try { await run() } catch (problem) { setNote(problem.message) } }
   return (

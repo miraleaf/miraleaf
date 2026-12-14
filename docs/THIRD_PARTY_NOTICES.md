@@ -40,7 +40,7 @@ The fonts that come with KaTeX (KaTeX_*.woff2, served with the web app) are unde
 | cookie-signature | 1.2.2 | MIT |
 | cors | 2.8.6 | MIT |
 | crelt | 1.0.7 | MIT |
-| cross-spawn | 7.0.6 | MIT |
+| cross-spawn | 7.1.2 | MIT |
 | debug | 4.4.3 | MIT |
 | depd | 2.0.0 | MIT |
 | diff | 8.0.4 | BSD-3-Clause |
@@ -1249,7 +1249,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## cross-spawn 7.0.6
+## cross-spawn 7.1.2
 
 Licence: MIT · https://github.com/moxystudio/node-cross-spawn
 

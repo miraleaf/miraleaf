@@ -1,0 +1,33 @@
+.discussion-panel .panel-head label {display:flex;align-items:center;gap:5px;white-space:nowrap}
+.discussion-panel .panel-scroll {background:var(--paper);padding:3px 12px 16px;scroll-padding:10px}
+.discussion-panel .comment {background:var(--card);border-radius:12px;padding:14px;gap:10px;margin:10px 0;line-height:1.48;scroll-margin:12px;overflow-wrap:anywhere}
+.discussion-panel .comment.active {box-shadow:0 0 0 2px #d89f2844;border-color:#d8ab4c}
+.discussion-panel .comment.resolved {opacity:1}
+.discussion-panel .comment.resolved:not(.active) {background:var(--paper)}
+.discussion-panel .comment-head {gap:7px}
+.discussion-panel .comment-head button {padding:3px}
+.thread-person {display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:14px;line-height:1.25}
+.thread-person .identity {min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.thread-person .identity b {overflow-wrap:anywhere}
+.thread-person .identity time {font-size:11.5px;color:var(--muted,#666a78);font-weight:400;white-space:nowrap}
+.thread-person .monogram {width:27px;height:27px;border-radius:50%;flex:none;display:grid;place-items:center;color:white;font:600 13px system-ui}
+.thread-person .bot-label {font:600 10px system-ui;letter-spacing:.03em;color:var(--muted,#666a78);border:1px solid var(--line,#d5d6e3);padding:1px 4px;border-radius:4px}
+.discussion-panel .comment .excerpt {display:block;width:100%;min-width:0;cursor:pointer;background:#eab43b14;border:0;border-left:3px solid #deaa38;padding:6px 10px;border-radius:0 5px 5px 0;font:400 14px/1.43 Georgia,serif;color:inherit;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+.discussion-panel .comment .excerpt:hover {background:#eab43b26}
+.discussion-panel .comment .excerpt.stale {border-left-style:dotted;opacity:.7}
+.discussion-panel .comment .excerpt:disabled {cursor:default}
+.discussion-panel .comment-body {font-size:14px;line-height:1.49;white-space:pre-wrap;overflow-wrap:anywhere}
+.discussion-panel .comment-body .link {display:block;margin-top:4px}
+.discussion-panel .reply-stack {margin:1px 0 1px 12px;padding-left:14px;border-left:2px solid var(--line);display:grid;gap:14px;min-width:0}
+.discussion-panel .reply-stack .thread-person {margin-bottom:5px}
+.discussion-panel .reply-stack .monogram {width:23px;height:23px;font-size:12px}
+.discussion-panel .comment-actions {align-items:flex-end;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:4px;gap:3px}
+.discussion-panel .comment-actions:focus-within {border-color:var(--accent,#5955a7)}
+.discussion-panel .comment-actions textarea {width:0;flex:1;min-width:0;min-height:32px;max-height:148px;resize:vertical;line-height:1.45;border:0;background:none;box-shadow:none;outline:none;padding:7px;font-size:13px}
+.discussion-panel .comment-actions button {flex:none;min-height:30px}
+.discussion-panel .comment-actions .send {width:30px;justify-content:center;padding:0}
+.discussion-panel .comment-actions .send:disabled {background:transparent;color:var(--muted);opacity:.6}
+.discussion-panel .line-ref {max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.discussion-panel .thread-foot {display:flex;gap:8px;align-items:center}
+.discussion-panel .thread-foot .state {color:var(--green,#176b4b);display:flex;align-items:center;gap:4px}
+.discussion-panel .new-thread-hint {font-size:13px;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--line)}

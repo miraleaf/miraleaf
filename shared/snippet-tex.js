@@ -5,7 +5,7 @@
 // built here.
 
 /** Bump when the template changes, so cached PDFs of the old template are not reused. */
-export const SNIPPET_VERSION = 6
+export const SNIPPET_VERSION = 7
 
 const BODY_MARK = 'MIRALEAF-FRAGMENT-BEGINS'
 
@@ -50,10 +50,13 @@ export function snippetPreamble(main) {
       pattern.lastIndex = match.index
     }
   }
+  // Both fragment renderers use pdfLaTeX even for a XeLaTeX or LuaLaTeX paper.
+  // fontspec stops that engine before the first drawing can be rendered.
+  drop(/\\(?:setmainfont|setsansfont|setmonofont|setmathfont|defaultfontfeatures)(?![a-zA-Z])/g)
   drop(/\\documentclass(?![a-zA-Z])/g)
   drop(/\\(title|author|affiliations|affiliation|date|pdfinfo|icmltitlerunning|address|email|institute|keywords|thanks|bibliographystyle|setcounter|linenumbers|nocopyright|frenchspacing|urlstyle)(?![a-zA-Z])/g)
   pre = pre.replace(/\\usepackage\s*(?:(\[[^\]]*\])\s*)?\{([^}]*)\}/g, (whole, options, names) => {
-    const keep = names.split(',').map(name => name.trim()).filter(name => !/^(aaai|neurips|nips|icml|iclr|acl|emnlp|naacl|eacl|coling|cvpr|iccv|eccv|wacv|geometry|natbib|hyperref|cleveref|url|times|helvet|courier|fullpage|authblk|lineno|fancyhdr|titlesec|setspace|balance|flushend|microtype|inputenc|fontenc|newtxtext|newtxmath|biblatex|cite)/.test(name))
+    const keep = names.split(',').map(name => name.trim()).filter(name => !/^(aaai|neurips|nips|icml|iclr|acl|emnlp|naacl|eacl|coling|cvpr|iccv|eccv|wacv|geometry|natbib|hyperref|cleveref|url|times|helvet|courier|fullpage|authblk|lineno|fancyhdr|titlesec|setspace|balance|flushend|microtype|inputenc|fontenc|fontspec$|unicode-math$|newtxtext|newtxmath|biblatex|cite)/.test(name))
     return keep.length ? `\\usepackage${keep.length === names.split(',').length ? options ?? '' : ''}{${keep.join(',')}}` : ''
   })
   return pre.replace(/\n{3,}/g, '\n\n').trim()

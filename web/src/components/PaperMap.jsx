@@ -60,21 +60,34 @@ function layout(papers, pairs) {
  * the same data… — and by the links people or the AI made. Select a paper or
  * a line to see the evidence.
  */
-export function PaperMap({ collection, items, local, selected, onSelect, canEdit, onChanged, onError }) {
+export function PaperMap({ collection, items, filteredItems, local, selected, onSelect, canEdit, onChanged, onError }) {
   const { t } = useI18n()
-  const [data, setData] = useState(null)
+  const [relations, setData] = useState(null)
+  const data = useMemo(() => {
+    if (!relations || !filteredItems) return relations
+    const ids = new Set(filteredItems.map(item => item.id))
+    const topWorks = relations.topWorks.map(work => ({ ...work, citedBy: work.citedBy.filter(id => ids.has(id)) }))
+      .filter(work => work.citedBy.length >= 2).sort((a, b) => b.citedBy.length - a.citedBy.length)
+    return { ...relations, topWorks, papers: relations.papers.filter(entry => ids.has(entry.id)),
+      pairs: relations.pairs.filter(entry => ids.has(entry.a) && ids.has(entry.b)) }
+  }, [relations, filteredItems])
   const [show, setShow] = useState({ cites: true, shared: true, concepts: true, links: true })
   // null: chosen from the data — papers in one field all cite the classics, so a single shared reference says little.
   const [chosenMin, setMinShared] = useState(null)
   const maxSharedAll = Math.max(1, ...(data?.pairs ?? []).map(entry => entry.shared.length))
-  const minShared = chosenMin ?? Math.max(1, Math.round(maxSharedAll * 0.35))
+  const minShared = Math.min(maxSharedAll, chosenMin ?? Math.max(1, Math.round(maxSharedAll * 0.35)))
   const [pair, setPair] = useState(null)
+  useEffect(() => { setPair(null) }, [data])
   const [reading, setReading] = useState('')
   const signature = items.map(item => `${item.id}:${item.updated}:${item.referenceCount ?? ''}`).join()
 
   useEffect(() => {
     if (!collection) return
-    get(`/api/library/collections/${collection.id}/relations`).then(setData).catch(problem => onError(problem.message))
+    let cancelled = false
+    get(`/api/library/collections/${collection.id}/relations`).then(next => {
+      if (!cancelled) setData(next)
+    }).catch(problem => { if (!cancelled) onError(problem.message) })
+    return () => { cancelled = true }
   }, [collection?.id, signature])
 
   const visible = useMemo(() => (data?.pairs ?? []).map(entry => {
@@ -88,11 +101,12 @@ export function PaperMap({ collection, items, local, selected, onSelect, canEdit
   const positions = useMemo(() => layout(papers, visible), [papers, visible])
 
   if (!data) return <div className="library-graph card muted center">{t('thinking')}</div>
+  if (!papers.length) return <div className="library-graph card muted center">{t(filteredItems ? 'refsNoMatch' : 'libEmpty')}</div>
   const maxShared = maxSharedAll
   const missing = papers.filter(paper => !paper.references)
   const readable = bridge?.library ? missing.filter(paper => local[items.find(item => item.id === paper.id)?.key]) : []
   const title = id => papers.find(paper => paper.id === id)?.title ?? '?'
-  const focus = pair ? [pair.a, pair.b] : selected ? [selected] : []
+  const focus = pair ? [pair.a, pair.b] : positions.has(selected) ? [selected] : []
   const touches = entry => focus.length === 0 || focus.includes(entry.a) || focus.includes(entry.b)
   const xs = [...positions.values()].map(node => node.x)
   const ys = [...positions.values()].map(node => node.y)

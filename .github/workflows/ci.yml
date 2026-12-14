@@ -18,6 +18,12 @@ jobs:
       - name: Third-party notices match the dependencies
         run: node bin/third-party-notices.mjs --check && node ios/build-notices.mjs --check
       - run: npm test
+      - name: Desktop packaging dependencies
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm ls --all > /dev/null
+          npm audit --audit-level=moderate
       - name: Desktop app sources parse
         run: node --check desktop/main.mjs && node --check desktop/compiler.mjs && node --check desktop/tex.mjs && node desktop/scripts/stage.mjs
       - run: npm run build
@@ -34,16 +40,14 @@ jobs:
         run: |
           cp .env.example .env
           docker compose up -d --build
-      - name: The server answers, signs the first account up as admin and serves the app
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Check the UI, SDK, first admin, TeX and persistent data
         run: |
-          for attempt in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 5; done
-          curl -fsS http://127.0.0.1:3000/healthz
-          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
-          curl -fsS http://127.0.0.1:3000/sdk/miraleaf.mjs | head -2 | grep -q 'SPDX-License-Identifier: MIT'
-          made=$(curl -fsS -c cookies.txt -H 'content-type: application/json' -d '{"email":"admin@example.com","name":"Admin","password":"a long made-up password"}' http://127.0.0.1:3000/api/auth/register)
-          echo "$made" | grep -q '"isAdmin":true'
-          curl -fsS -b cookies.txt http://127.0.0.1:3000/api/me | grep -q 'admin@example.com'
-          docker compose exec -T superleaf sh -c 'command -v pdflatex'
+          export MIRALEAF_TEST_ID="$(node -p 'crypto.randomUUID()')"
+          node test/self-host-smoke.mjs seed
+          docker compose up -d --no-build --force-recreate superleaf
+          node test/self-host-smoke.mjs verify
       - name: Server log
         if: always()
         run: docker compose logs --tail 200

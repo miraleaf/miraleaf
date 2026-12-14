@@ -14,10 +14,10 @@ const zh = {
   quickPolish: '润色选区', quickExplain: '解释并修复编译错误', quickReview: '给这一节写审稿意见', quickEvidence: '核对声明的证据', quickClaims: '抽取论文中的声明',
   selection: '选区', noSelection: '未选中文本', context: '上下文', aiUnavailable: 'AI 不可用',
   outsideAgent: '外部 Agent', waitingOutside: '等待外部 Agent', withdraw: '撤回', connectAgent: '连接 Agent',
-  editing: '编辑', suggesting: '建议', suggestTitle: '建议模式：你的修改不会直接写入，而是成为可接受或拒绝的修改建议', suggestHint: '这是你的草稿，协作者看不到；提交后成为修改建议', suggestDraft: '草稿有未提交的修改', suggestSubmit: '提交建议', suggestDiscard: '放弃',
+  editing: '编辑', suggesting: '建议', suggestTitle: '建议模式：你的修改不会直接写入，而是成为可接受或拒绝的修改建议', suggestHint: '离开当前源码文件时，未提交的修改会自动作为建议提交。', suggestDraft: '离开文件时将自动提交建议', suggestSubmit: '提交建议', suggestDiscard: '放弃',
   proposedChange: '修改建议', proposalSettled: '修改建议已接受', proposalRejected: '修改建议已拒绝', replyOrAgent: '回复…（@agent 让 AI 处理）', agentBusyNow: 'Agent 正在处理上一条请求', agentEditorsOnly: '只有编辑者可以叫 Agent', agentUnavailable: 'AI 不可用', agentQuota: 'AI 额度已用完', answersComment: '回应评论',
   acceptAll: '全部接受', rejectAll: '全部拒绝', accept: '接受', reject: '拒绝', hunk: '修改块', conflict: '与他人新改动冲突，请重新生成', checksFailed: '注意：公式/数值/标签/引用有变化',
-  noProposals: '没有待审核的修改', proposalsFrom: '来自', rationale: '理由',
+  noProposals: '没有待审核的修改', proposalsFrom: '来自', rationale: '理由', refChanges: '待确认的修改', refAbstract: '摘要',
   addComment: '添加评论', commentPlaceholder: '写评论…', reply: '回复', resolve: '解决', reopen: '重新打开', resolved: '已解决', showResolved: '显示已解决', askAgentResolve: '让 Agent 处理',
   selectTextToComment: '在编辑器中选中文字后添加评论',
   claims: '声明', artifacts: '结果', runs: '运行', commits: '提交', datasets: '数据', addClaim: '从选区登记声明', claimTitle: '声明标题',
@@ -28,6 +28,7 @@ const zh = {
   tokens: '访问令牌', newToken: '新建令牌', tokenOnce: '令牌只显示一次，请立即保存：', scope: '权限', changePassword: '修改密码', currentPassword: '当前密码', newPassword: '新密码',
   admin: '管理', users: '用户', disabled: '已停用', selfhost: '自托管：无限制', usageMonth: '本月用量', sourceCode: '源代码', thirdPartyNotices: '第三方声明', online: '在线', readOnly: '只读', jumpToPdf: '定位到 PDF', backToProjects: '返回项目列表',
   joinProject: '加入项目', invitedBy: '邀请人', settings: '设置', engine: '编译引擎', dropHere: '拖放文件到此处上传', language: 'English',
+  languages: '语言', interfaceLanguage: '界面', agentLanguage: 'Agent',
   needDesktop: 'LaTeX 在你自己的电脑上编译。安装 Miraleaf 桌面端后即可编译、预览 PDF 和使用 SyncTeX。', getDesktop: '下载桌面端',
   sharePdf: '向项目成员共享编译出的 PDF', sharePdfShort: '成员在浏览器里也能预览桌面端编译的 PDF', sharePdfHint: '成员在桌面端编译后，PDF 会上传到服务器，供在浏览器里打开项目的成员预览；桌面端始终显示自己编译的 PDF。关闭后已共享的 PDF 会被删除。',
   pdfBy: '{name} 编译 · {time}', pdfStale: '源码已更新', pdfStaleHint: '这份 PDF 生成之后，项目内容又有改动',
@@ -84,10 +85,10 @@ const en = {
   quickPolish: 'Polish selection', quickExplain: 'Explain & fix compile errors', quickReview: 'Review this section', quickEvidence: 'Check claim evidence', quickClaims: 'Extract claims',
   selection: 'Selection', noSelection: 'No selection', context: 'Context', aiUnavailable: 'AI unavailable',
   outsideAgent: 'Outside agent', waitingOutside: 'Waiting for an outside agent', withdraw: 'Withdraw', connectAgent: 'Connect an agent',
-  editing: 'Editing', suggesting: 'Suggesting', suggestTitle: 'Suggesting: your edits are not written to the file; they become suggestions to accept or reject', suggestHint: 'A private draft: collaborators do not see it until you submit it as a suggestion', suggestDraft: 'Unsubmitted changes in the draft', suggestSubmit: 'Submit suggestion', suggestDiscard: 'Discard',
+  editing: 'Editing', suggesting: 'Suggesting', suggestTitle: 'Suggesting: your edits are not written to the file; they become suggestions to accept or reject', suggestHint: 'Leaving this source file automatically submits pending edits as a suggestion.', suggestDraft: 'Pending edits will be submitted when you leave this file', suggestSubmit: 'Submit suggestion', suggestDiscard: 'Discard',
   proposedChange: 'Proposed change', proposalSettled: 'Proposed change accepted', proposalRejected: 'Proposed change rejected', replyOrAgent: 'Reply… (@agent asks the AI)', agentBusyNow: 'The agent is still working on the last request', agentEditorsOnly: 'Only editors can call the agent', agentUnavailable: 'AI is unavailable', agentQuota: 'The AI allowance is used up', answersComment: 'Answers a comment',
   acceptAll: 'Accept all', rejectAll: 'Reject all', accept: 'Accept', reject: 'Reject', hunk: 'Hunk', conflict: 'Conflicts with a newer edit — regenerate', checksFailed: 'Note: formulas / numbers / labels / citations changed',
-  noProposals: 'Nothing to review', proposalsFrom: 'from', rationale: 'Rationale',
+  noProposals: 'Nothing to review', proposalsFrom: 'from', rationale: 'Rationale', refChanges: 'Proposed changes', refAbstract: 'Abstract',
   addComment: 'Add comment', commentPlaceholder: 'Write a comment…', reply: 'Reply', resolve: 'Resolve', reopen: 'Reopen', resolved: 'Resolved', showResolved: 'Show resolved', askAgentResolve: 'Ask agent to address',
   selectTextToComment: 'Select text in the editor to comment',
   claims: 'Claims', artifacts: 'Artifacts', runs: 'Runs', commits: 'Commits', datasets: 'Data', addClaim: 'Register claim from selection', claimTitle: 'Claim title',
@@ -98,6 +99,7 @@ const en = {
   tokens: 'Access tokens', newToken: 'New token', tokenOnce: 'Shown once — copy it now:', scope: 'Scope', changePassword: 'Change password', currentPassword: 'Current password', newPassword: 'New password',
   admin: 'Admin', users: 'Users', disabled: 'disabled', selfhost: 'Self-hosted: unlimited', usageMonth: 'Usage this month', sourceCode: 'Source code', thirdPartyNotices: 'Third-party notices', online: 'online', readOnly: 'read only', jumpToPdf: 'Show in PDF', backToProjects: 'Back to projects',
   joinProject: 'Join project', invitedBy: 'Invited by', settings: 'Settings', engine: 'Engine', dropHere: 'Drop files here to upload', language: '中文',
+  languages: 'Language', interfaceLanguage: 'Interface', agentLanguage: 'Agent',
   needDesktop: 'LaTeX is compiled on your own computer. Install the Miraleaf desktop app to compile, preview the PDF and use SyncTeX.', getDesktop: 'Get the desktop app',
   sharePdf: 'Share compiled PDFs with project members', sharePdfShort: 'Members in a browser can preview the desktop build', sharePdfHint: 'When a member compiles in the desktop app, the PDF is uploaded as a preview for members who open the project in a browser; the desktop app always shows its own build. Turning this off deletes the shared PDF.',
   pdfBy: 'Compiled by {name} · {time}', pdfStale: 'source changed', pdfStaleHint: 'The project was edited after this PDF was built',
@@ -117,7 +119,7 @@ const en = {
   libClipper: 'Browser clipper', libClipperHint: 'Reading a paper, a blog, an X post or a Xiaohongshu note in Chrome or Safari? Click the clipper to save it here (setup: docs/LIBRARY.md).',
   libConnectTitle: 'Connect the browser clipper', libConnectBody: 'Let the browser clipper save pages to your library as {name}?', libConnectScope: 'The clipper gets a token that can only read and write the library, not projects; revoke it any time under Account → Access tokens.', libConnectAllow: 'Allow', libConnectInvalid: 'This request does not come from the browser clipper.',
   libPaperMap: 'Paper map', libMap_cites: 'cites', libMap_shared: 'shared references', libMap_concepts: 'shared concepts', libMap_links: 'links', libMapMinShared: 'Shared references ≥', libMapSharedShort: 'shared refs',
-  libMapMissing: '{n} papers have no reference list yet: open their PDF in the reader or extract from the full text and it is read automatically (no model call).', libMapReadLocal: 'Read from PDFs on this computer ({n})', libReadingRefs: 'Reading {n}/{total}…',
+  libMapMissing: 'Missing reference lists ({n}). Open a PDF in the reader or extract from the full text to find its references automatically. No AI is used.', libMapReadLocal: 'Read from PDFs on this computer ({n})', libReadingRefs: 'Reading {n}/{total}…',
   libMapRefs: '{n} references', libMapHint: 'Click a paper or a line for the evidence', libMapCitesSentence: '{a} cites {b}', libMapSharedTitle: '{n} works cited by both', libMapAdd: 'Add to the collection', libMapTopWorks: 'Works these papers cite most', libMapNoWorks: 'No shared citations yet: read the papers\' reference lists first.',
   libExtractCost: 'A full paper takes about 20–50k AI tokens', libAiLeft: '{n}k left this month', libExtractSpent: 'This used {n} AI tokens',
   libKind_concept: 'Concepts', libOne_concept: 'Concept', libConcept_method: 'Method', libConcept_dataset: 'Dataset', libConcept_task: 'Task', libConcept_metric: 'Metric', libConcept_topic: 'Topic',
@@ -145,8 +147,9 @@ const en = {
 for (const strings of featureStrings) { Object.assign(zh, strings.zh); Object.assign(en, strings.en) }
 
 export const dictionaries = { zh, en }
-export const initialLang = () => localStorage.getItem('miraleaf.lang') || (navigator.language?.startsWith('zh') ? 'zh' : 'en')
-export const I18n = createContext({ lang: 'zh', t: key => zh[key] ?? key, setLang: () => {} })
+// English unless chosen: on the Account page (kept with the account) or, signed out, on the home page and the sign-in form.
+export const initialLang = () => localStorage.getItem('miraleaf.lang') === 'zh' ? 'zh' : 'en'
+export const I18n = createContext({ lang: 'en', t: key => en[key] ?? key, setLang: () => {} })
 export const useI18n = () => useContext(I18n)
 export const translator = lang => key => dictionaries[lang]?.[key] ?? dictionaries.en[key] ?? key
 

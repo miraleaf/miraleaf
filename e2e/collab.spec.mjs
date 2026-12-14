@@ -7,7 +7,7 @@ async function register(page, { name, email, password = 'miraleaf-e2e' }) {
   await page.getByRole('button', { name: /^(注册|Sign up)$/ }).last().click()
   await page.getByLabel(/名字|Name/).fill(name)
   await page.getByLabel(/邮箱|Email/).fill(email)
-  await page.getByLabel(/密码|Password/).fill(password)
+  await page.getByLabel(/^(密码|Password)$/).fill(password)
   await page.locator('form button.primary').click()
 }
 
@@ -29,6 +29,8 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   const alice = await (await browser.newContext({ locale: 'en-US' })).newPage()
   const bob = await (await browser.newContext({ locale: 'zh-CN' })).newPage()
   for (const page of [alice, bob]) await page.addInitScript(() => { if (!localStorage.getItem('miraleaf.mode')) localStorage.setItem('miraleaf.mode', '"source"') })
+  // The interface is English unless chosen: Bob chooses Chinese before he signs up, and his account keeps it.
+  await bob.addInitScript(() => { if (!localStorage.getItem('miraleaf.lang')) localStorage.setItem('miraleaf.lang', 'zh') })
   const stamp = Date.now()
 
   // Alice creates the sample project.
@@ -55,7 +57,8 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await alice.getByRole('button', { name: 'Create invite link' }).click()
   const inviteUrl = await alice.locator('.token-box code').textContent()
   await alice.keyboard.press('Escape')
-  await alice.locator('.modal-backdrop').click({ position: { x: 5, y: 5 } })
+  await expect(alice.getByRole('dialog')).toHaveCount(0)
+  await expect(alice.getByRole('button', { name: 'Share' })).toBeFocused()
   await bob.goto(inviteUrl)
   await register(bob, { name: 'Bob', email: `bob-${stamp}@example.com` })
   await bob.getByRole('button', { name: '加入项目' }).click()
@@ -99,10 +102,12 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await alice.locator('.compose-box textarea').fill(`Polish the selected sentence. MOCK:${JSON.stringify(script)}`)
   await alice.locator('.compose-box textarea').press('Enter')
   await expect(alice.locator('.msg.assistant').last()).toContainText('I proposed one edit', { timeout: 90_000 })
-  await expect(alice.locator('.review-card')).toHaveCount(1)
-  await expect(alice.locator('.review-card .hunk-body .add')).toContainText('Following MPR')
+  // The conversation links the changed passage and repeats no diff; the change is marked where it applies, in the source she has open.
+  await expect(alice.locator('.agent-panel .change-ref')).toHaveCount(1)
+  await expect(alice.locator('.agent-panel .review-card')).toHaveCount(0)
+  await expect(alice.locator('.cm-prop-ins').first()).toContainText('Following MPR')
   await snap(alice, '04-agent-proposal')
-  await alice.locator('.review-card').getByRole('button', { name: 'Accept all' }).click()
+  await alice.locator('.agent-panel .change-ref button.accept').click()
   await expect.poll(() => editorText(alice)).toContain('Following MPR, we adopt a masking ratio')
   await bob.locator('.tree-row', { hasText: 'method.tex' }).click()
   await expect.poll(() => editorText(bob), { timeout: 5000 }).toContain('Following MPR, we adopt a masking ratio')

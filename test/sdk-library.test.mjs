@@ -42,6 +42,7 @@ function fakeArxiv() {
 async function setup(env) {
   const restore = fakeArxiv()
   const app = await boot(env)
+  app.services.library.lookupPublished = async () => ({ found: false, failures: [] })
   const alice = client(app.base)
   await alice.register('alice-lib@example.com', 'Alice')
   const { data: { id: projectId } } = await alice.post('/api/projects', { name: 'Paper', template: 'paper' })

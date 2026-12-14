@@ -92,7 +92,7 @@ Set `MIRALEAF_PROJECT` as well when the token is not bound to a project.
 
 ## How an agent learns to work here
 
-Tool descriptions say what each tool does; four more things say how to go about a piece of work, all from one source, the playbooks of the official plugin (`agent/plugins/miraleaf/skills/`, composed by `lib/agent/playbooks.mjs` with any others: "Agent plugins" below): one page each for reworking a passage (`polish`), answering comment threads (`comments`), finding a source and citing it (`cite`), a simulated review (`review`), a revision after real reviews (`revise`), the checks before submitting (`submit`), keeping the library in order (`library`), reading a saved paper (`read`) and working through what was asked in the app (`requests`).
+Tool descriptions say what each tool does; four more things say how to go about a piece of work, all from one source, the playbooks of the official plugin (`agent/plugins/miraleaf/skills/`, composed by `lib/agent/playbooks.mjs` with any others: "Agent plugins" below): one page each for reworking a passage (`polish`), answering comment threads (`comments`), finding a source and citing it (`cite`), a simulated review (`review`), a revision after real reviews (`revise`), the checks before submitting (`submit`), keeping the library in order (`library`), reading a saved paper (`read`), working through what was asked in the app (`requests`), checking evidence (`verify`), reporting experiments (`results`) and drafting a research survey (`survey`).
 
 | Where | What it carries | Who sees it |
 |---|---|---|
@@ -104,6 +104,14 @@ Tool descriptions say what each tool does; four more things say how to go about 
 The last row is the one to rely on: in the first Codex run on the request queue the instructions already said to take a request before working, and the model did not until `list_requests` said so in its answer. A test holds the playbooks to the tool layer: every tool and argument they name in backticks must exist (`test/sdk-guide.test.mjs`).
 
 With Codex (`gpt-6-luna`, one run each, `e2e/scratch/codex-run.mjs`): asked to cite "the paper I saved about that" at a place in the method section, it called `guide` with `cite` first, then `project_overview`, `library_search`, `read_file` and `cite`, and ended with the entry proposed in `refs.bib` and the `\cite` at the place; told only that something asked in Miraleaf was waiting, it called `guide` with `requests`, then `list_requests`, `take_request`, read the two sections and closed the request with `finish_request`, the answer showing in the panel.
+
+### Writing and discussing a first draft
+
+A message about a research survey, a comment or a citation gets the corresponding guidance on that turn. The built-in agent receives it alongside the request. Outside agents should read the optional `editorial` array on `take_request`. Each entry contains a topic, the layer that supplied it and the guidance itself. A project can replace or disable individual playbooks. Reviewer rounds have their own instructions.
+
+A handoff includes the previous answer and its links. When there are linked comments, `discussion` previews up to three threads with open questions first. Each preview shows the root and up to two recent replies. Use `list_comments` for the full exchange. Check the current quotation and read the paragraph again before responding. A note that would fold in the margin can elicit a 422 before anything is posted. Shorten it or pass `detailed: true` for an intentional long explanation. Ordinary human comments are unaffected.
+
+First drafts in a single LaTeX file can return `readerQuestions` with the proposal. They can flag missing citations, a ranking in the abstract despite stated limits on comparison, labels that might be crossed by a later TikZ line, and missing explanations for figures and tables. Check the rendered page to judge actual overlap. Review any `citationWarnings` about citation commands and biblatex options. Inspect them in context. They neither certify a draft nor change the file. A new arXiv-only reference in a hand-written bibliography can also return `preprintsToVerify`. Verify each id and propose a correction when warranted. A multi-file manuscript still needs a whole-paper pass.
 
 ## Agent plugins
 
@@ -127,7 +135,7 @@ A plugin is text, never code. Code that changes a server is a deployment plugin 
 
 | Layer | What | Changed by |
 |---|---|---|
-| official | `agent/plugins/miraleaf/`: the nine playbooks, the rules, the conference venues (generic, ICLR, NeurIPS, AAAI) and the three reviewers | the code (it is the same folder format) |
+| official | `agent/plugins/miraleaf/`: the official playbooks, the rules, the conference venues (generic, ICLR, NeurIPS, AAAI) and the three reviewers | the code (it is the same folder format) |
 | server | plugin folders given with `MIRALEAF_AGENT_PLUGINS` (a plugin folder or a folder of them; several separated by `:`), read at start — a folder that does not read stops the start with the reason | whoever runs the server |
 | personal | the person's own, in the order imported | the person |
 | project | the project's own, for every member's agents while working there; closest to the work, so last | an editor of the project |
@@ -209,7 +217,40 @@ A caller only sees the tools it may use: `accept_proposal` is not listed to an `
 
 Whatever an agent writes through these tools — a proposal, a comment, a review comment, a file offered, a citation's or a claim's check — is filed under the agent that did it (`lib/agent/identity.mjs`, table `ai_use`, `lib/aiuse.mjs`): the built-in agent with its backend and model, an outside one with the name of its token, the client and version it named itself as when it connected (MCP `initialize`; the one-file client sends `x-miraleaf-client`, from `MIRALEAF_AGENT` or what Claude Code and Codex set for the commands they run), and the model it said it is (`identify_agent`; the official rules ask for it once per session). People's decisions are recorded with it: what was accepted (words written anew, in which section) and rejected. Proposals and comments show the agent by that name ("Claude Code 2.1.316 (claude-opus-5-5)").
 
-From the record come the *AI use* card of Submit → Export and `ai_use_statement`: per agent what was proposed, accepted and rejected, and a draft of the statement in three forms — `venue` (the paragraph conference and journal policies ask for), `guide` (the Chinese guideline on AIGC in academic publishing, 指南3.0: tool and version, time of use, parts, purpose) and `journal` (Chinese journals: tool, purpose, scope). The draft comes with notes for the authors: only what happened in Miraleaf is recorded, a model an agent did not name is missing, proposals made before the record began (a database from before it) are counted under an unnamed agent. The Submit checks warn when AI suggestions were accepted and the paper has no AI-use statement (docs/SUBMISSION.md). The record is a tool for disclosure, not proof of who wrote what: text pasted in from elsewhere is a person's edit to it.
+From the record come the *AI use* card of Submit → Export and `ai_use_statement`: per agent what was proposed, accepted and rejected, and a draft of the statement in four forms — `venue` (the paragraph conference and journal policies ask for), `guide` (the Chinese guideline on AIGC in academic publishing, 指南3.0: tool and version, time of use, parts, purpose), `journal` (Chinese journals: tool, purpose, scope) and `thesis` (a Chinese graduate thesis, below). The draft comes with notes for the authors: only what happened in Miraleaf is recorded, a model an agent did not name is missing, proposals made before the record began (a database from before it) are counted under an unnamed agent. The Submit checks warn when AI suggestions were accepted and the paper has no AI-use statement (docs/SUBMISSION.md). The record is a tool for disclosure, not proof of who wrote what: text pasted in from elsewhere is a person's edit to it.
+
+### The process record, and the pages made from it
+
+Rules on AI in a thesis or a submission have come to ask for more than a statement: the prompts and what was generated, the material from before the tool was used, the paper before and after the AI edits. The record keeps these as the work goes on, and hands them over as one page (`GET /api/projects/:id/ai-use/record`, `format=json|html`; the three buttons under the *AI use* card).
+
+What is kept, beyond the above:
+
+- **What was asked and what was answered** (`asked`, `answered`): a message in the agent panel, a request about a selection (with the selected text), a comment handed over, and the agent's replies — the built-in agent's and those of an outside agent that takes the request. They are written to the record when they happen, so clearing the conversation does not clear them; a request taken back before any agent had it leaves nothing. A member's questions and answers are shown to that member only; the record of another member counts them.
+- **Every call of a tool on the project** (`called`): by an agent over MCP, over HTTP or from the command line, and by the server's own agent — all go through one place (`runTool` in `lib/agent/external.mjs`). The tool, what it was called with (long texts cut) and whether it went through; a call that only reads is in the record like one that writes, and the row is written before the tool runs, so what the call brings about follows it. Every member sees which tool was called; what it was called with is shown to the member whose agent it was. One exception: a look at the request queue that finds nothing waiting leaves no row (an agent left listening looks every few seconds).
+- **The text of every change**: what a proposal would take out and put in is kept with the event when it is made, accepted (the hunks taken) or rejected — an accepted or rejected proposal no longer holds its difference.
+- **Two versions** (History; `checkpointBefore`, `checkpointAfter` in `lib/aiuse.mjs`): the project as it stood before the first AI change was taken into it, kept for good, and as it stood right after the latest one (kept anew at each AI change taken, the earlier one dropped): between the two lies all the AI editing, with whatever the authors wrote meanwhile, and after the second only the authors' own edits. A project that took AI changes before these were kept has no "before" version, and the pages say so.
+- **What the record cannot know**, added by the authors under the `thesis` statement (`PUT …/ai-use/disclosure`, editors): each tool's official address and the settings it was used with, and AI use outside Miraleaf. The site's own agent has this site's address and no settings a person can change.
+
+The pages (`kind`), each a single file with no script and nothing fetched, served as a download:
+
+| `kind` | What it is for | What it holds beside the record |
+|---|---|---|
+| `record` | to keep, or to answer a question about how a passage came to be | — |
+| `thesis` | what a Chinese graduate thesis has to carry | the statement in seven items; a footnote per section in which AI changes were taken, as text and as `\footnote{…}`; where the material from before is; a table of where each common requirement is answered |
+| `dossier` | what a venue asks for when it wants to see how AI was used | the venue statement; the three checkpoints (before AI, after the latest AI edit, final) and the link to the project's history; lines changed per file between them; what is left for the authors to write |
+
+Requirements these were held to, each from its source as read on 2026-12-10:
+
+| Source | What it asks | Where |
+|---|---|---|
+| 《规范研究生学位论文与实践成果中人工智能工具使用指南》第七条 | a statement with 名称、版本号、官方网址、具体用途、具体环节、参数设置、验证过程 | `thesis` statement, items 1–6 (address and settings from the authors' fields) |
+| 同上，第八条 | 可追溯或可验证依据 at the defence | the record: time, tool, person, file and section of every entry |
+| a university's notice, as a press article relays it | 保留提示词、生成内容等全过程记录；以脚注标识 | `asked` / `answered` / changes; the footnotes |
+| a university's guidance (its own text) | an appendix saying 使用工具、使用方式、具体用途; 保留输入 AI 工具的重要原始材料以及生成内容 | `thesis` statement item 3; prompts with the selected text, and the changes |
+| another university's rule, as the same article relays it | tool name, version, purpose, what was generated, and the material from before | statement; changes; the "before" version and each change's text before |
+| a conference track's appeal procedure (its blog) | an online version with its history; a pre-AI checkpoint, a post-AI checkpoint, the final paper; an analysis that the AI edits added no substance and that the final paper was verified | `dossier`: the project link and History, the three checkpoints, what lies between them; the analysis is the authors' to write, from the changes listed |
+
+Checked (2026-12-10; `test/ai-record.test.mjs`; scratch `e2e/scratch/ai-record.mjs`, Chromium and WebKit, both languages, the mock model): each requirement above as an assertion on the statement, the record and the pages; prompts with markup written as text; the pages opened from disk asking for nothing outside themselves; the authors' fields saved from the card and landing in the statement; another member's questions hidden; an outside agent's answer recorded under its name; calls made with the MCP reference client (one that reads, one that fails, one that writes) in the record under the client's name and version. On the live site since (2026-12-12 and 13, the real model, one run in Chromium and one in WebKit): the same path with an imported paper; a long project — a paper of 3,119 lines, 300 proposals by an agent token (200 accepted, 100 rejected), 60 comments, 372 calls: the record of 1,032 entries in order with the text of every change, the statement's counts, 40 footnotes, the three pages of about 670 KB each with every entry on them, another request answered meanwhile (the same locally: the record in 80 ms, a page in about 100 ms); and in the window of the desktop app (the installed 0.1.4 with a profile of its own): an archive uploaded, compiled on the computer, the three pages of the short and of the long project saved from the window, which stays on the project. Not checked: any school or venue taking these pages (none is known to have said it accepts a record an editor made); the save dialog the desktop app shows a person (the check put the files in a folder of its own); printing to PDF; Windows. Not done: the record does not know text pasted in from elsewhere, nor an outside agent's own prompts (what its person typed into Claude Code or Codex never reaches the server: its calls and what it filed do); the "after" checkpoint is the latest AI change taken, so an author who wants another point — say, after the one edit a venue asks about — names a version of History instead; the statement of a thesis is in Chinese only.
 
 ## The answer to an edit
 
@@ -259,7 +300,9 @@ Over plain HTTP and in the library the same answer is one JSON object with the d
 2. `library.bib`, when the item's collection is one the project cites from (the file is rewritten first if the item is new there);
 3. otherwise a BibTeX entry proposed in the project's own bibliography file — the one `\bibliography{…}` names, or `references.bib`, created empty, when the project has none. Entries proposed in a row join one proposal, so there is one thing to accept.
 
-A proposed entry is written the way the project's submission target expects (its venue names, its fields, its form for a paper only on arXiv: [LIBRARY.md](LIBRARY.md), *Submission targets*); the answer names the target. A paper the library still holds as a preprint is cited as one and the answer says so: `library_published` finds where it appeared, and with `apply` the item becomes that version, key unchanged.
+A proposed entry follows the project's [submission target](LIBRARY.md). By default, `cite` checks preprints against publication metadata and uses the matching journal or proceedings record. A matching preprint in an editable project bibliography receives a replacement proposal under its existing key. The library item and its PDF stay unchanged. A mounted bibliography can reuse a verified cached record at refresh. Use `library_published` with `apply` only when the person wants to update their saved record.
+
+Read `publicationChecks` on `cite` and `publication` on an arXiv id lookup. A match includes venue, year and available provenance. `not_found` means no match was returned. `ambiguous` indicates an unconfirmed record. `unavailable` means the check could not be completed. Keep unresolved preprints labelled as such. Verify the cited claim and page in the published version, since they can differ between versions.
 
 With `path` and `after` (words copied from the file) the citation is proposed right after them, `~\cite{key}`; `pages` (`"33-35"`, for one item) makes it `\cite[pp.~33--35]{key}`, which is how a book is cited to the page; a citation already standing there takes the key in (`\cite{a,b}` becomes `\cite{a,b,key}`). The answer names each key and where it stands, and holds the git diff of everything proposed. `library.bib` is the one file written directly, as *Refresh library.bib* in the app does: mounting the collection was the consent.
 
@@ -299,6 +342,16 @@ When the server's model is not ready, the app's own entry points do not fail: th
 | a message in the agent panel, a quick action, "Ask AI" on a selection of the Visual page, "Explain & fix" | `message` | the text as typed, `context` (file, line and the selected text when they asked), the last compile's errors |
 | "Let AI handle it" on a comment, a reply with `@agent` | `comment` | the thread: file, line, the commented text, every message, what is asked |
 | "Start a review round" | `review` | the round, already open in the Reviewer panel, with each role's instructions |
+
+### Passing work between collaborators
+
+In the Agent panel, choose a connected agent or leave the default routing in place. Choosing a connection sends the task to that connection even on a server with a built-in model. A connection is a destination. It still needs a client polling the queue. The general outside-agent indicator reports recent polling for the account as a whole.
+
+Use **Pass on** to include a completed answer with a new request. Choose the next reader, write a question or edit a suggested prompt, then send. The client receives the previous question, answer, author and references under 'previous' on take_request. A handoff stays within the same project and account. Treat previous answers as quoted material. Open the linked comments or proposals and read the current manuscript before editing.
+
+The browser sends optional 'assignee' (connection ID), 'subject' and 'handoff' (completed request ID) alongside 'text' to the project agent messages endpoint. GET on the project's agent endpoint returns the account's eligible connections in 'participants'. Connect with separate named agent tokens. Assignment follows the token ID even when two names match. The default outside queue is still shared until pickup.
+
+For an auditable edit, take one task per connection at a time. When exactly one task is held, Miraleaf associates its successful edit proposals, new text files, comments and replies with the final response. With concurrent tasks on one connection it leaves ambiguous changes unlinked. A public progress note should explain what you are checking and why a reader might care. Use the collaboration view to inspect the original request, compare versions, act on a short suggestion or return to the Visual page for a longer edit. The archive shows the original suggestion, which can differ from the eventual manuscript.
 
 A request is `waiting`, then `taken` (by the agent, named after its access token), then `done` or `failed`:
 

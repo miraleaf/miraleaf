@@ -1,3 +1,4 @@
+import { Modal } from './Modal.jsx'
 import { useEffect, useState } from 'react'
 import { Library, RefreshCw, X } from 'lucide-react'
 import { del, get, post } from '../api.js'
@@ -35,9 +36,9 @@ export function ProjectLibrary({ project, onClose }) {
   const available = mine.filter(collection => !mounted.some(entry => entry.id === collection.id))
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <Modal label={t('libReferences')} onClose={onClose}>
       <div className="modal" onClick={event => event.stopPropagation()}>
-        <div className="row between"><h3 className="serif"><Library size={17} /> {t('libReferences')}</h3><button className="ghost tiny" onClick={onClose}><X size={14} /></button></div>
+        <div className="row between"><h3 className="serif"><Library size={17} /> {t('libReferences')}</h3><button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button></div>
         <p className="muted small">{t('libReferencesHint')}</p>
         <table className="mini-table"><tbody>
           {mounted.map(entry => (
@@ -63,6 +64,6 @@ export function ProjectLibrary({ project, onClose }) {
         {message && <p className="small leaf">{message} <code>\bibliography{'{'}library{'}'}</code></p>}
         {error && <div className="error-box">{error}</div>}
       </div>
-    </div>
+    </Modal>
   )
 }

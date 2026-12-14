@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, File, FileCode2, FileImage, FilePlus2, FolderClosed, FolderOpen, MoreHorizontal, Star, Upload } from 'lucide-react'
 import { api, del, patch, post } from '../api.js'
+import { NameDialog } from './Modal.jsx'
+import { ConfirmAction } from './ConfirmAction.jsx'
 import { useI18n } from '../i18n.js'
 
 function buildTree(files) {
@@ -23,6 +25,7 @@ export function FileTree({ project, currentId, onOpen, canEdit, onError }) {
   const { t } = useI18n()
   const tree = useMemo(() => buildTree(project.files), [project.files])
   const [collapsed, setCollapsed] = useState({})
+  const [dialog, setDialog] = useState(null)
   const [menu, setMenu] = useState(null)
   const [dragging, setDragging] = useState(false)
   const uploader = useRef(null)
@@ -42,27 +45,29 @@ export function FileTree({ project, currentId, onOpen, canEdit, onError }) {
       <>
         {folders.map(folder => (
           <div key={folder.path}>
-            <div className="tree-row folder" style={{ paddingLeft: 8 + depth * 14 }} onClick={() => setCollapsed({ ...collapsed, [folder.path]: !collapsed[folder.path] })}>
+            <button type="button" className="tree-row folder" aria-expanded={!collapsed[folder.path]} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => setCollapsed({ ...collapsed, [folder.path]: !collapsed[folder.path] })}>
               {collapsed[folder.path] ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
               {collapsed[folder.path] ? <FolderClosed size={14} /> : <FolderOpen size={14} />}
-              <span>{folder.name}</span>
-            </div>
+              <span className="ellipsis" title={folder.name}>{folder.name}</span>
+            </button>
             {!collapsed[folder.path] && renderNode(folder, depth + 1)}
           </div>
         ))}
         {files.map(file => {
           const Icon = iconFor(file.path)
           return (
-            <div key={file.id} className={`tree-row file ${currentId === file.id ? 'active' : ''}`} style={{ paddingLeft: 22 + depth * 14 }} onClick={() => onOpen(file)}>
-              <Icon size={14} />
-              <span className="grow ellipsis">{file.path.split('/').pop()}</span>
-              {project.main === file.path && <Star size={11} className="leaf" title={t('main')} />}
-              {canEdit && <button className="ghost tiny hover-only" onClick={event => { event.stopPropagation(); setMenu(menu === file.id ? null : file.id) }}><MoreHorizontal size={13} /></button>}
+            <div key={file.id} className={`tree-row file ${currentId === file.id ? 'active' : ''}`} style={{ paddingLeft: 22 + depth * 14 }}>
+              <button type="button" className="file-open" title={file.path} onClick={() => { setMenu(null); onOpen(file) }}>
+                <Icon size={14} />
+                <span className="grow ellipsis">{file.path.split('/').pop()}</span>
+                {project.main === file.path && <Star size={11} className="leaf" title={t('main')} />}
+              </button>
+              {canEdit && <button className="ghost tiny hover-only" aria-expanded={menu === file.id} aria-label={`${t('uxMore')} · ${file.path}`} onClick={event => { event.stopPropagation(); setMenu(menu === file.id ? null : file.id) }}><MoreHorizontal size={13} /></button>}
               {menu === file.id && (
                 <div className="menu" onClick={event => event.stopPropagation()}>
-                  <button onClick={() => { setMenu(null); const next = prompt(t('rename'), file.path); if (next && next !== file.path) run(() => patch(`/api/projects/${project.id}/files/${file.id}`, { path: next })) }}>{t('rename')}</button>
+                  <button onClick={() => { setMenu(null); setDialog({ type: 'rename', file }) }}>{t('rename')}</button>
                   {file.path.endsWith('.tex') && <button onClick={() => { setMenu(null); run(() => patch(`/api/projects/${project.id}`, { main: file.path })) }}>{t('setMain')}</button>}
-                  <button className="danger" onClick={() => { setMenu(null); if (confirm(`${t('delete')} ${file.path}?`)) run(() => del(`/api/projects/${project.id}/files/${file.id}`)) }}>{t('delete')}</button>
+                  <button className="danger" onClick={() => { setMenu(null); setDialog({ type: 'delete', file }) }}>{t('delete')}</button>
                 </div>
               )}
             </div>
@@ -82,13 +87,23 @@ export function FileTree({ project, currentId, onOpen, canEdit, onError }) {
         <span className="grow" />
         {canEdit && (
           <>
-            <button className="ghost tiny" title={t('newFile')} onClick={() => { const name = prompt(`${t('newFile')} (sections/new.tex)`); if (name) run(() => post(`/api/projects/${project.id}/files`, { path: name.trim(), content: '' }).then(created => onOpen({ id: created.id, path: name.trim(), type: 'text' }))) }}><FilePlus2 size={14} /></button>
-            <button className="ghost tiny" title={t('upload')} onClick={() => uploader.current?.click()}><Upload size={14} /></button>
+            <button className="ghost tiny" title={t('newFile')} onClick={() => { setDialog({ type: 'newFile' }) }}><FilePlus2 size={14} /></button>
+            <button className="ghost tiny" title={t('uxFiles')} onClick={() => uploader.current?.click()}><Upload size={14} /></button>
             <input ref={uploader} type="file" multiple hidden onChange={event => { uploadFiles([...event.target.files]); event.target.value = '' }} />
           </>
         )}
       </div>
-      <div className="tree-scroll">{renderNode(tree, 0)}</div>
+      <div className="tree-scroll" onKeyDown={event => { if (event.key === 'Escape' && menu) { event.preventDefault(); setMenu(null) } }}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(null) }}>{renderNode(tree, 0)}</div>
+      {dialog?.type === 'delete' && <ConfirmAction title={t('delete') + ' · ' + dialog.file.path} action={t('delete')}
+        onConfirm={() => del(`/api/projects/${project.id}/files/${dialog.file.id}`)} onClose={() => setDialog(null)} />}
+      {dialog && dialog.type !== 'delete' && <NameDialog label={t(dialog.type)} initial={dialog.file?.path} placeholder="sections/new.tex"
+        action={t(dialog.file ? 'rename' : 'create')} onClose={() => setDialog(null)}
+        onSave={async path => {
+          if (dialog.file) return patch(`/api/projects/${project.id}/files/${dialog.file.id}`, { path })
+          const created = await post(`/api/projects/${project.id}/files`, { path, content: '' })
+          onOpen({ id: created.id, path, type: 'text' })
+        }} />}
       {dragging && <div className="drop-hint small">{t('dropHere')}</div>}
     </div>
   )

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
+import { Maximize2, Minimize2, Ellipsis, FolderOpen, Search, AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
 import { connectEvents, get, patch, post } from '../api.js'
 import { bridge, compileProject, hasDesktop } from '../desktop.js'
 import { useI18n } from '../i18n.js'
 import { useTexProgress } from '../texProgress.js'
 import { navigate } from '../main.jsx'
+import { Modal } from '../components/Modal.jsx'
+import { QuickActions } from '../components/QuickActions.jsx'
+import './workspace.css'
 import { Editor, colorFor } from '../components/Editor.jsx'
 import { FileTree } from '../components/FileTree.jsx'
 import { PdfViewer } from '../components/PdfViewer.jsx'
@@ -20,9 +23,26 @@ import { ProjectLibrary } from '../components/ProjectLibrary.jsx'
 import { ReferencesPanel } from '../components/ReferencesPanel.jsx'
 import { labelMap, outline as outlineOf } from '@shared/latex.js'
 
+function WorkspacePane({ compact, open, close, label, className, width, children }) {
+  const { t } = useI18n()
+  if (!compact) return <aside className={className} style={{ width: open ? width : 0 }} inert={!open}>{children}</aside>
+  if (!open) return null
+  return (
+    <Modal label={label} onClose={close}>
+      <div className="sheet">
+        <button className="ghost sheet-back" onClick={close}><ArrowLeft size={16} />{t('uxLeave')}</button>
+        <aside className={className}>{children}</aside>
+      </div>
+    </Modal>
+  )
+}
+
 function useStoredState(key, initial) {
   const [value, setValue] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(key)) ?? initial } catch { return initial }
+    try {
+      const raw = localStorage.getItem(key)
+      return raw === null ? initial : JSON.parse(raw)
+    } catch { return initial }
   })
   useEffect(() => { localStorage.setItem(key, JSON.stringify(value)) }, [key, value])
   return [value, setValue]
@@ -87,19 +107,46 @@ export function Project({ projectId, me, config }) {
   const [mode, setMode] = useStoredState('miraleaf.mode', 'visual')
   // Suggesting: edits become proposals to accept or reject instead of changing the file.
   const [suggesting, setSuggesting] = useStoredState('miraleaf.suggesting', false)
-  const [panel, setPanel] = useStoredState('miraleaf.panel', 'agent')
+  // Temporary panes on a narrow screen never overwrite the desktop arrangement.
+  const [compact, setCompact] = useState(() => window.innerWidth < 1080)
+  const [sheet, setSheet] = useState(null)
+  const [desktopPanel, setDesktopPanel] = useStoredState('miraleaf.panel', null)
+  const panel = compact ? (sheet === 'files' ? null : sheet) : desktopPanel
+  // Hide panes in place. They keep their layout, unsent text and active tab.
+  const [focus, setFocus] = useState(false)
+  const setPanel = next => {
+    setFocus(false)
+    if (compact) setSheet(next)
+    else setDesktopPanel(next)
+  }
+  const [quick, setQuick] = useState(false)
+  const [agentText, setAgentText] = useState('')
+  const [commentText, setCommentText] = useState('')
+  const submissionDrafts = useRef({ queues: new Map() })
+  const [reviewNote, setReviewNote] = useState('')
+  const [replies, setReplies] = useState({})
+  useEffect(() => {
+    const media = matchMedia('(max-width: 1079px)')
+    const resized = () => { setCompact(media.matches); setSheet(null); setFocus(false) }
+    media.addEventListener('change', resized)
+    return () => media.removeEventListener('change', resized)
+  }, [])
   const [insightsKey, setInsightsKey] = useState(0)
   const [submitKey, setSubmitKey] = useState(0)
-  const narrow = typeof window !== 'undefined' && window.innerWidth < 1000
   const [sideWidth, setSideWidth] = useStoredState('miraleaf.sideWidth', 236)
-  const [sideHidden, setSideHidden] = useStoredState('miraleaf.sideHidden', narrow)
+  const [desktopHidden, setDesktopHidden] = useStoredState('miraleaf.sideHidden', false)
+  const sideHidden = compact ? sheet !== 'files' : desktopHidden
+  const setSideHidden = hidden => {
+    setFocus(false)
+    if (compact) setSheet(hidden ? null : 'files')
+    else setDesktopHidden(hidden)
+  }
   const [outlineHeight, setOutlineHeight] = useStoredState('miraleaf.outlineHeight', 240)
   const [outlineHidden, setOutlineHidden] = useStoredState('miraleaf.outlineHidden', false)
   const [drawerWidth, setDrawerWidth] = useStoredState('miraleaf.drawerWidth', 420)
   const [issuesHeight, setIssuesHeight] = useStoredState('miraleaf.issuesHeight', 220)
   const lastPanel = useRef(panel || 'agent')
   if (panel) lastPanel.current = panel
-  const [pdfWidth, setPdfWidth] = useStoredState('miraleaf.pdfWidth', 520)
   const [build, setBuild] = useState(null)
   const [compiling, setCompiling] = useState(false)
   const installing = useTexProgress(projectId, 'compile', compiling, t)
@@ -111,6 +158,7 @@ export function Project({ projectId, me, config }) {
   const [highlights, setHighlights] = useState([])
   const [selection, setSelection] = useState(null)
   const [cursorLine, setCursorLine] = useState(null)
+  const [assignment, setAssignment] = useState({})
   const [comments, setComments] = useState([])
   const [activeComment, setActiveComment] = useState(null)
   const [proposals, setProposals] = useState([])
@@ -118,7 +166,7 @@ export function Project({ projectId, me, config }) {
   const [agent, setAgent] = useState({ messages: [], busy: false, results: {}, requests: [], outside: null })
   const [symbols, setSymbols] = useState(null)
   const [online, setOnline] = useState([])
-  const [connected, setConnected] = useState(true)
+  const [connected, setConnected] = useState(null)
   const [share, setShare] = useState(false)
   const [references, setReferences] = useState(false)
   const [historyKey, setHistoryKey] = useState(0)
@@ -131,6 +179,11 @@ export function Project({ projectId, me, config }) {
   const editorApi = useRef(null)
   const pendingJump = useRef(null)
   const agentPreset = useRef(null)
+
+  useEffect(() => {
+    if (project?.name) document.title = `${project.name} · ${config.siteName}`
+    return () => { document.title = config.siteName }
+  }, [project?.name, config.siteName])
 
   const canEdit = project && project.role !== 'viewer'
   const files = project?.files ?? []
@@ -239,9 +292,9 @@ export function Project({ projectId, me, config }) {
   // Export reminders stay long enough to read, then leave on their own.
   useEffect(() => {
     if (!notice) return undefined
-    const timer = setTimeout(() => setNotice(''), 12_000)
+    const timer = setTimeout(() => setNotice(''), notice === t('uxSync') ? 3200 : 12_000)
     return () => clearTimeout(timer)
-  }, [notice])
+  }, [notice, t])
 
   // Keep the agent's view of "what the user is looking at" current.
   const contextTimer = useRef(null)
@@ -285,9 +338,17 @@ export function Project({ projectId, me, config }) {
     setCurrentId(file.id)
   }, [currentId, projectId])
 
+  function selectFile(file) {
+    setSheet(null)
+    openFile(file)
+    if (file.type !== 'text') return
+    if (mode === 'visual' && visualApi.current?.scrollToFile(file.path)) return
+    setMode('source')
+  }
+
   const jumpTo = useCallback((path, line) => {
     const file = files.find(entry => entry.path === path || entry.path === `${path}.tex`)
-    if (file) { setMode('source'); openFile(file, line) }
+    if (file) { setSheet(null); setMode('source'); openFile(file, line) }
   }, [files, openFile])
 
   // Run a queued jump once the new editor has synced.
@@ -305,11 +366,25 @@ export function Project({ projectId, me, config }) {
 
   useEffect(() => {
     const onKey = event => {
-      if ((event.metaKey || event.ctrlKey) && (event.key === 's' || event.key === 'Enter')) { event.preventDefault(); compile() }
+      if (focus && event.key === 'Escape' && !event.defaultPrevented && !event.isComposing &&
+          !document.querySelector('dialog[open], .vx-pop, .vx-fmt') && !event.target.closest?.('input, textarea, [contenteditable]')) setFocus(false)
+      if (!(event.metaKey || event.ctrlKey) || event.isComposing || event.defaultPrevented || event.altKey || event.shiftKey) return
+      const key = event.key.toLowerCase()
+      if (document.querySelector('dialog[open]')) return
+      if (key === 'k') { event.preventDefault(); setQuick(true); return }
+      if (key !== 's' && key !== 'enter') return
+      if (key === 'enter' && event.target.closest('input, textarea, [contenteditable]:not(.cm-content)')) return
+      event.preventDefault()
+      if (!hasDesktop && key === 's') {
+        const hint = mode === 'source' ? 'suggestHint' : 'suggestTitle'
+        setNotice(t(!connected ? 'uxOffline' : !canEdit ? 'readOnly' : suggesting && mode !== 'pdf' ? hint : 'uxSync'))
+        return
+      }
+      compile()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [projectId])
+  }, [connected, canEdit, mode, suggesting, t, focus])
 
   async function forwardSearch() {
     if (!current || !pdfUrl) return
@@ -343,7 +418,12 @@ export function Project({ projectId, me, config }) {
     }
   }
 
-  // On the Visual page a proposal is shown where it applies; elsewhere, open the source line.
+  const citationPosition = () => {
+    if (mode === 'visual') return JSON.stringify(['visual', visualApi.current?.citationPosition()])
+    const cursor = editorApi.current?.view?.state.selection.main
+    return JSON.stringify([mode, currentId, cursor?.anchor, cursor?.head])
+  }
+
   /**
    * Put a citation where the writer is: at the caret of the Visual page (or, when no block has it, at the place clicked next),
    * at the cursor of the source editor when a .tex file is open, else on the clipboard. Answers which of the three happened.
@@ -364,7 +444,10 @@ export function Project({ projectId, me, config }) {
   }
 
   const showComment = id => { const comment = comments.find(item => item.id === id); if (!comment) return; setActiveComment(id); if (mode === 'visual' && visualApi.current) visualApi.current.showComment(id); else { setPanel('comments'); jumpTo(comment.path, comment.line) } }
-  const jumpProposal = (path, line, proposal) => { if (!(mode === 'visual' && proposal && visualApi.current?.showProposal(proposal.id))) jumpTo(path, line) }
+  // A proposed change is shown where it applies: on the Visual page its card opens at the place (one hunk of it when `index` says which), else the source editor goes to its line, where it is marked.
+  const jumpProposal = (path, line, proposal, index = null) => { setSheet(null); if (!(mode === 'visual' && proposal && visualApi.current?.showProposal(proposal.id, index))) jumpTo(path, line) }
+  const fileProposals = useMemo(() => proposals.filter(proposal => proposal.status === 'open' && proposal.path === current?.path), [proposals, current?.path])
+  const showReviewCard = key => { setPanel('review'); setTimeout(() => document.getElementById(`proposal-${key.split(':')[0]}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80) }
 
   const commentRanges = useMemo(() => comments.filter(comment => !comment.resolved && comment.fileId === currentId && comment.start != null)
     .map(comment => ({ id: comment.id, start: comment.start, end: comment.end, title: comment.content, active: comment.id === activeComment })), [comments, currentId, activeComment])
@@ -412,22 +495,58 @@ export function Project({ projectId, me, config }) {
     link.click()
   }
 
+  // A selection on a typeset page may belong to an included file, independently of the file tree.
+  const selectedFile = mode === 'visual' ? files.find(file => file.id === visualSelection?.fileId) : mode === 'source' ? current : null
+  const selectedText = selectedFile ? (mode === 'visual' ? visualSelection : selection) : null
+  const download = `/api/projects/${projectId}/zip`
+  const engineChoice = (
+    <select className="small" value={project.engine} disabled={!canEdit} onChange={event => patch(`/api/projects/${projectId}`, { engine: event.target.value }).catch(problem => setError(problem.message))} title={t('engine')}>
+      {['pdflatex', 'xelatex', 'lualatex'].map(engine => <option key={engine}>{engine}</option>)}
+    </select>
+  )
+  const actions = quick ? [
+    { label: t(focus ? 'uxExitFocus' : 'uxFocus'), Icon: focus ? Minimize2 : Maximize2, run: () => setFocus(!focus) },
+    { label: t('files'), Icon: FolderOpen, run: () => setSideHidden(false) },
+    ...tabs.map(([key, Icon, label]) => ({ label, Icon, keywords: key, run: () => setPanel(key) })),
+    { label: t('share'), Icon: Share2, run: () => setShare(true) },
+    { label: t('downloadZip'), Icon: Download, keywords: 'zip', run: () => { location.href = download } },
+    { label: t('visual'), Icon: Eye, run: () => setMode('visual') },
+    { label: t('source'), Icon: FileCode2, run: () => setMode('source') },
+    { label: 'PDF', Icon: MonitorDown, run: () => setMode('pdf') },
+    { label: t('backToProjects'), Icon: ArrowLeft, run: () => navigate('/') },
+    ...files.map(file => ({ label: file.path, Icon: FileCode2, hint: t('files'), run: () => selectFile(file) })),
+  ] : []
+
   return (
-    <div className="project-page">
+    <div className={`project-page${focus ? ' focused' : ''}`}>
       <header className="topbar project-bar">
         <button className="ghost tiny" onClick={() => navigate('/')} title={t('backToProjects')}><ArrowLeft size={16} /></button>
         <span className="brand-mark small" />
-        <input className="project-title serif" size={Math.max(12, Math.min(48, [...project.name].reduce((width, char) => width + (/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(char) ? 2 : 1), 2)))} defaultValue={project.name} disabled={project.role !== 'owner'}
-          onBlur={event => event.target.value.trim() && event.target.value !== project.name && patch(`/api/projects/${projectId}`, { name: event.target.value.trim() })} />
+        <input key={project.name} aria-label={t('projectName')} maxLength={160} className="project-title serif" size={Math.max(12, Math.min(48, [...project.name].reduce((width, char) => width + (/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(char) ? 2 : 1), 2)))} defaultValue={project.name} disabled={project.role !== 'owner'}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') event.currentTarget.value = project.name
+            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+          }}
+          onBlur={event => {
+            const field = event.currentTarget
+            const name = field.value.trim() || project.name
+            field.value = name
+            if (name !== project.name) patch(`/api/projects/${projectId}`, { name }).catch(problem => { field.value = project.name; setError(problem.message) })
+          }} />
         {project.role === 'viewer' && <span className="role-pill">{t('readOnly')}</span>}
         <div className="presence">
           {online.map(person => <span key={person.id} className="avatar" style={{ background: colorFor(person.id) }} title={person.name}>{person.name.slice(0, 1).toUpperCase()}</span>)}
         </div>
         <span className="grow" />
-        {connected ? <Wifi size={14} className="muted" /> : <WifiOff size={14} className="danger" title="offline" />}
-        <select className="small" value={project.engine} disabled={!canEdit} onChange={event => patch(`/api/projects/${projectId}`, { engine: event.target.value })} title={t('engine')}>
-          {['pdflatex', 'xelatex', 'lualatex'].map(engine => <option key={engine}>{engine}</option>)}
-        </select>
+        <button className="ghost small focus-toggle" aria-pressed={focus} title={t(focus ? 'uxExitFocus' : 'uxFocus')} onClick={() => setFocus(!focus)}>
+          {focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        </button>
+        <button className="ghost small quick-trigger" onClick={() => setQuick(true)} aria-label={t('uxMenu')} aria-keyshortcuts="Meta+k Control+k" title={t('uxFind')}>
+          <Search size={15} /><span>{t('uxMenu')}</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
+        {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : <WifiOff size={14} className="danger" aria-label={t('uxOffline')} />}
+        <div className="project-engine">{engineChoice}</div>
         {hasDesktop ? (
           <button className="compile-button" disabled={compiling} onClick={compile} title={installing?.title || '⌘/Ctrl + S'}>
             {compiling ? <Loader2 size={15} className="spin" /> : <Play size={15} />}{compiling ? installing?.label ?? t('compiling') : t('recompile')}
@@ -435,24 +554,27 @@ export function Project({ projectId, me, config }) {
         ) : (
           <a className="button compile-button" href={config?.desktopDownload} target="_blank" rel="noreferrer" title={t('needDesktop')}><MonitorDown size={15} />{t('getDesktop')}</a>
         )}
-        <a className="button ghost small" href={`/api/projects/${projectId}/zip`} title={t('downloadZip')}><Download size={14} /></a>
-        <button className="ghost small" onClick={() => setPanel('refs')} title={t('libReferences')}><Library size={14} /></button>
-        <button className="small" onClick={() => setShare(true)}><Share2 size={14} />{t('share')}</button>
+        <a className="button ghost small" href={download} title={t('downloadZip')}><Download size={14} /></a>
+        <button className="ghost small refs-trigger" onClick={() => setPanel('refs')} title={t('libReferences')}><Library size={14} /></button>
+        <button className="small share-trigger" onClick={() => setShare(true)}><Share2 size={14} />{t('share')}</button>
       </header>
 
+      {connected === false && <div className="connection-note" role="status">{t('uxOffline')}</div>}
       <div className="workspace">
-        <aside className={`sidebar ${sideHidden ? 'hidden' : ''}`} style={{ width: sideHidden ? 0 : sideWidth }}>
-          <FileTree project={project} currentId={currentId} onOpen={file => openFile(file)} canEdit={canEdit} onError={setError} />
+        <WorkspacePane compact={compact} open={!sideHidden} close={() => setSheet(null)} label={t('files')}
+          className={`sidebar ${sideHidden ? 'hidden' : ''}`} width={sideWidth}>
+          {compact && <div className="row between pad">{t('engine')}{engineChoice}</div>}
+          <FileTree project={project} currentId={currentId} onOpen={selectFile} canEdit={canEdit} onError={setError} />
           <Splitter axis="y" side="after" size={outlineHeight} min={80} max={() => window.innerHeight - 220} collapsed={outlineHidden} onResize={setOutlineHeight} onCollapse={setOutlineHidden} label={t('outline')} />
           <div className={`outline ${outlineHidden ? 'hidden' : ''}`} style={{ height: outlineHidden ? undefined : outlineHeight }}>
-            <button className="side-head side-toggle" onClick={() => setOutlineHidden(!outlineHidden)}><span className="strong small">{t('outline')}</span><span className="grow" />{outlineHidden ? <ChevronUp size={13} /> : <ChevronDown size={13} />}</button>
+            <button aria-expanded={!outlineHidden} className="side-head side-toggle" onClick={() => setOutlineHidden(!outlineHidden)}><span className="strong small">{t('outline')}</span><span className="grow" />{outlineHidden ? <ChevronUp size={13} /> : <ChevronDown size={13} />}</button>
             <div className="outline-scroll">
               {outline.map((item, index) => (
                 <button key={index} className={`outline-item level-${item.level}`} onClick={() => jumpTo(item.path, item.line)}>{item.title}</button>
               ))}
             </div>
           </div>
-        </aside>
+        </WorkspacePane>
         <Splitter side="before" size={sideWidth} min={150} max={() => Math.max(200, window.innerWidth - 420)} collapsed={sideHidden} onResize={setSideWidth} onCollapse={setSideHidden} label={t('files')} />
 
         <section className="center-col">
@@ -460,14 +582,14 @@ export function Project({ projectId, me, config }) {
             <FileCode2 size={14} className="muted" /><span className="small strong ellipsis">{mode === 'source' ? current?.path ?? '—' : project.main}</span>
             <span className="grow" />
             <div className="segmented small">
-              <button className={mode === 'source' ? 'on' : ''} onClick={() => setMode('source')}>{t('source')}</button>
-              <button className={mode === 'visual' ? 'on' : ''} onClick={() => setMode('visual')}><Eye size={12} />{t('visual')}</button>
-              <button className={mode === 'pdf' ? 'on' : ''} onClick={() => setMode('pdf')}>PDF</button>
+              <button aria-pressed={mode === 'visual'} className={mode === 'visual' ? 'on' : ''} onClick={() => setMode('visual')}><Eye size={14} />{t('visual')}</button>
+              <button aria-pressed={mode === 'source'} className={mode === 'source' ? 'on' : ''} onClick={() => setMode('source')}><FileCode2 size={14} />{t('source')}</button>
+              <button aria-pressed={mode === 'pdf'} className={mode === 'pdf' ? 'on' : ''} onClick={() => setMode('pdf')}>PDF</button>
             </div>
             {canEdit && mode !== 'pdf' && (
-              <div className="segmented small" title={t('suggestTitle')}>
-                <button className={suggesting ? '' : 'on'} onClick={() => setSuggesting(false)}><Pencil size={12} />{t('editing')}</button>
-                <button className={suggesting ? 'on suggest' : ''} onClick={() => setSuggesting(true)}><FilePen size={12} />{t('suggesting')}</button>
+              <div className="segmented small write-mode" title={t('suggestTitle')}>
+                <button aria-pressed={!suggesting} className={suggesting ? '' : 'on'} onClick={() => setSuggesting(false)}><Pencil size={12} />{t('editing')}</button>
+                <button aria-pressed={suggesting} className={suggesting ? 'on suggest' : ''} onClick={() => setSuggesting(true)}><FilePen size={12} />{t('suggesting')}</button>
               </div>
             )}
             {mode === 'source' && hasDesktop && <button className="ghost small" onClick={forwardSearch} disabled={!pdfUrl}>{t('jumpToPdf')} →</button>}
@@ -477,7 +599,7 @@ export function Project({ projectId, me, config }) {
               <div style={{ display: mode === 'source' ? 'contents' : 'none' }}>
                 <Editor key={`${current.id}-${editorKey}`} projectId={projectId} fileId={current.id} path={current.path} readOnly={!canEdit} suggesting={canEdit && suggesting} user={me.user}
                   symbols={symbols && { ...symbols, files: files.filter(file => file.path.endsWith('.tex')).map(file => file.path) }}
-                  commentRanges={commentRanges} claimRanges={claimRanges}
+                  commentRanges={commentRanges} claimRanges={claimRanges} proposals={fileProposals} onProposalClick={showReviewCard}
                   onSelection={setSelection} onCursor={setCursorLine} apiRef={editorApi}
                   onCommentClick={id => { setActiveComment(id); setPanel('comments'); setTimeout(() => document.getElementById(`comment-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50) }} />
               </div>
@@ -500,8 +622,8 @@ export function Project({ projectId, me, config }) {
             {!current && mode === 'source' && <div className="pdf-empty muted">—</div>}
           </div>
           {issuesOpen && <Splitter axis="y" side="after" size={issuesHeight} min={90} max={() => window.innerHeight - 220} collapsed={false} onResize={setIssuesHeight} onCollapse={hidden => hidden && setIssuesOpen(false)} label={t('issues')} />}
-          <div className={`issues ${issuesOpen ? 'open' : ''}`} style={issuesOpen ? { height: issuesHeight } : undefined}>
-            <button className="issues-head small" onClick={() => setIssuesOpen(!issuesOpen)}>
+          <div className={`issues ${issuesOpen ? 'open' : ''}`} hidden={!build && !issuesOpen} style={issuesOpen ? { height: issuesHeight } : undefined}>
+            <button aria-expanded={issuesOpen} className="issues-head small" onClick={() => setIssuesOpen(!issuesOpen)}>
               {build ? <span className={`build-status ${build.status}`}>{build.status}</span> : null}
               {errors.length > 0 && <span className="danger"><AlertTriangle size={12} /> {errors.length} {t('errors')}</span>}
               <span className="muted">{warnings.length} {t('warnings')}</span>
@@ -526,42 +648,46 @@ export function Project({ projectId, me, config }) {
         </section>
 
         <Splitter side="after" size={drawerWidth} min={280} max={() => Math.max(320, window.innerWidth - 380)} collapsed={!panel} onResize={setDrawerWidth} onCollapse={hidden => setPanel(hidden ? null : lastPanel.current)} label={t(lastPanel.current)} />
-        <aside className={`drawer ${panel ? 'open' : ''}`} style={{ width: panel ? drawerWidth : 0 }}>
+        <WorkspacePane compact={compact} open={Boolean(panel)} close={() => setSheet(null)} label={t(panel || 'agent')}
+          className={`drawer ${panel ? 'open' : ''}`} width={drawerWidth}>
           {panel === 'agent' && (
-            <AgentPanel projectId={projectId} state={agent} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onShowComment={showComment} presetRef={agentPreset}
+            <AgentPanel assignment={assignment} setAssignment={setAssignment} comments={comments} onShowComment={showComment} refresh={loadAgent} text={agentText} setText={setAgentText} projectId={projectId} state={agent} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onOpenReview={() => setPanel('review')} presetRef={agentPreset}
               context={mode === 'visual' && visualSelection ? { file: visualSelection.file, line: visualSelection.fromLine, selection: visualSelection }
                 : mode === 'visual' && visualFocus ? { file: visualFocus.file, line: visualFocus.line, selection: { fromLine: visualFocus.line, toLine: visualFocus.line + visualFocus.text.split('\n').length - 1 } } : { file: current?.path, line: cursorLine, selection }}
               onClearSelection={() => { setSelection(null); setVisualFocus(null); setVisualSelection(null) }} />
           )}
           {panel === 'review' && <ReviewPanel projectId={projectId} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onShowComment={showComment} />}
           {panel === 'comments' && (
-            <CommentsPanel projectId={projectId} comments={comments} me={me}
-              selection={mode === 'visual' ? visualSelection : selection} currentFile={mode === 'visual' ? files.find(file => file.id === visualSelection?.fileId) ?? current : current} role={project.role} activeId={activeComment}
+            <CommentsPanel draft={commentText} setDraft={setCommentText} replies={replies} setReplies={setReplies} projectId={projectId} comments={comments} me={me}
+              selection={selectedText} currentFile={selectedFile ?? current} role={project.role} activeId={activeComment}
               agentBusy={agent.busy}
               onShowProposal={proposal => { const open = proposals.find(item => item.id === proposal.id); if (open) jumpProposal(open.path, (open.hunks[0]?.oldStart ?? 0) + 1, open); if (!(mode === 'visual' && open)) setPanel('review') }}
-              onJump={(path, line, comment) => { setActiveComment(comment?.id); if (mode === 'visual' && comment && visualApi.current) visualApi.current.showComment(comment.id); else if (comment?.start != null && comment.fileId === currentId) editorApi.current?.select(comment.start, comment.end); else jumpTo(path, line) }} />
+              onJump={(path, line, comment) => { setSheet(null); setActiveComment(comment?.id); if (mode === 'visual' && comment && visualApi.current) visualApi.current.focusComment(comment.id); else if (comment?.start != null && comment.fileId === currentId) editorApi.current?.select(comment.start, comment.end); else jumpTo(path, line) }} />
           )}
-          {panel === 'ontology' && <OntologyPanel projectId={projectId} data={ontology} selection={selection} currentFile={current} canEdit={canEdit} onJump={jumpTo} onAskAgent={askAgent} />}
-          {panel === 'insights' && <ReviewerPanel projectId={projectId} canEdit={canEdit} refreshKey={insightsKey} onAskAgent={askAgent} onOpenComments={() => setPanel('comments')} />}
+          {panel === 'ontology' && <OntologyPanel projectId={projectId} data={ontology} selection={selectedText} currentFile={selectedFile} canEdit={canEdit} onJump={jumpTo} onAskAgent={askAgent} />}
+          {panel === 'insights' && <ReviewerPanel note={reviewNote} setNote={setReviewNote} projectId={projectId} canEdit={canEdit} refreshKey={insightsKey} onAskAgent={askAgent} onOpenComments={() => setPanel('comments')} />}
           {panel === 'submit' && (
-            <SubmitPanel projectId={projectId} project={project} files={files} comments={comments} proposals={proposals} canEdit={canEdit} me={me} hasDesktop={hasDesktop} refreshKey={submitKey}
+            <SubmitPanel submissionDrafts={submissionDrafts.current} projectId={projectId} project={project} files={files} comments={comments} proposals={proposals} canEdit={canEdit} me={me} hasDesktop={hasDesktop} refreshKey={submitKey}
               onJump={jumpTo} onShowComment={showComment} onAskAgent={askAgent} onOpenPanel={setPanel}
               onOpenThread={id => { setActiveComment(id); setPanel('comments'); setTimeout(() => document.getElementById(`comment-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80) }} />
           )}
-          {panel === 'refs' && <ReferencesPanel projectId={projectId} project={project} canEdit={canEdit} refreshKey={visualKey} onCite={insertCitation} onJump={jumpTo} onMount={() => setReferences(true)} />}
+          {panel === 'refs' && <ReferencesPanel projectId={projectId} project={project} canEdit={canEdit} refreshKey={visualKey} onCite={insertCitation} citationPosition={citationPosition} onJump={jumpTo} onMount={() => setReferences(true)} />}
           {panel === 'history' && <HistoryPanel projectId={projectId} canEdit={canEdit} refreshKey={historyKey} />}
-        </aside>
-        <nav className="rail">
+        </WorkspacePane>
+        <nav className="rail" aria-label={t('uxMenu')}>
+          {compact && <button onClick={() => setSideHidden(false)}><FolderOpen size={18} /><span className="rail-label">{t('files')}</span></button>}
           {tabs.map(([key, Icon, label, count]) => (
-            <button key={key} className={panel === key ? 'on' : ''} title={label} onClick={() => setPanel(panel === key ? null : key)}>
+            <button key={key} data-tool={key} className={panel === key ? 'on' : ''} aria-pressed={panel === key} title={label} onClick={() => setPanel(panel === key ? null : key)}>
               <Icon size={18} />{count ? <span className="rail-badge">{count}</span> : null}
               <span className="rail-label">{label}</span>
             </button>
           ))}
+          {compact && <button className="more-tools" onClick={() => setQuick(true)}><Ellipsis size={18} /><span className="rail-label">{t('uxTools')}</span></button>}
         </nav>
       </div>
-      {error && <div className="toast error-box" onClick={() => setError('')}>{error}</div>}
+      {error && <div role="alert" className="toast error-box" onClick={() => setError('')}>{error}</div>}
       {notice && !error && <div className="toast warn-box notice-toast" role="status" onClick={() => setNotice('')}>{notice}</div>}
+      {quick && <QuickActions items={actions} onClose={() => setQuick(false)} />}
       {references && <ProjectLibrary project={{ ...project, id: projectId }} onClose={() => setReferences(false)} />}
       {share && <ShareDialog project={project} me={me} config={config} onClose={() => { setShare(false); loadProject() }} />}
     </div>

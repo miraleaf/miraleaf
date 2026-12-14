@@ -40,6 +40,7 @@ test('.bib text: entries, spans, citations, the two edits', () => {
 
 test('a project\'s bibliography: target, entries, import from the library', { timeout: 60_000 }, async t => {
   const app = await boot()
+  app.services.library.lookupPublished = async () => ({ found: false, failures: [] })
   t.after(() => app.stop())
   const alice = client(app.base)
   await alice.register('alice-bib@example.com', 'Alice')

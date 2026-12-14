@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Miraleaf Clipper",
   "short_name": "Miraleaf",
-  "version": "0.1.0",
-  "description": "Save papers, blog posts, X and Xiaohongshu posts to your Miraleaf library while you read.",
+  "version": "0.2.0",
+  "description": "__MSG_description__",
   "default_locale": "en",
   "icons": {
     "16": "icons/icon-16.png",

@@ -1,0 +1,57 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect } from '@playwright/test'
+
+test('a visitor can edit the sample and take the LaTeX away without opening a project', async ({ page }) => {
+  const requests = []
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname
+    if (path.startsWith('/api/') && !['/api/config', '/api/me'].includes(path)) requests.push(path)
+  })
+  page.on('websocket', ws => requests.push(ws.url()))
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Try without signing up' }).click()
+  await expect(page).toHaveTitle(/Try without signing up/)
+  const source = page.locator('.try-source')
+  const cell = page.getByRole('cell', { name: '8.4', exact: true })
+  await expect(cell).toBeVisible()
+  const original = await source.textContent()
+  await cell.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('9.1')
+  await expect(source.locator('.add')).toContainText('9.1')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: '中文' }).click()
+  await expect(page.getByRole('cell', { name: '9.1', exact: true })).toBeVisible()
+  const math = page.locator('.vx .tx.math')
+  const formula = await math.getAttribute('data-tex')
+  await math.dblclick()
+  await page.locator('textarea.vx-pop').fill('$d_1$')
+  await page.keyboard.press('Enter')
+  await expect(source).toContainText('$d_1$')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载 .tex' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('planes.tex')
+  expect(await readFile(await file.path(), 'utf8')).toBe(original.replace('8.4', '9.1').replace(formula, '$d_1$'))
+  await page.getByRole('button', { name: '重置示例' }).click()
+  await expect(cell).toBeVisible()
+  expect(await source.textContent()).toBe(original)
+  expect(requests).toEqual([])
+})
+
+test('a shared link opens in the selected language on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/demo?lang=zh&ref=example')
+  await expect(page.getByRole('heading', { name: '改一下表格，看 LaTeX 怎么变。' })).toBeVisible()
+  await expect(page.locator('.try-source')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: '8.4', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe('8.4')
+  await page.keyboard.type('7.9')
+  await expect(page.locator('.try-source')).toContainText('7.9')
+  await page.reload()
+  await expect(page.getByRole('cell', { name: '8.4', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '开始写作' }).click()
+  await expect(page).toHaveURL(/\/signup$/)
+  await expect(page).not.toHaveTitle(/免登录试写|在线试写/)
+})

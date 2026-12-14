@@ -169,7 +169,7 @@ test('response letter compiles: pdfLaTeX for a Latin letter, XeLaTeX with ctex f
     if (has('xelatex') && kpse.status === 0 && kpse.stdout.trim()) {
       const chinese = { title: '一修', journal: '', manuscript: '', opening: '', closing: '', reviewers: [{ name: '审稿人 1', points: [{ label: 'R1.1', text: '表1只报告了单次实验结果（50%），建议给出均值和标准差。', response: '已补充三次实验的标准差。', changes: [{ path: 'main.tex', location: '实验', before: '提升7.2个点。', after: '提升7.9个点。' }] }] }] }
       const source = responseLetter(chinese, { format: 'tex' })
-      assert.match(source, /^% !TEX program = xelatex\n\\documentclass\[11pt\]\{ctexart\}/)
+      assert.match(source, /^% !TEX program = xelatex\n\\documentclass\[11pt,fontset=fandol\]\{ctexart\}/)
       fs.writeFileSync(path.join(dir, 'zh.tex'), source)
       const result = spawnSync('xelatex', ['-interaction=nonstopmode', '-halt-on-error', 'zh.tex'], { cwd: dir, encoding: 'utf8' })
       assert.equal(result.status, 0, result.stdout.slice(-1500))

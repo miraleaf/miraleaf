@@ -1,4 +1,6 @@
 import { align, wordChanges } from '@shared/align.js'
+import { placeProposals } from '@shared/proposal-place.js'
+import { byline } from '../commentIdentity.js'
 import { api } from '../api.js'
 
 /**
@@ -31,7 +33,16 @@ export const marksCss = `
 .vx-card .x { border: 0; background: none; color: #8a8ea8; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
 .vx-card blockquote { margin: 4px 0 8px; padding: 2px 8px; border-left: 3px solid #e2b93a; color: #555872; font-size: 12px; max-height: 5.8em; overflow: hidden; }
 .vx-card p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vx-card .reply { font-size: 12px; margin: 0 0 4px 8px; padding-left: 8px; border-left: 2px solid #e4e5f0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vx-card.vx-discussion { width: 365px; padding:15px; border-radius:14px; font:14px/1.48 var(--sans,system-ui); }
+.vx-card.vx-discussion .head {margin-bottom:10px;gap:9px}
+.vx-card.vx-discussion .head .stamp {font-size:11.5px;color:#686b7e}
+.vx-card.vx-discussion .head b {font-size:14px;overflow-wrap:anywhere}
+.vx-card .mark-author {display:grid;place-items:center;flex:none;border-radius:50%;color:white;font-weight:600;width:25px;height:25px;}
+.vx-card .reply .head {margin-bottom:4px}
+.vx-card .reply p {margin-bottom:0}
+.vx-card.vx-discussion textarea {border-radius:8px;padding:8px 10px;margin-top:5px;font-size:13px;}
+.vx-card.vx-discussion .submit {margin-left:auto}
+.vx-card .reply { font-size: 14px; margin: 10px 0 10px 12px; padding-left: 12px; border-left: 2px solid #e4e5f0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .vx-card textarea, .vx-card input { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; border: 1px solid #cfd1e3; border-radius: 6px; padding: 5px 7px; outline: none; resize: vertical; background: #fff; color: inherit; }
 .vx-card textarea:focus, .vx-card input:focus { border-color: #3b3fa6; }
 .vx-card .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
@@ -53,13 +64,6 @@ export const marksCss = `
 const NAMES = ['vx-comment', 'vx-comment-on', 'vx-del', 'vx-pending']
 // Source spans that are one chip on the page: a change inside one is shown as a change of the whole span.
 const ATOM = /\$[^$]*\$|\\\([\s\S]*?\\\)|\\(?:[a-zA-Z]*cite[a-zA-Z]*|[a-zA-Z]*ref|label|url|href|footnote)\*?(?:\[[^\]]*\])*\{[^}]*\}/g
-
-/** Whether every hunk's removed lines (and the line before an insertion) stand in `text` on the lines the hunk names. */
-function hunksStandIn(text, hunks) {
-  const lines = text.split('\n')
-  return hunks.every(hunk => hunk.removed.every((line, index) => lines[hunk.oldStart + index] === line)
-    && (hunk.removed.length > 0 || hunk.before.length === 0 || lines[hunk.oldStart - 1] === hunk.before[hunk.before.length - 1]))
-}
 
 export function createMarks({ root, host, projectId, canEdit, userId = null, L, make, esc, texText, inline, getState, fileOf, onAskAgent, onSelection, onActiveComment, repaginate }) {
   const supported = typeof globalThis.Highlight === 'function' && Boolean(globalThis.CSS?.highlights)
@@ -297,30 +301,11 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
     // A text that is being edited from its author's own suggestion already shows what the suggestion says: no marks go into it.
     const own = everyRanged.filter(element => element.classList.contains('vx-own'))
     const ranged = everyRanged.filter(element => !element.classList.contains('vx-own'))
-    for (const proposal of proposals) {
-      const live = state.texts[proposal.path]
-      if (proposal.status !== 'open' || typeof live !== 'string') continue
-      // A long proposal is listed without its two texts (`texts: false`). Its hunks are then placed by the file as it is:
-      // where every one of them stands on its lines there, as if the file were what it was written against; else by their text.
-      const base = proposal.texts === false ? (hunksStandIn(live, proposal.hunks) ? live : '') : proposal.base
-      const lines = base.split('\n')
-      const starts = [0]
-      for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1)
-      for (const hunk of proposal.hunks) {
-        const removed = hunk.removed.join('\n')
-        const added = hunk.added.join('\n')
-        const key = `${proposal.id}:${hunk.index}`
-        let at = Math.min(starts[hunk.oldStart] ?? base.length, base.length)
-        if (live !== base) {
-          // The file moved on since the proposal was made: find the hunk by its text.
-          // An insertion is found by the lines before it (at the end of the file the last of them may be the empty one).
-          const context = hunk.before.join('\n')
-          const needle = removed ? [removed] : [`${context}\n`, context, context.trimEnd()].filter(text => text.trim())
-          const where = needle.map(text => [text, live.indexOf(text)]).find(([text, found]) => found >= 0 && live.indexOf(text, found + 1) < 0)
-          if (!where) continue
-          at = removed ? where[1] : where[1] + where[0].length
-        }
-        const end = at + removed.length
+    // Where each hunk stands in its file as it is; of several proposals that rewrite one passage the newest is drawn (the
+    // others wait in the review panel), or the paragraph would show what all of them add (shared/proposal-place.js).
+    for (const path of new Set(proposals.filter(proposal => proposal.status === 'open').map(proposal => proposal.path))) {
+      for (const { proposal, key, at, end, removed, added, hidden } of placeProposals(proposals, state.texts[path], path)) {
+        if (hidden) continue
         const inserts = []
         let shown = 0
         for (const change of hunkChanges(removed, added)) {
@@ -380,7 +365,7 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
     const box = make('div', 'vx-card')
     const place = () => {
       const rect = anchor()
-      if (!rect) return
+      if (!rect) { box.style.top = '90px'; box.style.left = `${Math.max(8, innerWidth - box.offsetWidth - 20)}px`; return }
       const height = box.offsetHeight
       const below = rect.bottom + 8
       const top = below + height > innerHeight - 8 && rect.top - height - 8 > 8 ? rect.top - height - 8 : Math.min(below, Math.max(8, innerHeight - height - 8))
@@ -419,30 +404,73 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
     return hit ? hit.range.getClientRects()[0] ?? hit.range.getBoundingClientRect() : node?.getBoundingClientRect() ?? null
   }
 
+  // When the margin is already open, the quote takes us to the text without a second reply box.
+  function focusComment(id) {
+    closeCard()
+    activeComment = id
+    onActiveComment?.(id)
+    paint()
+    const hit = hits.find(item => item.kind === 'comment' && item.id === id)
+    hit?.range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    return !!hit
+  }
+
   function openComment(id, scroll = false) {
     const present = comments.find(comment => comment.id === id)
     if (!present) return
+    closeCard()
     activeComment = id
     onActiveComment?.(id)
     paint()
     if (scroll) hits.find(item => item.kind === 'comment' && item.id === id)?.range.startContainer.parentElement?.scrollIntoView({ block: 'center' })
+    // Reuse the input across socket updates, including during IME composition.
+    const input = el('textarea')
+    input.rows = 2
+    input.placeholder = canEdit ? L('回复…（@agent 让 AI 处理）', 'Reply… (@agent asks the AI)') : L('回复…', 'Reply…')
+    const thread = el('div')
+    const status = el('div')
+    const footer = el('div')
+    let sending = false
+    const send = async () => {
+      const content = input.value.trim()
+      if (!content || sending) return
+      sending = true
+      status.replaceChildren()
+      try {
+        const sent = await api('POST', `/api/projects/${projectId}/comments/${id}/replies`, { content })
+        if (input.value.trim() === content) input.value = ''
+        if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') status.append(el('div', 'err', sent.agent === 'busy' ? L('Agent 正在处理上一条请求', 'The agent is still working on the last request') : sent.agent === 'forbidden' ? L('只有编辑者可以叫 Agent', 'Only editors can call the agent') : sent.agent === 'quota' ? L('AI 额度已用完', 'The AI allowance is used up') : L('AI 不可用', 'AI is unavailable')))
+      } catch (problem) { status.append(el('div', 'err', problem.message)) }
+      finally { sending = false }
+    }
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      send()
+    })
+    const message = (entry, first) => {
+      const { full, name, initial, colour, time } = byline(entry, L('zh','en'))
+      const head = header(name, entry.resolved ? L('已解决', 'Resolved') : '')
+      head.title = full
+      const mark = el('span', 'mark-author', initial)
+      mark.style.backgroundColor = colour
+      head.prepend(mark)
+      const stamp = el('time', 'stamp', time)
+      stamp.dateTime = entry.created
+      head.querySelector('b').after(...(entry.byAgent ? [el('small', '', 'AI')] : []), stamp)
+      if (!first) head.querySelector('.x').remove()
+      const node = el('div', first ? '' : 'reply')
+      node.append(head, el('p', '', entry.content))
+      return node
+    }
     openCard(anchorOf(id), box => {
       const comment = comments.find(item => item.id === id)
       if (!comment) { closeCard(); return }
-      const draft = box.querySelector('input')?.value ?? ''
-      box.replaceChildren(header(`${comment.byAgent ? '🤖 ' : ''}${comment.authorName}`, comment.resolved ? L('已解决', 'resolved') : ''))
-      box.append(el('p', '', comment.content))
-      for (const reply of comment.replies) box.append(el('div', 'reply', `${reply.byAgent ? '🤖 ' : ''}${reply.authorName}: ${reply.content}`))
-      const input = el('input')
-      input.placeholder = canEdit ? L('回复…（@agent 让 AI 处理）', 'Reply… (@agent asks the AI)') : L('回复…（回车发送）', 'Reply… (Enter sends)')
-      input.value = draft
-      input.addEventListener('keydown', async event => {
-        if (event.key !== 'Enter' || event.isComposing || !input.value.trim()) return
-        const content = input.value.trim()
-        input.value = ''
-        const sent = await api('POST', `/api/projects/${projectId}/comments/${id}/replies`, { content }).catch(problem => { input.value = content; box.append(el('div', 'err', problem.message)) })
-        if (sent?.agent && sent.agent !== 'started' && sent.agent !== 'queued') box.append(el('div', 'err', sent.agent === 'busy' ? L('Agent 正在处理上一条请求', 'The agent is still working on the last request') : sent.agent === 'forbidden' ? L('只有编辑者可以叫 Agent', 'Only editors can call the agent') : sent.agent === 'quota' ? L('AI 额度已用完', 'The AI allowance is used up') : L('AI 不可用', 'AI is unavailable')))
-      })
+      box.classList.add('vx-discussion')
+      if (!input.isConnected) box.append(thread, input, status, footer)
+      thread.replaceChildren(message(comment, true), ...comment.replies.map(r => message(r, false)))
+      footer.replaceChildren()
       const row = el('div', 'row')
       // Editors settle threads; a reader only one of their own (the server holds to the same rule).
       if (canEdit || comment.author === userId) row.append(action(comment.resolved ? L('重新打开', 'Reopen') : L('✓ 解决', '✓ Resolve'), '', async () => {
@@ -457,9 +485,10 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
       for (const answer of comment.proposals ?? []) {
         if (answer.status !== 'open') continue
         const key = proposals.find(item => item.id === answer.id && item.status === 'open')?.hunks[0]
-        if (key) box.append(action(L(`✎ 查看修改建议 · ${answer.path}`, `✎ View proposed change · ${answer.path}`), 'answer', async () => { showHunk(answer.id) }))
+        if (key) footer.append(action(L(`✎ 查看修改建议 · ${answer.path}`, `✎ View proposed change · ${answer.path}`), 'answer', async () => { showHunk(answer.id) }))
       }
-      box.append(input, row)
+      row.append(action(L('回复', 'Reply'), 'submit primary', send))
+      footer.append(row)
     }, () => { activeComment = null; onActiveComment?.(null); paint() })
   }
 
@@ -469,7 +498,7 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
       const proposal = proposals.find(item => item.id === proposalId && item.status === 'open')
       const hunk = proposal?.hunks[Number(index)]
       if (!hunk) { closeCard(); return }
-      box.replaceChildren(header(proposal.source === 'agent' || !proposal.authorName ? L('修改建议', 'Proposed change') : L(`${proposal.authorName} 的建议`, `Suggested by ${proposal.authorName}`), `${proposal.path}:${hunk.oldStart + 1}`))
+      box.replaceChildren(header(proposal.agentLabel || (proposal.source === 'agent' || !proposal.authorName ? L('修改建议', 'Proposed change') : L(`${proposal.authorName} 的建议`, `Suggested by ${proposal.authorName}`)), `${proposal.path}:${hunk.oldStart + 1}`))
       if (proposal.rationale) box.append(el('p', 'muted', proposal.rationale))
       const thread = proposal.commentId && comments.find(comment => comment.id === proposal.commentId)
       if (thread) box.append(action(L(`💬 回应评论：${thread.content.slice(0, 60)}`, `💬 Answers: ${thread.content.slice(0, 60)}`), 'answer', async () => { openComment(thread.id) }))
@@ -503,9 +532,11 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
     })
   }
 
-  /** Open the card of a proposal's first change on the page; false when none of it is on the page. */
-  function showHunk(proposalId) {
-    const key = deletions.find(item => item.key.startsWith(`${proposalId}:`))?.key ?? root.querySelector(`[data-hunk^="${proposalId}:"]`)?.dataset.hunk
+  /** Open the card of a proposal's change on the page — hunk `index` of it, else its first; false when that is not on the page. */
+  function showHunk(proposalId, index = null) {
+    const wanted = index == null ? null : `${proposalId}:${index}`
+    const key = wanted ? (deletions.some(item => item.key === wanted) || root.querySelector(`[data-hunk="${wanted}"]`) ? wanted : null)
+      : deletions.find(item => item.key.startsWith(`${proposalId}:`))?.key ?? root.querySelector(`[data-hunk^="${proposalId}:"]`)?.dataset.hunk
     if (!key) return false
     const rect = anchorOf(key)()
     const node = hits.find(item => item.key === key)?.range.startContainer.parentElement ?? root.querySelector(`[data-hunk="${key}"]`)
@@ -613,7 +644,7 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
   host.addEventListener('scroll', onScroll, { passive: true })
 
   return {
-    paint, prepare, barButtons, openComment,
+    paint, prepare, barButtons, openComment, focusComment,
     /** True where a comment or a proposed change is painted: a click there opens its card. */
     hitAt: (x, y) => hits.some(item => [...item.range.getClientRects()].some(rect => within(rect, x, y))),
     setComments(list, active) {

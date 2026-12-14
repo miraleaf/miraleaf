@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, Briefcase, Copy, FileUp, FlaskConical, GraduationCap, LogOut, Plus, Trash2, Trophy, UserRound } from 'lucide-react'
+import { zipSync } from 'fflate'
+import { CircleHelp, FolderKanban, Library, Settings2, Star, Users, LayoutTemplate, FileText, Search, X, ChevronDown, ChevronUp, ArrowRight, BookOpen, Briefcase, Copy, FileUp, FlaskConical, GraduationCap, LogOut, Plus, Trash2, Trophy } from 'lucide-react'
 import { api, connectPersonEvents, del, get, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
+import { slot } from '../plugins.js'
+import { ConfirmAction } from '../components/ConfirmAction.jsx'
+import { TemplateShelf } from '../components/TemplateShelf.jsx'
 import './templates.css'
 
 /** Template groups of the gallery (lib/templates.mjs), in the order the server lists them. */
@@ -14,35 +18,95 @@ const GROUPS = {
   career: { zh: '求职', en: 'Career', icon: Briefcase },
 }
 
-export function Header({ me, config, children }) {
-  const { t, lang, setLang } = useI18n()
+export function Header({ me, config, children, title }) {
+  const { t } = useI18n()
+  const section = location.pathname.startsWith('/account') ? 'account' : location.pathname.startsWith('/library') ? 'library' : 'projects'
+  const pageTitle = title || t(section)
+  useEffect(() => {
+    document.title = `${pageTitle} · ${config.siteName}`
+    return () => { document.title = config.siteName }
+  }, [pageTitle, config.siteName])
   return (
-    <header className="topbar">
+    <header className="topbar app-header">
       <a className="brand-row" href="/" onClick={event => { event.preventDefault(); navigate('/') }}>
         <span className="brand-mark" /><span className="brand-name serif">{config.siteName}</span>
       </a>
       <nav className="topnav">
-        <button className={`ghost small ${location.pathname === '/' ? 'active' : ''}`} onClick={() => navigate('/')}>{t('projects')}</button>
-        <button className={`ghost small ${location.pathname.startsWith('/library') ? 'active' : ''}`} onClick={() => navigate('/library')}>{t('library')}</button>
+        <button aria-current={location.pathname === '/' ? 'page' : undefined} className={`ghost small ${location.pathname === '/' ? 'active' : ''}`} onClick={() => navigate('/')}><FolderKanban size={16} />{t('projects')}</button>
+        <button aria-current={location.pathname.startsWith('/library') ? 'page' : undefined} className={`ghost small ${location.pathname.startsWith('/library') ? 'active' : ''}`} onClick={() => navigate('/library')}><Library size={16} />{t('library')}</button>
       </nav>
       <div className="grow">{children}</div>
-      <button className="ghost small" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{t('language')}</button>
-      <button className="ghost small" onClick={() => navigate('/account')}><UserRound size={15} />{me.user.name}</button>
+      <a className="button ghost help-trigger" title={t('agentHelpTitle')} aria-label={t('agentHelpTitle')} href="/help/agents" target="_blank" rel="noreferrer"><CircleHelp size={18} /></a>
+      <button className="ghost small account-trigger" aria-current={location.pathname.startsWith('/account') ? 'page' : undefined} title={t('account')} aria-label={t('account')} onClick={() => navigate('/account')}>
+        <span className="user-monogram">{[...me.user.name][0]?.toUpperCase()}</span><span className="ellipsis">{me.user.name}</span><Settings2 size={15} />
+      </button>
     </header>
   )
 }
 
-export function Dashboard({ me, config, onSignOut }) {
+// Parameterised curves keep the paper motif sharp at every width.
+function PaperLines() {
+  return <svg className="paper-lines" viewBox="0 0 720 220" preserveAspectRatio="none" aria-hidden="true" fill="none">
+    {Array.from({ length: 38 }, (_, i) => <path key={i} stroke="currentColor" strokeWidth=".8"
+      d={`M0 ${260 - i * 3.8} C180 ${210 + i * 4},220 ${-126 + i * 7},420 ${100 + i * 3} S630 ${250 - i * 9},760 ${20 - i * 3}`} />)}
+  </svg>
+}
+
+export function Dashboard({ me, config, onSignOut, draft }) {
+  const ProjectListTools = slot('ProjectListTools')
   const { t, lang } = useI18n()
   const [projects, setProjects] = useState(null)
   const [templates, setTemplates] = useState([])
+  const [showTemplates, setShowTemplates] = useState(false)
   const [creating, setCreating] = useState(null)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
+  const [imported, setImported] = useState(null)
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [hasDraft, setHasDraft] = useState(draft.current !== null)
   const fileInput = useRef(null)
+  const search = useRef(null)
+  const trigger = useRef(null)
+  const [templateError, setTemplateError] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [removing, setRemoving] = useState(null)
+  const [filter, setFilter] = useState('uxAllProjects')
+  const [sort, setSort] = useState('updated')
+  const starKey = `miraleaf.starred.${me.user.id}`
+  const [stars, setStars] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(starKey))) } catch { return new Set() }
+  })
+  function star(id) {
+    const next = new Set(stars)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setStars(next)
+    try { localStorage.setItem(starKey, JSON.stringify([...next])) } catch { /* Session only. */ }
+  }
+  const results = (projects ?? []).filter(item => {
+    if (filter === 'uxStarred' && !stars.has(item.id)) return false
+    if (filter === 'uxShared' && item.role === 'owner') return false
+    return `${item.name} ${item.ownerName}`.toLowerCase().includes(query.trim().toLowerCase())
+  }).sort((a, b) => sort === 'updated' ? Date.parse(b.updated) - Date.parse(a.updated) : a[sort].localeCompare(b[sort], lang, { numeric: true }))
+  const recent = projects?.[0]
+  const loadTemplates = () => get('/api/templates').then(items => { setTemplates(items); setTemplateError(false) }).catch(() => setTemplateError(true))
 
-  const load = () => get('/api/projects').then(setProjects).catch(problem => setError(problem.message))
-  useEffect(() => { load(); get('/api/templates').then(setTemplates).catch(() => {}) }, [])
+  const load = () => get('/api/projects').then(items => { setProjects(items); setLoadError('') }).catch(problem => setLoadError(problem.message))
+  useEffect(() => { load(); loadTemplates() }, [])
+  useEffect(() => {
+    const onKey = event => {
+      if (event.defaultPrevented || event.isComposing || !search.current || document.querySelector('dialog[open]')) return
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        search.current.focus()
+        search.current.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // Projects joined, left, renamed or deleted elsewhere (an invitation accepted in a browser while the desktop app shows
   // this list, another tab, another member): the server says so on one's own socket, and the list is read again. Also
   // each time the socket opens (a change between the first read and the socket would be missed otherwise, and so would
@@ -70,27 +134,67 @@ export function Dashboard({ me, config, onSignOut }) {
   const picked = offered.find(template => template.key === creating)
   // A template the interface no longer offers after a change of language is put down.
   useEffect(() => { if (creating && creating !== 'blank' && templates.length && !picked) setCreating(null) }, [creating, picked, templates.length])
-  const pick = key => { setCreating(current => current === key && key !== 'blank' ? null : key); setName('') }
-
-  async function create(event) {
-    event.preventDefault()
-    try {
-      const fallback = templates.find(template => template.key === creating && template.key !== 'blank')?.name[lang] ?? 'Untitled'
-      const { id } = await post('/api/projects', { name: name.trim() || fallback, template: creating })
-      // The Reviewer panel of this project starts with the panel that reads such a document (ReviewerPanel.jsx).
-      const reader = templates.find(template => template.key === creating)?.reader
-      if (reader && reader !== 'paper') localStorage.setItem(`miraleaf.venue.${id}`, reader)
-      navigate(`/project/${id}`)
-    } catch (problem) { setError(problem.message) }
+  function cancel() {
+    setCreating(null)
+    trigger.current?.focus()
   }
 
-  async function upload(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
-    try {
-      const { id } = await api('POST', `/api/projects/import?name=${encodeURIComponent(file.name.replace(/\.zip$/i, ''))}`, file, { headers: { 'content-type': 'application/zip' } })
+  function pick(event, key) {
+    trigger.current = event.currentTarget
+    if (creating === key) return cancel()
+    setCreating(key)
+    setError('')
+  }
+
+  function escape(event) {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing && !busy) cancel()
+  }
+
+  async function run(label, action) {
+    if (busy) return
+    setError('')
+    setBusy(label)
+    try { await action() }
+    catch (problem) { setError(problem.message) }
+    finally { setBusy('') }
+  }
+
+  function create(key, title) {
+    run('uxCreating', async () => {
+      const template = templates.find(template => template.key === key)
+      const fallback = key === 'blank' ? t('uxBlank') : template.name[lang] ?? template.name.en
+      const { id } = await post('/api/projects', { name: title.trim() || fallback, template: key })
+      if (template?.reader && template.reader !== 'paper') localStorage.setItem(`miraleaf.venue.${id}`, template.reader)
       navigate(`/project/${id}`)
-    } catch (problem) { setError(problem.message) } finally { event.target.value = '' }
+    })
+  }
+
+  // Single documents use the same validation, main-file detection and engine choice as an archive.
+  function upload(files, fromDemo = false) {
+    if (!files?.length) return
+    const file = files[0]
+    run(fromDemo ? 'uxSaving' : 'uxUploading', async () => {
+      setImported(null)
+      if (files.length !== 1 || !/\.(tex|zip)$/i.test(file.name)) throw new Error(t('uxFormat'))
+      const tex = /\.tex$/i.test(file.name)
+      if (file.size > 80 * 1024 * 1024) throw new Error(t('uxLimit'))
+      if (tex && file.size > 1024 * 1024) throw new Error(t('uxTexLimit'))
+      const data = tex ? zipSync({ [file.name]: new Uint8Array(await file.arrayBuffer()) }, { level: 0 }) : file
+      const title = fromDemo ? t('uxSampleName') : file.name.replace(/\.(tex|zip)$/i, '').trim().slice(0, 160)
+      const result = await api('POST', `/api/projects/import?name=${encodeURIComponent(title)}`, data, { headers: { 'content-type': 'application/zip' } })
+      if (fromDemo) { draft.current = null; setHasDraft(false) }
+      if ((result.projects?.length ?? 1) === 1 && !result.skippedCount && !result.refused?.length) return navigate(`/project/${result.id}`)
+      setFilter('uxAllProjects')
+      setImported(result)
+      setQuery('')
+      load()
+    })
+  }
+
+  function drop(event) {
+    event.preventDefault()
+    setDragging(false)
+    upload(event.dataTransfer.files)
   }
 
   async function signOut() {
@@ -98,45 +202,75 @@ export function Dashboard({ me, config, onSignOut }) {
   }
 
   return (
-    <div className="page">
-      <Header me={me} config={config}>
-        <span />
-      </Header>
+    <div className="page project-list" onDrop={drop}
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
+      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }}>
+      {dragging && <div className="drop-project">{t('uxDrop')}</div>}
+      <Header me={me} config={config} />
       <main className="dashboard">
         <div className="dashboard-head">
           <h1 className="serif">{t('projects')}</h1>
           <div className="row gap">
-            <button className="primary" onClick={() => pick('blank')}><Plus size={16} />{t('blank')}</button>
-            <button onClick={() => fileInput.current?.click()}><FileUp size={16} />{t('upload')}</button>
-            <input ref={fileInput} type="file" accept=".zip,application/zip" hidden onChange={upload} />
-            <button className="ghost" onClick={signOut} title={t('signOut')}><LogOut size={16} /></button>
+            {groups.length > 0 && recent && (
+              <button disabled={!!busy} aria-expanded={showTemplates} onClick={() => {
+                setCreating(null)
+                setShowTemplates(!showTemplates)
+              }}>
+                <LayoutTemplate size={16} />{t('uxTemplates')}{showTemplates ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+            )}
+            <button disabled={!!busy} title={t('uxFormat')} onClick={() => fileInput.current?.click()}><FileUp size={16} />{t('uxUpload')}</button>
+            <input ref={fileInput} type="file" accept=".tex,.zip,application/zip" hidden onChange={event => { upload(Array.from(event.target.files)); event.target.value = '' }} />
+            <button className="primary" disabled={!!busy} onClick={event => pick(event, 'blank')}><Plus size={16} />{t('blank')}</button>
           </div>
         </div>
-        {groups.length > 0 && (
-          <div className="template-row">
-            {groups.map(([group, items]) => {
-              const Icon = GROUPS[group].icon
-              return (
-                <div key={group} className="template-group">
-                  <span className="template-label"><Icon size={13} />{GROUPS[group][lang] ?? GROUPS[group].en}</span>
-                  {items.map(item => (
-                    <button key={item.key} className={`small ${creating === item.key ? 'picked' : ''}`} aria-pressed={creating === item.key} title={item.about?.[lang] ?? ''} onClick={() => pick(item.key)}>{item.name[lang] ?? item.name.en}</button>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
+        {ProjectListTools && <ProjectListTools me={me} projects={projects} />}
+        {busy && <p className="muted" role="status">{t(busy)}</p>}
+        {error && <div className="error-box" role="alert">{error}</div>}
+        {(loadError || templateError) && <p className="error-box" role="alert">{loadError || t('uxStartup')} <button onClick={() => { load(); loadTemplates() }}>{t('uxRetry')}</button></p>}
+        {hasDraft && (
+          <section className="card draft-banner">
+            <h2>{t('uxResume')}</h2>
+            <p>{t('uxResumeHint')}</p>
+            <div className="row gap wrap">
+              <button className="primary" disabled={!!busy} onClick={() => upload([new File([draft.current], 'planes.tex')], true)}>{t('uxSaveProject')}<ArrowRight size={14} /></button>
+              <button disabled={!!busy} onClick={() => navigate('/demo')}>{t('uxDraft')}</button>
+            </div>
+          </section>
         )}
+        {projects?.length === 0 && creating !== 'blank' && !hasDraft && (
+          <section className="card first-paper">
+            <PaperLines />
+            <div>
+              <h2 className="serif">{t('uxStart')}</h2>
+              <p>{t('uxStartHint')}</p>
+              {offered.some(item => item.key === 'paper') && <button className="primary" disabled={!!busy} onClick={() => create('paper', '')}>{t('uxOpenSample')}<ArrowRight size={16} /></button>}
+            </div>
+            {offered.find(item => item.key === 'paper')?.preview?.length > 0 && <img alt="" src="/api/templates/paper/preview/1.webp" />}
+          </section>
+        )}
+        {recent && !showTemplates && !creating && !hasDraft && (
+          <section className="resume-paper">
+            <PaperLines />
+            <div>
+              <div className="resume-byline"><FileText size={15} />{t('updated')} · {relativeTime(recent.updated, lang)}</div>
+              <h2 className="ellipsis" title={recent.name}>{recent.name}</h2>
+            </div>
+            <button onClick={() => navigate(`/project/${recent.id}`)}>{t(recent.role === 'viewer' ? 'open' : 'uxContinue')}<ArrowRight size={16} /></button>
+          </section>
+        )}
+        {groups.length > 0 && (projects?.length === 0 || showTemplates) && creating !== 'blank' &&
+          <TemplateShelf groups={groups} labels={GROUPS} creating={creating} busy={!!busy} pick={pick} />}
         {creating === 'blank' && (
-          <form className="inline-form card" onSubmit={create}>
-            <input autoFocus placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
-            <button className="primary">{t('create')}</button>
-            <button type="button" className="ghost" onClick={() => setCreating(null)}>{t('cancel')}</button>
+          <form className="inline-form card" onSubmit={event => { event.preventDefault(); create(creating, name) }} onKeyDown={escape}>
+            <input autoFocus maxLength={160} aria-label={t('projectName')} placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
+            <button className="primary" disabled={!!busy}>{t('create')}</button>
+            <button type="button" className="ghost" disabled={!!busy} onClick={cancel}>{t('cancel')}</button>
           </form>
         )}
         {picked && (
           // A picked template: its pages as TeX sets them (bin/template-previews.mjs), what it is for, and its project's name.
-          <form key={picked.key} className={`template-pick card ${picked.preview?.length ? '' : 'bare'}`} onSubmit={create} onKeyDown={event => { if (event.key === 'Escape') setCreating(null) }}>
+          <form key={picked.key} className={`template-pick card ${picked.preview?.length ? '' : 'bare'}`} onSubmit={event => { event.preventDefault(); create(creating, name) }} onKeyDown={escape}>
             {picked.preview?.length > 0 && (
               <div className="template-pages">
                 {picked.preview.map(page => <img key={`${picked.key}-${page}`} src={`/api/templates/${picked.key}/preview/${page}.webp`} alt={`${picked.name[lang] ?? picked.name.en} · ${page}`} draggable={false} />)}
@@ -145,30 +279,76 @@ export function Dashboard({ me, config, onSignOut }) {
             <div className="template-pick-side">
               <h3 className="serif">{picked.name[lang] ?? picked.name.en}</h3>
               {picked.about && <p className="muted">{picked.about[lang] ?? picked.about.en}</p>}
-              <input autoFocus placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
+              <input autoFocus maxLength={160} aria-label={t('projectName')} placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
               <div className="row gap">
-                <button className="primary">{t('create')}</button>
-                <button type="button" className="ghost" onClick={() => setCreating(null)}>{t('cancel')}</button>
+                <button className="primary" disabled={!!busy}>{t('create')}</button>
+                <button type="button" className="ghost" disabled={!!busy} onClick={cancel}>{t('cancel')}</button>
               </div>
             </div>
           </form>
         )}
-        {error && <div className="error-box">{error}</div>}
-        {projects && projects.length === 0 && <div className="empty card"><p className="serif big">✦</p><p>{t('tagline')}</p></div>}
-        {projects && projects.length > 0 && (
+        {imported && (
+          <div className="notice-box import-note" role="status" title={imported.skipped?.join('\n')}>
+            {[
+              imported.projects.length > 1 && t('importedProjects').replace('{n}', imported.projects.length),
+              imported.skippedCount > 0 && t('importSkipped').replace('{n}', imported.skippedCount).replace('{names}', `${imported.skipped.slice(0, 4).join(', ')}${imported.skippedCount > 4 ? '…' : ''}`),
+              imported.refused?.length > 0 && t('importRefused').replace('{n}', imported.refused.length),
+            ].filter(Boolean).join(' · ')}
+          </div>
+        )}
+        {!projects && !loadError && <p role="status">{t('uxLoading')}</p>}
+        {projects?.length > 0 && (
+          <div className="project-tools">
+            <div className="project-filters">
+              {['uxAllProjects', 'uxStarred', 'uxShared'].map(key =>
+                <button key={key} className="ghost" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                  {key === 'uxStarred' ? <Star size={15} /> : key === 'uxShared' ? <Users size={15} /> : null}{t(key)}
+                </button>)}
+            </div>
+            <div className="project-search">
+            <Search size={16} />
+            <input ref={search} type="search" aria-label={t('uxProjects')} placeholder={t('uxProjects')} aria-keyshortcuts="Meta+k Control+k"
+              value={query} onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return
+                if (event.key === 'Escape') { event.preventDefault(); setQuery('') }
+                if (event.key === 'Enter' && results.length) navigate(`/project/${results[0].id}`)
+              }} />
+            {query ? <button className="ghost tiny" aria-label={t('uxClear')} onClick={() => { setQuery(''); search.current.focus() }}><X size={15} /></button>
+              : <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
+            </div>
+            <select value={sort} onChange={event => setSort(event.target.value)} aria-label={t('uxSort')}>
+              <option value="updated">{t('updated')}</option>
+              <option value="name">{t('projectName')}</option>
+              <option value="ownerName">{t('owner')}</option>
+            </select>
+          </div>
+        )}
+        {projects?.length > 0 && !results.length && <div className="project-empty card" role="status">
+          <Search size={22} /><p>{t(query.trim() ? 'uxNone' : filter === 'uxStarred' ? 'uxNoStars' : 'uxNoShared')}</p>
+          <button onClick={() => { setQuery(''); setFilter('uxAllProjects') }}>{t('uxReset')}</button>
+        </div>}
+        {results.length > 0 && (
           <table className="project-table">
             <thead><tr><th>{t('projectName')}</th><th>{t('owner')}</th><th>{t('members')}</th><th>{t('updated')}</th><th /></tr></thead>
             <tbody>
-              {projects.map(project => (
+              {results.map(project => (
                 <tr key={project.id} onClick={() => navigate(`/project/${project.id}`)}>
-                  <td className="strong">{project.name}<span className={`role-pill ${project.role}`}>{t(project.role)}</span></td>
+                  <td className="strong"><div className="project-link">
+                    <button className="ghost star-project" aria-pressed={stars.has(project.id)} title={t(stars.has(project.id) ? 'uxUnstar' : 'uxStar')}
+                      onClick={event => { event.stopPropagation(); star(project.id) }}><Star size={16} fill={stars.has(project.id) ? 'currentColor' : 'none'} /></button>
+                    <span className="document-icon"><FileText size={17} /></span>
+                    <a href={`/project/${project.id}`} onClick={event => {
+                    event.stopPropagation()
+                    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(event.currentTarget.pathname) }
+                  }}>{project.name}</a><span className={`role-pill ${project.role}`}>{t(project.role)}</span></div></td>
                   <td>{project.ownerName}</td>
-                  <td>{project.members}</td>
+                  <td><span className="row gap-s"><Users size={14} className="muted" />{project.members}</span></td>
                   <td className="muted">{relativeTime(project.updated, lang)}</td>
                   <td className="actions" onClick={event => event.stopPropagation()}>
-                    <button className="ghost small" title={t('clone')} onClick={async () => { const { id } = await post(`/api/projects/${project.id}/clone`); navigate(`/project/${id}`) }}><Copy size={14} /></button>
+                    <button className="ghost small" title={t('clone')} disabled={!!busy} onClick={() => run('uxCreating', async () => { const { id } = await post(`/api/projects/${project.id}/clone`); navigate(`/project/${id}`) })}><Copy size={14} /></button>
                     {project.role === 'owner' && (
-                      <button className="ghost small danger" title={t('delete')} onClick={async () => { if (confirm(`${t('delete')} “${project.name}”?`)) { await del(`/api/projects/${project.id}`); load() } }}><Trash2 size={14} /></button>
+                      <button className="ghost small danger" title={t('delete')} disabled={!!busy} onClick={() => setRemoving(project)}><Trash2 size={14} /></button>
                     )}
                   </td>
                 </tr>
@@ -176,7 +356,10 @@ export function Dashboard({ me, config, onSignOut }) {
             </tbody>
           </table>
         )}
+        {removing && <ConfirmAction title={t('uxDeleteProject')} detail={removing.name} action={t('delete')}
+          onConfirm={async () => { await del(`/api/projects/${removing.id}`); await load() }} onClose={() => setRemoving(null)} />}
         <footer className="foot muted small">
+          <button className="ghost small" onClick={signOut}><LogOut size={14} />{t('signOut')}</button>
           Miraleaf {config.version} · {config.mode === 'selfhost' ? 'self-hosted · ' : config.siteName !== 'Miraleaf' ? `${config.siteName} · ` : ''}AGPL-3.0 · <a href={config.source} target="_blank" rel="noreferrer">{t('sourceCode')}</a> · <a href="/third-party-notices.txt" target="_blank" rel="noreferrer">{t('thirdPartyNotices')}</a>
         </footer>
       </main>

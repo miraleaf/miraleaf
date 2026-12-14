@@ -892,7 +892,13 @@ test('over HTTP, sixth pass: an import that lets other requests in, one at a tim
     }
     // The file as the proposal was made against it: 475 hunks taken at once (100 hunks took 6 s before, the two texts compared three times at every hunk).
     app.docs.replace(main.id, base, null)
+    const doc = app.docs.entry(main.id).doc
+    let updates = 0
+    const count = () => { updates += 1 }
+    doc.on('update', count)
     const whole = await quickly('accept 475 hunks', () => ada.post(`/api/projects/${projectId}/proposals/${insert(changed(4))}/accept`, {}))
+    doc.off('update', count)
+    assert.equal(updates, 1, 'accepting the whole unchanged base broadcasts one update')
     assert.deepEqual([whole.status, whole.data.outcomes.length, whole.data.outcomes.every(outcome => outcome.ok && outcome.mode === 'direct'), whole.data.proposal.status], [200, 475, true, 'done'])
     assert.equal(app.docs.text(main.id), changed(4))
     // The file moved on at both ends since: every hunk is merged onto it, which takes its time, and the server answers others meanwhile.

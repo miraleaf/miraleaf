@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowDown, BookOpen, FileText, Globe, HardDrive, MessageSquareQuote, NotebookPen, Shapes } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpenText, Library, Search, BookOpen, FileText, Globe, HardDrive, MessageSquareQuote, NotebookPen, Shapes } from 'lucide-react'
 import { relativeTime } from '../../api.js'
 import { useI18n } from '../../i18n.js'
 import { citeStatus } from './status.js'
@@ -17,7 +17,7 @@ const names = item => {
  * left of a row (or shift- and ⌘-click) selects several for the bulk bar; the
  * arrow keys move through the rows.
  */
-export function LibraryTable({ items, selected, onSelect, checked, onChecked, sort, onSort, local, empty }) {
+export function LibraryTable({ drafts, items, selected, onSelect, checked, onChecked, sort, reversed, onSort, local, empty, filtered, onReset, onRead }) {
   const { t, lang } = useI18n()
   const body = useRef(null)
   const anchor = useRef(null)
@@ -25,7 +25,7 @@ export function LibraryTable({ items, selected, onSelect, checked, onChecked, so
   // Arrow keys move the open item, as in a file list.
   useEffect(() => {
     const onKey = event => {
-      if (!['ArrowDown', 'ArrowUp'].includes(event.key) || event.metaKey || event.ctrlKey || event.altKey) return
+      if (document.querySelector('dialog[open]') || !['ArrowDown', 'ArrowUp'].includes(event.key) || event.metaKey || event.ctrlKey || event.altKey) return
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.activeElement?.isContentEditable) return
       if (!items.length) return
       const at = items.findIndex(item => item.id === selected)
@@ -49,8 +49,10 @@ export function LibraryTable({ items, selected, onSelect, checked, onChecked, so
     onChecked(next)
   }
   const all = items.length > 0 && items.every(item => checked.has(item.id))
+  const Direction = ['title', 'author'].includes(sort) !== reversed ? ArrowUp : ArrowDown
+  const EmptyIcon = filtered ? Search : Library
   const head = (key, label, className = '') => (
-    <button className={`lib-th ${className} ${sort === key ? 'on' : ''}`} onClick={() => onSort(key)}>{label}{sort === key && <ArrowDown size={10} />}</button>
+    <button className={`lib-th ${className} ${sort === key ? 'on' : ''}`} onClick={() => onSort(key)}>{label}{sort === key && <Direction size={12} />}</button>
   )
 
   return (
@@ -70,10 +72,11 @@ export function LibraryTable({ items, selected, onSelect, checked, onChecked, so
         return (
           <div key={item.id} data-id={item.id} className={`lib-row ${item.id === selected ? 'active' : ''} ${checked.has(item.id) ? 'checked' : ''}`}
             onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) toggle(item, event); else onSelect(item.id) }}>
-            <input type="checkbox" className="lib-check" checked={checked.has(item.id)} onClick={event => event.stopPropagation()} onChange={event => toggle(item, event.nativeEvent)} />
+            <input type="checkbox" className="lib-check" aria-label={`${t('uxSelect')} · ${item.title}`} checked={checked.has(item.id)} onClick={event => event.stopPropagation()} onChange={event => toggle(item, event.nativeEvent)} />
             <span className="lib-icon"><Icon size={14} className="muted" /></span>
             <div className="lib-main">
-              <div className="lib-title">{item.title}</div>
+              <button type="button" className="lib-title">{item.title}</button>
+              {drafts[item.id] && <span className="lib-mark warn">{t('uxUnsaved')}</span>}
               <div className="lib-sub muted small">
                 <span className="ellipsis">{item.kind === 'concept' ? t(`libConcept_${item.conceptType ?? 'topic'}`) : names(item) || '—'}</span>
                 {item.tags?.slice(0, 4).map(tag => <span key={tag} className="chip">{tag}</span>)}
@@ -86,10 +89,16 @@ export function LibraryTable({ items, selected, onSelect, checked, onChecked, so
             </div>
             <span className="lib-year small">{status.year}</span>
             <span className="lib-added small muted">{local[item.key] && <HardDrive size={11} className="lib-pdf" aria-label={t('libPdfHere')} />}{relativeTime(item.created, lang)}</span>
+            {item.kind !== 'concept' && !drafts[item.id] && <button className="ghost small open-reader" title={t('uxGoRead')} aria-label={`${t('uxGoRead')} · ${item.title}`}
+              onClick={event => { event.stopPropagation(); onRead(item.id) }}><BookOpenText size={16} /></button>}
           </div>
         )
       })}
-      {items.length === 0 && <div className="lib-none muted">{empty}</div>}
+      {items.length === 0 && <div className="lib-none muted">
+        <EmptyIcon size={30} strokeWidth={1.6} />
+        <p>{empty || t('uxLoading')}</p>
+        {onReset && <button onClick={onReset}>{t(filtered ? 'uxReset' : 'libAdd')}</button>}
+      </div>}
     </div>
   )
 }

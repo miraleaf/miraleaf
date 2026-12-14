@@ -108,7 +108,7 @@ final class Download: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
 
     /// The file's place on disk, for the caller to move; nothing is left behind when it throws.
-    static func fetch(_ url: URL, limit: Int64, startingWith prefix: String, allow: @escaping @Sendable (URL) -> Bool = PublicAddress.allows) async throws -> URL {
+    static func fetch(_ url: URL, limit: Int64, startingWith prefix: String, allow: @escaping @Sendable (URL) -> Bool = { PublicAddress.allows($0) }) async throws -> URL {
         // Off the main thread: the check looks names up.
         guard await Task.detached(operation: { allow(url) }).value else { throw refused }
         let download = Download(limit: limit, prefix: Data(prefix.utf8), allow: allow)

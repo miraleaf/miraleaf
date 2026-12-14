@@ -1,1 +1,4 @@
-{ "actionTitle": { "message": "收藏到 Miraleaf" } }
+{
+  "actionTitle": { "message": "收藏到 Miraleaf" },
+  "description": { "message": "将论文、网页、选段和媒体链接收进 Miraleaf 文献库。支持批量选择网页链接、粘贴分享内容和右键收藏。" }
+}

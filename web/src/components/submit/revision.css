@@ -32,3 +32,10 @@ div.rev-change { border: 1px solid var(--line); }
 .rev-change button.link { text-align: left; }
 .rev-pick { display: flex; flex-direction: column; gap: 5px; border-left: 2px solid var(--leaf); padding-left: 7px; }
 .rev-point button.tiny.on { background: var(--leaf-soft); color: var(--leaf); }
+.rev-downloads button { flex: 1 0 auto; justify-content: center; }
+.rev .row > select, .rev .row > .grow, .rev-preview-point > textarea { min-width: 0; }
+.rev .error-box button { margin: 4px 4px 0 0; }
+@media (max-width: 760px) {
+  .rev button.tiny, .rev button.small { min-height: 32px; min-width: 32px; justify-content: center; }
+  .rev input, .rev textarea { font-size: 16px; }
+}

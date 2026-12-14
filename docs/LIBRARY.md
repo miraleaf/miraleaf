@@ -22,7 +22,7 @@ Tables: `collections`, `collection_members`, `collection_invites`, `library_item
 
 The page was reworked from what users of reference managers say they want and what they complain about (Zotero's forums, Hacker News, V2EX, the issue lists of Better BibTeX, JabRef and Paperlib, read 2026-11-23): keys that never change, a preprint that becomes its published paper, a `.bib` per project without junk fields, an "incomplete" filter with a bulk update that reports what it did, pages in the citation for a book.
 
-- **Sidebar**: the collections; under them the filters people reach for — *Recently added*, *Preprints*, *Incomplete* (an entry that lacks a field a reference needs), *Untagged* — each with its count, and the collection's tags. No paragraphs of explanation: the clipper is one line with a tooltip.
+- **Sidebar** shows collections, tags and counts for *Recently added*, *Preprints*, *Incomplete* and *Untagged*. *Browser clipper* opens the extension download and connection instructions for this server.
 - **The list is a table**: title and authors, where it appeared by the venue's short name (`NeurIPS`, `CVPR`, `Nature`) with a mark on a preprint and a `!` on an incomplete entry, year, when it was added. A column head sorts (the choice is kept). The arrow keys walk the rows; `/` goes to the search box.
 - **Several at once**: the box at the left of a row, or ⌘/Ctrl- and Shift-click, selects; a bar then offers *Add to a project's .bib*, *Find published*, a BibTeX export for a target, a tag, a copy to another collection, delete. *Find published* answers with three counts — updated, still preprints, could not be checked.
 - **The cite card** of an item, under its title: the citation key (a click copies `\cite{key}`), whether the entry is complete or what it lacks, the entry itself as a chosen submission target writes it (copied with one click), *Find published* for a preprint, and *Add to a project's .bib*.
@@ -32,16 +32,28 @@ Code: `web/src/pages/Library.jsx`, `web/src/components/library/` (`LibraryTable`
 
 ## Adding items
 
-- **Browser clipper** (below): the page being read.
+- **Browser clipper** saves individual pages, passages, media sources and lists of links.
 - **The add box** on the Library page takes an arXiv id or URL, a DOI, any link, or a share text copied from an app: 小红书's "【标题】… http://xhslink.com/… 复制本条信息…" and X's links. For arXiv ids and DOIs the server fills in the metadata from `export.arxiv.org` (falling back to the `citation_*` tags of the `arxiv.org/abs` page when the API is slow or rate-limited) and `api.crossref.org` — the only hosts the server fetches for the library (no arbitrary URLs, so no request forgery through it); answers are cached for a week. Other links are saved with what was pasted; clipping the page later fills them in.
 - **A PubMed id or an ISBN** in the add box, and **Import** for the file a reference manager or a database exports (RIS, EndNote, PubMed's `.nbib`, BibTeX): see *PubMed, books, and files from reference managers* below.
 - **BibTeX** export of a collection (⤓ BibTeX), for a project's `.bib`.
 
 ## Browser clipper (`extension/`)
 
-A Manifest V3 extension for Chrome (and Chromium browsers). Safari uses the same code through Apple's converter.
+A Manifest V3 extension for Chromium browsers and Safari on macOS. Safari loads the same extension files from a native Mac app.
 
-When the user clicks it (or presses ⌥⇧S / Alt+Shift+S), it reads the current tab with `collect.js` — meta tags (`citation_*` Highwire tags, Dublin Core, Open Graph), JSON-LD, the visible text, the selected text, and on X and 小红书 the post itself from the page the user is already looking at, logged in as themselves. Nothing is read in the background and the server never visits these sites. The popup shows what it found, editable, and saves it with the collection chosen.
+The [Miraleaf download page](https://miraleaf.lunemira.com/download/#clipper) lists the current package, installation steps, corresponding source and checksums. People who run their own server can enter its address in the toolbar popup.
+
+In the Library sidebar, choose *Browser clipper*, download the ZIP and extract it. In Chrome, open `chrome://extensions`, enable Developer mode and choose *Load unpacked*. Select the folder containing `manifest.json`. Pin Miraleaf Clipper, open it and connect to the same server you use for the Library.
+
+Open the toolbar button or press ⌥⇧S / Alt+Shift+S. Choose a writable collection. The clipper remembers this destination for the toolbar and right-click menu. Members of a shared collection can see what you save there.
+
+- **Page** lets you edit the title, type and authors. When text is selected, the default saves the passage and its source without the surrounding excerpt or images. You can also choose a page excerpt or just the source metadata. Different passages from the same source accumulate in one entry, up to 20,000 characters. Repeating a passage keeps one copy.
+- **Links** collects up to 500 candidate links on demand. Filter by title or address, check individual links or select the visible results. Only checked entries are sent.
+- **Paste** accepts share text, a note, a URL, DOI, arXiv ID, PubMed ID or ISBN. Paste lists with one link or identifier per line. This mode also works on browser pages where the extension cannot read the document.
+
+Add tags and a note, then click *Save* or press ⌘/Ctrl+Enter. The extension processes a batch in the background. Keep the popup open to retry failed entries. *View item* opens the saved entry in its collection. The Library and Reader show saved passages, source links and available images.
+
+The clipper reads the active page on request. It uses page metadata (Highwire, Dublin Core, Open Graph and JSON-LD), visible text and site-specific selectors. When saving a paper or book, Miraleaf may look up its identifiers in bibliographic catalogues. The clipper sends links for PDFs, images and playback pages. The binaries stay at the source.
 
 | Page | What it becomes |
 |---|---|
@@ -50,6 +62,8 @@ When the user clicks it (or presses ⌥⇧S / Alt+Shift+S), it reads the current
 | Blogs (Open Graph `article`, JSON-LD `BlogPosting`/`Article`, Medium, Substack, 知乎专栏, 微信公众号) | `blog` with author, date, site, summary and an excerpt of the text |
 | X status page | `post`: text, author and handle, time, photo links, links in the text |
 | 小红书 note page | `post`: title, text, author, date, topics as tags, image links; the `xsec_token` the note link needs to open again is kept |
+| YouTube, Bilibili, Douyin, Reddit, Weibo, Zhihu answers and other discussions | `post` with the source link and available metadata. YouTube share links match the watch page. Bilibili parts keep their part number. |
+| GitHub and Hugging Face | `web` with an excerpt from the README, model card or dataset description when available |
 | Anything else | `web` with title, description and an excerpt |
 
 **Connecting.** The popup asks for the server address (default `https://miraleaf.lunemira.com`) and access to that one origin (optional host permission, asked at that moment), then opens `/library/connect` on the server with a random `state` it keeps. The signed-in user clicks *Allow*; the server issues a token with scope `library` and hands it to the extension's own page (`connected.html`, in the URL fragment, which is never sent over the network), with the `state` unchanged. The connect page only returns to `chrome-extension://`, `safari-web-extension://` or `moz-extension://` pages, and `connected.html` takes a token only with the `state` and server of a connection the popup started (within 30 minutes, once), so a web page that opens it cannot point the clipper at another server or account. A `library` token can list collections, read items, save and edit items, and nothing else — no projects, no account, no ontology; it is listed and revocable under Account → Access tokens.
@@ -63,15 +77,49 @@ npm run build:extension -- --zip   # also extension/miraleaf-clipper-<version>.z
 
 Chrome: `chrome://extensions` → Developer mode → *Load unpacked* → `extension/dist`.
 
-Right-clicking a link offers *Save link to Miraleaf*: the link alone is sent and the server reads it like the add box does (an arXiv or DOI link gets its metadata). The background script is a classic worker, not a module, because Safari does not run module workers.
+Right-click a page, selection, link, image or audio/video player for the matching save action. Images keep their source page. Audio and video use the playback page so temporary stream URLs are avoided. A short message on supported pages lets you open the saved entry. The toolbar badge and the recent result inside the popup also indicate success or a problem.
 
-Safari (macOS, needs Xcode):
+The web build serves the same package at `/miraleaf-clipper.zip`. The toolbar and the classic background worker share the capture logic in `extension/clip.js` and `shared/capture.js`.
+
+### Safari on macOS
+
+On macOS 13 or later, look for **Notarized by Apple** under [Safari on the download page](https://miraleaf.lunemira.com/download/#safari). When available, extract the Mac ZIP, move **Miraleaf Clipper.app** to Applications and open it once. Choose **Open Safari Extension Settings**, enable Miraleaf Clipper for the active profile and click its toolbar icon on a webpage. Connect to your Miraleaf server and allow access to that server when prompted. The same steps apply to a signed development build on a developer Mac.
+
+For a quick test, Safari also allows a temporary installation. In Safari → Settings → Advanced, show features for web developers. In the Developer tab, choose **Add Temporary Extension** and select the web ZIP containing `manifest.json`. Safari removes this temporary installation on quit or after 24 hours. See [Apple’s installation guide](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension).
+
+Build on a Mac with Xcode. The project at `extension/macos/MiraleafClipper.xcodeproj` contains the host and its embedded web extension. Run `npm run build:extension` to refresh the web files before building directly in Xcode. The following commands also refresh them automatically.
 
 ```bash
-npm run build:safari     # extension/safari: Xcode project + an unsigned Release build
+npm run build:safari                                  # ad hoc local build
+MIRALEAF_SAFARI_TEAM='<team-id>' npm run build:safari # installed Apple Development identity
 ```
 
-It runs Apple's `safari-web-extension-converter`, corrects the app's bundle identifier (the converter derives the app's from `--app-name` and the extension's from `--bundle-identifier`, which Xcode then refuses), and builds. To use the unsigned build, Safari → Settings → Advanced → *Show features for web developers*, then Develop → *Allow unsigned extensions*; to distribute, open the project in Xcode, sign with the team's Apple developer account and submit to the App Store.
+Replace `<team-id>` with your Apple development team ID. The command verifies both bundles, checks the embedded files against the web build and, on macOS 15.4 or later with a matching SDK, asks WebKit to parse the extension. The ZIP is written under `extension/safari/`. Ad hoc builds require Safari’s developer option to allow unsigned extensions. A development certificate avoids this step.
+
+### Releasing the clipper on the website
+
+The download page and ZIP files can be updated separately from the web app and desktop installers. On a host already serving the installer page, load the deployment environment, run `npm run build:extension -- --zip`, test it, then run `bash deploy/publish-clipper.sh`. The script backs up the existing page and nginx configuration, publishes the browser ZIP and matching source, and verifies the public download. The web ZIP also works for temporary Safari testing.
+
+For a permanent Mac installation, sign with the team's [Developer ID Application identity](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) and notarize with Apple. Export `MIRALEAF_SAFARI_TEAM` in the shell. Choose one signing method per build.
+
+**Xcode Organizer with cloud signing.** With the web files built, archive the Mac app for the selected team. In Organizer, select the matching version of Miraleaf Clipper and choose **Distribute App → Direct Distribution**. This uses the Xcode account and can use a [cloud-managed certificate](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/) when the account has access. Wait for acceptance, then choose **Export Notarized App**. Run the following from the repository root.
+
+```bash
+bash deploy/notarize-clipper.sh --finish "/path/to/Miraleaf Clipper.app"
+bash deploy/publish-clipper.sh "<path to the resulting -notarized.zip>"
+```
+
+`--finish` works on a copy, verifies the signed host and extension against this checkout, attaches the ticket if needed, and checks the ticket and Gatekeeper before packaging. It never creates a certificate or submits another build. A local copy of the public certificate alone cannot sign new builds.
+
+**Local signing.** With the signing identity and private key available in Keychain, set `MIRALEAF_NOTARY_PROFILE` to a keychain profile for the same team. During setup, enter the app-specific password only at the secure prompt.
+
+```bash
+xcrun notarytool store-credentials "$MIRALEAF_NOTARY_PROFILE" --apple-id "<Apple Account>" --team-id "$MIRALEAF_SAFARI_TEAM"
+bash deploy/notarize-clipper.sh
+bash deploy/publish-clipper.sh "<path to the resulting -notarized.zip>"
+```
+
+The first command is only needed when creating the profile. The second sends the signed app to Apple's notary service. The last command checks the host and extension identities, version, web resources, notarization ticket and Gatekeeper result before updating the website. A later release must include a matching signed Mac package once a permanent installation is offered. The scripts never upload signing credentials to the website.
 
 ## Sharing and cost
 

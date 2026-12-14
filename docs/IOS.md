@@ -52,9 +52,10 @@ One server holds everything, and every client shows what it holds:
 - `Core/API.swift` (requests, CSRF), `Core/Events.swift` (the event sockets, in a URL session of their own), `Core/Session.swift`, `Features/…` (one folder per screen), `Localizable.xcstrings` (English and Chinese).
 
 ```bash
-node ios/build-core.mjs      # after a change under shared/ or ios/core/
-ios/build.sh                 # simulator build into ios/build
+ios/build.sh                 # bundle the shared JavaScript and build for the simulator
 ```
+
+The script checks the app in `ios/build/Build/Products/Debug-iphonesimulator` and keeps Xcode's log in `ios/build/simulator-build.log`. A simulator model is only needed when installing the app.
 
 `MIRALEAF_SERVER` in the environment, or `defaults write com.lunemira.miraleaf miraleaf.server <address>`, points a development build at a local server.
 

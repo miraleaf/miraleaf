@@ -2,16 +2,16 @@
 
 <h1 align="center">Miraleaf</h1>
 
-<p align="center"><b>Write on the laid-out page. Together.</b></p>
+<p align="center"><b>Edit the typeset page together. Keep the LaTeX.</b></p>
 
-<p align="center">Open-source AI collaborative LaTeX editor. Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.</p>
+<p align="center">Miraleaf is a self-hostable LaTeX editor. Write with co-authors in real time, review AI edits one change at a time, and connect your own agent over MCP.</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com"><b>Home page</b></a> ·
-<a href="https://miraleaf.lunemira.com/signup">Try it online</a> ·
+<a href="https://miraleaf.lunemira.com/?ref=github-home"><b>Home page</b></a> ·
+<a href="https://miraleaf.lunemira.com/demo?lang=en&amp;ref=github-demo"><b>Try without signing up</b></a> ·
+<a href="#quick-start">Run locally</a> ·
 <a href="docs/DESKTOP.md">Desktop app</a> ·
-<a href="docs/SELF_HOSTING.md">Self-hosting</a> ·
-<a href="docs/SDK.md">Your own agent</a> ·
+<a href="docs/SDK.md">Connect an agent</a> ·
 <a href="#documentation">Docs</a> ·
 <a href="docs/README.zh.md">中文</a>
 </p>
@@ -23,7 +23,11 @@
 <a id="writing"></a>
 ## The page is the editor
 
+[Open the sample paper](https://miraleaf.lunemira.com/demo?lang=en&ref=github-demo). Change **8.4** to **9.1** in the table and watch the corresponding line in `planes.tex` change. Double-click the formula, then download the edited file. The sample runs in your browser and resets on reload.
+
 [![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.lunemira.com/#write)
+
+Already have a paper? [Create a project online](https://miraleaf.lunemira.com/signup?ref=github-project) or [run Miraleaf locally](#quick-start), then [upload your LaTeX zip](docs/EXPORT.md#bringing-a-project-in-zip). Check the main file and any files left out of the import.
 
 - **Live collaboration.** Co-authors' carets and selections are on the page, and every edit lands in one shared source. — [Architecture](docs/ARCHITECTURE.md#collaboration-model)
 - **Formulas, in place.** Double-click a formula and edit its LaTeX; the page updates as you type. — [Editing on the page](docs/VISUAL.md#editing-on-the-page)
@@ -49,10 +53,10 @@ Pages are laid out by the venue's own template (AAAI, NeurIPS, ICLR, ICML, ACL, 
 
 [![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)](https://miraleaf.lunemira.com/#library)
 
-- **Paste to save.** An arXiv id, a DOI or a link fills in the record; clip web pages with the [browser extension](docs/LIBRARY.md#browser-clipper-extension) or import from Zotero. — [Adding items](docs/LIBRARY.md#adding-items)
+- **Paste to save.** Paste an arXiv ID or DOI to look up a record, or save a link as it is. You can also clip pages with the [browser extension](docs/LIBRARY.md#browser-clipper-extension) or import from Zotero. — [Adding items](docs/LIBRARY.md#adding-items)
 - **Read and ask.** Highlight and annotate in the reader; select a passage, let AI explain it, keep the answer. — [Reading](docs/LIBRARY.md#reading)
-- **Compare in one table.** Each column is a question asked of every paper, answered from the full text with its quote. — [The comparison table](docs/LIBRARY.md#the-librarys-ontology-and-the-comparison-table)
-- **Cite as you write.** Type `\cite{` on the page and your library answers; preprints are replaced by their published versions. — [Citing](docs/LIBRARY.md#citing-a-projects-bibliography)
+- **Compare in one table.** Ask the same questions across papers. AI extracts answers and supporting quotes from a PDF you provide or from the abstract when there’s no PDF. — [The comparison table](docs/LIBRARY.md#the-librarys-ontology-and-the-comparison-table)
+- **Cite as you write.** Choose **Cite** in the Refs panel to import and cite a paper. Type `\cite{` to search the project’s bibliography. On import, Miraleaf uses the published version of a preprint when it finds a match. — [Citing](docs/LIBRARY.md#citing-a-projects-bibliography)
 
 <a id="experiments"></a>
 ## Every number points back to its run
@@ -71,14 +75,14 @@ log_run("mpr-enc6-r075", metrics={"acc_5shot": 0.759}, config={"mask_ratio": 0.7
 ```
 
 <a id="verify"></a>
-## Every reference and every number holds up
+## Check references and trace changes
 
 [![Verify: audit the references, citations against sources, numbers confirmed by you, AI use on the record](docs/images/demo/verify.en.gif)](https://miraleaf.lunemira.com/#verify)
 
 - **Audit the references.** Every `.bib` entry, whoever wrote it, is looked up where its paper is recorded (Crossref, arXiv, DBLP, OpenReview); a wrong year or author is replaced from the record, an identifier that belongs to another paper is an error, and what cannot be found is flagged for you to confirm. — [The audit](docs/LIBRARY.md#the-audit-every-entry-held-to-its-record)
 - **Citations against sources.** Your agent reads the cited paper and files the passage the sentence rests on, checked against the pages it read; a citation that does not hold becomes a comment for the authors. — [Citations checked](docs/LIBRARY.md#citations-checked-against-their-sources)
 - **Numbers, confirmed by you.** An experiment loop's whole log (`results.tsv`, CSV, JSON Lines) goes in with one command; the agent checks every number of a claim against its runs, and only a person confirms it. Figures and tables your code made are offered as files you accept. — [Claims checked and confirmed](docs/ONTOLOGY.md#claims-checked-and-confirmed)
-- **AI use on the record.** Every edit, comment and check an agent makes is filed under that agent (tool, version, model) with what you accepted; the AI-use statement venues and journals ask for is drafted from it. — [The record of AI use](docs/SDK.md#the-record-of-ai-use)
+- **Review AI use.** Export the prompts and replies from Miraleaf, agent tool calls, proposed changes and your decisions. Use the record to draft a disclosure. It cannot reconstruct the origin of pasted text or prompts entered in an external agent. — [What the record includes](docs/SDK.md#the-process-record-and-the-pages-made-from-it)
 
 ```bash
 node miraleaf.mjs log-runs results.tsv         # in a checkout: miraleaf log-run --from results.tsv
@@ -101,37 +105,45 @@ node miraleaf.mjs ai-use --style venue         # the AI-use statement, drafted f
 
 [![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)](https://miraleaf.lunemira.com/#local)
 
-- **Compile on your machine.** The [desktop app](docs/DESKTOP.md) ([download](https://github.com/miraleaf/miraleaf/releases/latest) for macOS and Windows) builds with the TeX on your computer, or installs TinyTeX, and fetches missing packages. No shared queue; the server runs no TeX.
+- **Compile on your machine.** The [desktop app](docs/DESKTOP.md) ([download](https://github.com/miraleaf/miraleaf/releases/latest) for macOS and Windows) builds with the TeX on your computer, or installs TinyTeX, and fetches missing packages. The server can render individual fragments such as TikZ diagrams. Full papers compile on the desktop.
 - **Share the PDF.** The compiled PDF is uploaded for project members, so browser-only co-authors can preview and download it. — [Sharing the PDF](docs/DESKTOP.md#sharing-the-pdf)
 - **Host it yourself.** AGPL-3.0, every feature and no limits. Run it with Docker on your own server; your papers and data stay with you. — [Self-hosting](docs/SELF_HOSTING.md)
 
 ## Quick start
 
+Run locally with Docker Compose. You can edit and collaborate without an AI key.
+
 ```bash
-git clone https://github.com/miraleaf/miraleaf.git && cd miraleaf
-cp .env.example .env            # set MIRALEAF_PUBLIC_URL and DEEPSEEK_API_KEY
+git clone https://github.com/miraleaf/miraleaf.git
+cd miraleaf
+cp .env.example .env
 docker compose up -d --build
-open http://localhost:3000      # the first account you create becomes admin
 ```
 
-Papers are compiled on each author's computer: install the [desktop app](https://github.com/miraleaf/miraleaf/releases/latest) and give it your server's address. Everything else works in the browser alone.
+Open [localhost:3000/demo](http://localhost:3000/demo) to try the editor, or [create the first account](http://localhost:3000/signup) to save projects. That account becomes the administrator.
 
-TLS, a reverse proxy, a one-command deploy to an existing server and bare-metal installs are in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md). From source (Node.js ≥ 22.13; ≥ 24.9 for the DeepSeek Harness agent):
+- **Compile a paper** with the [desktop app](docs/DESKTOP.md#download) connected to your server. Co-authors can view a shared PDF in the browser.
+- **Use the built-in agent** by setting `DEEPSEEK_API_KEY` in `.env` and running `docker compose up -d` again.
+- **Host for a group** by configuring `MIRALEAF_PUBLIC_URL`, registration and TLS using the [self-hosting guide](docs/SELF_HOSTING.md).
+
+### Develop from source
+
+Use Node.js ≥ 22.13 (≥ 24.9 for the DeepSeek Harness agent).
 
 ```bash
-npm install
-npm run dev        # API + Vite dev server with hot reload
-npm test           # API, collaboration, compile, agent (mock model), CLI
-npm run build && npm start
+npm ci
+npm run dev        # API on :3000 and web app on :5173
 ```
+
+See [Contributing](.github/CONTRIBUTING.md) for tests and [the roadmap](docs/ROADMAP.md) for ongoing work. Found a layout that breaks? [Report it](https://github.com/miraleaf/miraleaf/issues/new?template=bug.yml) with a small, invented TeX example. Please leave unpublished research out of public issues.
 
 ## Use it from Claude Code or Codex
 
-```bash
-claude mcp add --transport http miraleaf https://your-miraleaf/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
-```
+Open **Agent → Connect an agent** in a project. Copy the command for your client and approve access in the browser. Try this on a sample paper.
 
-The project's *Connect an agent* dialog writes this line for you. The agent reads the paper, comments and proposes edits you accept on the page, and gets each change back as a git diff. There is also a one-file JavaScript client and command line (`sdk/miraleaf.mjs`). — [docs/SDK.md](docs/SDK.md), [help page](https://miraleaf.lunemira.com/help/agents)
+> Suggest a shorter first paragraph. Preserve every number, formula and citation. Explain your changes in a comment.
+
+Review the proposed changes on the page. The [SDK guide](docs/SDK.md#connecting-an-agent) covers MCP, the one-file client and scoped tokens. The [connection guide](https://miraleaf.lunemira.com/help/agents) is also available signed out.
 
 <a id="documentation"></a>
 ## Documentation

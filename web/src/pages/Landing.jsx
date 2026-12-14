@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ArrowRight, Download } from 'lucide-react'
+import { SourceLink } from './Demo.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import { copy } from '../landing/copy.js'
@@ -77,7 +78,8 @@ export function Landing({ config }) {
         <h1 className="serif"><span>{text.h1a}</span><span>{text.h1b}</span></h1>
         <p className="lp-sub">{text.sub}</p>
         <div className="lp-hero-cta">
-          <a className="button lp-cta" href={startPath} onClick={go(startPath)}>{text.start}<ArrowRight size={16} /></a>
+          <a className="button lp-cta" href="/demo" onClick={go('/demo')}>{text.demo}<ArrowRight size={16} /></a>
+          <SourceLink config={config} />
           {config.desktopDownload && <a className="button lp-quiet" href={config.desktopDownload}><Download size={15} />{text.desktop}</a>}
         </div>
       </section>
@@ -102,7 +104,9 @@ export function Landing({ config }) {
 
       <footer className="lp-footer">
         <span className="brand-row"><span className="brand-mark small" />Miraleaf · {text.footer}</span>
-        <span className="muted">AGPL-3.0</span>
+        <a href={`/help/agents?lang=${lang}`}>{t('agentHelpTitle')}</a>
+        <a href={lang === 'zh' ? '/?lang=en' : '/?lang=zh'} hrefLang={lang === 'zh' ? 'en' : 'zh-Hans'}>{t('language')}</a>
+        <a href={config.source} target="_blank" rel="noreferrer">{t('sourceCode')} · AGPL-3.0</a>
       </footer>
     </div>
   )

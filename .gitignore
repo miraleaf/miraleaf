@@ -17,6 +17,8 @@ deploy/*.deploy.env
 __pycache__/
 extension/*.zip
 extension/safari/
+extension/macos/**/xcuserdata/
+extension/macos/**/project.xcworkspace/
 
 # iOS app: build output, Xcode's per-user state, and the document model bundled for it (node ios/build-core.mjs)
 ios/build/

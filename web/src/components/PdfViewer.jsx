@@ -71,15 +71,15 @@ export function PdfViewer({ url, version, onInverse, highlights, onDownload, emp
 
   return (
     <div className="pdf-pane">
-      <div className="pane-toolbar">
-        <button className="ghost small" onClick={() => setScale(value => Math.max(0.4, +(value - 0.1).toFixed(2)))}><Minus size={14} /></button>
+      {url && pages.length > 0 && <div className="pane-toolbar">
+        <button className="ghost small" title={t('uxZoomOut')} onClick={() => setScale(value => Math.max(0.4, +(value - 0.1).toFixed(2)))}><Minus size={14} /></button>
         <span className="small muted">{Math.round(scale * 100)}%</span>
-        <button className="ghost small" onClick={() => setScale(value => Math.min(3, +(value + 0.1).toFixed(2)))}><Plus size={14} /></button>
-        <button className="ghost small" onClick={() => container.current && setScale(+((container.current.clientWidth - 32) / (pages[0]?.viewport.width ?? 612)).toFixed(2))}><RefreshCw size={13} /></button>
+        <button className="ghost small" title={t('uxZoomIn')} onClick={() => setScale(value => Math.min(3, +(value + 0.1).toFixed(2)))}><Plus size={14} /></button>
+        <button className="ghost small" title={t('uxFit')} onClick={() => container.current && setScale(+((container.current.clientWidth - 32) / (pages[0]?.viewport.width ?? 612)).toFixed(2))}><RefreshCw size={13} /></button>
         <span className="grow" />
         {note}
         {url && onDownload && <button className="ghost small" onClick={onDownload}><Download size={14} />{t('downloadPdf')}</button>}
-      </div>
+      </div>}
       <div className="pdf-scroll" ref={container} onScroll={event => { scrollRef.current = event.currentTarget.scrollTop }}>
         {error && <div className="error-box">{error}</div>}
         {!url && <div className="pdf-empty muted">{empty ?? 'PDF'}</div>}

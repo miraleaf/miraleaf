@@ -26,6 +26,7 @@ function Metrics({ metrics }) {
 
 /** Layered graph: claims ← artifacts ← runs → code & data. */
 function GraphView({ graph, onSelect, selected }) {
+  const { t } = useI18n()
   const columns = [['claim'], ['artifact'], ['run', 'code'], ['commit', 'dataset']]
   // Library modules that nothing in the paper depends on directly would drown the picture.
   const wired = new Set(graph.edges.filter(edge => ['generates', 'realizes', 'reads'].includes(edge.kind)).map(edge => edge.from))
@@ -41,7 +42,7 @@ function GraphView({ graph, onSelect, selected }) {
   })
   return (
     <svg className="ontology-graph" viewBox={`0 0 ${width} ${height}`} width="100%">
-      {['Claims', 'Results & figures', 'Runs & scripts', 'Commits & data'].map((label, column) => (
+      {[t('claims'), t('uxResults'), t('uxRuns'), t('uxData')].map((label, column) => (
         <text key={label} x={column * colWidth + 4} y={18} className="graph-col">{label}</text>
       ))}
       {graph.edges.map((edge, index) => {
@@ -71,6 +72,7 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
   const { t, lang } = useI18n()
   const [view, setView] = useState('list')
   const [selected, setSelected] = useState(null)
+  const [creating, setCreating] = useState(false)
   const [claimTitle, setClaimTitle] = useState('')
   const [nodeForm, setNodeForm] = useState(null)
   const [linking, setLinking] = useState(null)
@@ -85,9 +87,20 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
 
   const act = async action => { setError(''); try { await action() } catch (problem) { setError(problem.message) } }
 
-  async function addClaim() {
-    await act(() => post(`/api/projects/${projectId}/ontology/nodes`, { kind: 'claim', title: claimTitle.trim() || selection.text.slice(0, 60), selection: { fileId: currentFile.id, start: selection.start, end: selection.end, quote: selection.text } }))
-    setClaimTitle('')
+  async function create(body, done) {
+    if (creating) return
+    setCreating(true)
+    try {
+      await act(async () => {
+        await post(`/api/projects/${projectId}/ontology/nodes`, body)
+        done()
+      })
+    } finally { setCreating(false) }
+  }
+
+  function addClaim(event) {
+    event.preventDefault()
+    create({ kind: 'claim', title: claimTitle.trim() || selection.text.slice(0, 60), selection: { fileId: currentFile.id, start: selection.start, end: selection.end, quote: selection.text } }, () => setClaimTitle(''))
   }
 
   async function addNode(event) {
@@ -99,8 +112,7 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
     if (nodeForm === 'run') Object.assign(body, { runId: form.runId || form.title, source: form.source || undefined, metrics })
     if (nodeForm === 'commit') Object.assign(body, { commit: form.commit, repo: form.repo || undefined, path: form.path || undefined })
     if (nodeForm === 'dataset') Object.assign(body, { version: form.version, source: form.source || undefined })
-    await act(() => post(`/api/projects/${projectId}/ontology/nodes`, body))
-    setNodeForm(null)
+    await create(body, () => setNodeForm(null))
   }
 
   const issueIcon = level => level === 'error' || level === 'warning' ? <AlertTriangle size={12} className={level} /> : <Info size={12} />
@@ -119,35 +131,35 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
         </div>
         <a className="button ghost tiny" href={`/api/projects/${projectId}/ontology.jsonld`} download title={t('exportJsonld')}><Download size={13} /></a>
       </div>
-      {error && <div className="error-box small">{error}</div>}
+      {error && <div className="error-box small" role="alert">{error}</div>}
       <div className="panel-scroll">
         {canEdit && (
           <div className="claim-compose">
             {selection ? (
               <>
                 <blockquote className="small">{selection.text.slice(0, 200)}</blockquote>
-                <div className="row gap-s">
-                  <input className="small grow" placeholder={t('claimTitle')} value={claimTitle} onChange={event => setClaimTitle(event.target.value)} />
-                  <button className="small primary" onClick={addClaim}><Quote size={12} />{t('addClaim')}</button>
-                </div>
+                <form className="row gap-s wrap" onSubmit={addClaim}>
+                  <input className="small grow" disabled={creating} aria-label={t('claimTitle')} placeholder={t('claimTitle')} value={claimTitle} onChange={event => setClaimTitle(event.target.value)} />
+                  <button className="small primary" disabled={creating}><Quote size={12} />{t('addClaim')}</button>
+                </form>
               </>
-            ) : <p className="muted small">{t('addClaim')} — {t('selectTextToComment').replace(/评论|comment/i, '…')}</p>}
+            ) : <p className="muted small">{t('uxSelectClaim')}</p>}
             <div className="row gap-s wrap">
               <button className="small" onClick={() => setScanning(true)}><FolderSearch size={12} />{t('scanLocal')}</button>
             </div>
             <div className="row gap-s wrap">
-              {kindOrder.slice(1).filter(kind => kind !== 'code').map(kind => <button key={kind} className="tiny ghost" onClick={() => setNodeForm(kind)}><Plus size={11} />{kind}</button>)}
+              {kindOrder.slice(1).filter(kind => kind !== 'code').map(kind => <button key={kind} className="tiny ghost" disabled={creating} onClick={() => setNodeForm(kind)}><Plus size={11} />{t(kindLabel[kind])}</button>)}
               <span className="grow" />
               <button className="tiny ghost" onClick={() => onAskAgent('请通读论文，找出带有具体数值或结论的主要声明，用 ontology_add_claim 登记，并把已有的实验结果关联上；最后列出仍缺证据的声明。')}><Sparkles size={11} />{t('quickClaims')}</button>
             </div>
             {nodeForm && (
               <form className="node-form" onSubmit={addNode}>
-                <input name="title" required placeholder={`${nodeForm} ${t('titleLabel')}`} />
+                <input autoFocus name="title" required placeholder={`${t(kindLabel[nodeForm])} · ${t('titleLabel')}`} />
                 {nodeForm === 'artifact' && <><input name="file" placeholder="figures/result.pdf" /><input name="label" placeholder="\label key, e.g. tab:main" /><input name="metrics" placeholder="acc=68.4, f1=0.71" /></>}
                 {nodeForm === 'run' && <><input name="runId" placeholder="run id (wandb / mlflow / slurm)" /><input name="source" placeholder="https://wandb.ai/…" /><input name="metrics" placeholder="acc=0.684" /></>}
                 {nodeForm === 'commit' && <><input name="commit" required placeholder="commit sha" /><input name="repo" placeholder="https://github.com/org/repo" /><input name="path" placeholder="src/train.py" /></>}
                 {nodeForm === 'dataset' && <><input name="version" required placeholder="version" /><input name="source" placeholder="https://…" /></>}
-                <div className="row gap-s"><button className="small primary">{t('create')}</button><button type="button" className="small ghost" onClick={() => setNodeForm(null)}>{t('cancel')}</button></div>
+                <div className="row gap-s"><button className="small primary" disabled={creating}>{t('create')}</button><button type="button" className="small ghost" disabled={creating} onClick={() => setNodeForm(null)}>{t('cancel')}</button></div>
               </form>
             )}
           </div>
@@ -209,8 +221,10 @@ export function OntologyPanel({ projectId, data, selection, currentFile, canEdit
                   {canEdit && (linking === claim.id ? (
                     <select autoFocus className="small" onChange={async event => {
                       const [kind, from] = event.target.value.split(':')
-                      if (from) await act(() => post(`/api/projects/${projectId}/ontology/edges`, { kind, from, to: claim.id }))
-                      setLinking(null)
+                      if (from) await act(async () => {
+                        await post(`/api/projects/${projectId}/ontology/edges`, { kind, from, to: claim.id })
+                        setLinking(null)
+                      })
                     }} onBlur={() => setLinking(null)}>
                       <option value="">— {t('link')} —</option>
                       {data.nodes.filter(node => node.kind === 'artifact').map(node => <option key={node.id} value={`supports:${node.id}`}>{node.title}</option>)}

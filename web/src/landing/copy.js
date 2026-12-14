@@ -9,6 +9,11 @@ export const copy = {
     h1a: '在排版好的页面上，', h1b: '一起把论文写完。',
     sub: '和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。',
     start: '开始写作', signIn: '登录', desktop: '下载桌面端',
+    demo: '免登录试写', demoTitle: '改一下表格，看 LaTeX 怎么变。',
+    demoHint: ['把表格中的 ', ' 改成 9.1，或者双击公式修改。'],
+    demoEdited: '改动会在源码中高亮显示。试试双击公式，或下载 .tex。',
+    demoNote: '示例数据为虚构。修改只在本页保留，离开前可下载源码。',
+    resetDemo: '重置示例', liveSource: '实时源码', shareDemo: '复制原始示例链接',
     templates: '按会议模板排版', templatesMore: '以及项目自带的 .sty / .cls',
     ctaH: '下一篇论文，从页面开始写。', footer: '开源协作论文编辑器',
     windows: {
@@ -33,10 +38,10 @@ export const copy = {
       library: {
         nav: '文献', label: '文献', title: '读过的文献，写的时候就在手边',
         scenes: [
-          ['一贴就收藏', '粘贴 arXiv 编号、DOI 或链接，题录自动补全。网页用浏览器插件收藏，旧库可以从 Zotero 导入。'],
+          ['一贴就收藏', '粘贴 arXiv 编号或 DOI 查题录，粘贴链接直接收藏。也可以用浏览器插件收藏网页，或从 Zotero 导入。'],
           ['边读边问', '在阅读器里高亮、做标注，选中一段让 AI 解释，回答可以存下来。'],
-          ['一张表横向比较', '每一列是向每篇文献提的一个问题，AI 从全文里抽出答案，并附上原文。'],
-          ['边写边引用', '在页面上输入 \\cite{，文献库里的条目随即列出，选中就排成引用。'],
+          ['一张表横向比较', '每列问一个问题。AI 从提供的 PDF 中提取答案和原文，没有 PDF 时依据摘要作答。'],
+          ['边写边引用', '在页面上输入 \\cite{，即可搜索项目的参考文献。也可以在文献面板直接点“引用”。'],
         ],
       },
       evidence: {
@@ -115,6 +120,11 @@ export const copy = {
     h1a: 'Write on the laid-out page.', h1b: 'Together.',
     sub: 'Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.',
     start: 'Start writing', signIn: 'Sign in', desktop: 'Get the desktop app',
+    demo: 'Try without signing up', demoTitle: 'Edit a cell. Watch the LaTeX change.',
+    demoHint: ['Try changing ', ' to 9.1 in the table, or double-click the formula to edit it.'],
+    demoEdited: 'Changed lines are highlighted. Double-click a formula or download the .tex file.',
+    demoNote: 'Fictional data. Edits live in this tab only. Download the source before you leave.',
+    resetDemo: 'Reset sample', liveSource: 'Live source', shareDemo: 'Copy original demo link',
     templates: 'Laid out by venue template', templatesMore: 'and your project’s own .sty / .cls',
     ctaH: 'Start your next paper on the page.', footer: 'Open-source collaborative paper editor',
     windows: {
@@ -139,10 +149,10 @@ export const copy = {
       library: {
         nav: 'Library', label: 'Library', title: 'What you read, at hand as you write',
         scenes: [
-          ['Paste to save', 'Paste an arXiv id, a DOI or a link and the record fills itself in. Clip web pages from the browser, or import from Zotero.'],
+          ['Paste to save', 'Look up an arXiv ID or DOI, save a link, clip a web page or import from Zotero.'],
           ['Read and ask', 'Highlight and annotate in the reader. Select a passage, let AI explain it, and keep the answer.'],
-          ['Compare in one table', 'Each column is a question asked of every paper. AI extracts the answers from the full text, each with its quote.'],
-          ['Cite as you write', 'Type \\cite{ on the page and your library answers. Pick an entry and it is set as a citation.'],
+          ['Compare in one table', 'Ask one question per column. AI finds answers and quotes in the PDF you provide or in the abstract if there’s no PDF.'],
+          ['Cite as you write', 'Type \\cite{ to search the project’s bibliography, or choose Cite in the Refs panel to add a paper from your library.'],
         ],
       },
       evidence: {

@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, KeyRound, Plug, Puzzle, Trash2 } from 'lucide-react'
+import { ChartNoAxesColumn, Check, Copy, LockKeyhole, LogOut, Settings2, Shield, Users, X, Bot, BookOpen, KeyRound, Languages, Monitor, Plug, Puzzle, Trash2 } from 'lucide-react'
 import { AgentPlugins } from '../components/AgentPlugins.jsx'
 import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { Header } from './Dashboard.jsx'
 import { slot } from '../plugins.js'
 import { Meter } from '../components/Meter.jsx'
+import { ConfirmAction } from '../components/ConfirmAction.jsx'
+import './account.css'
 
-// A deployment's plans, if it sells any (web/src/plugins.js); they apply when the instance is not run as a self-hosted one.
-const AccountPlan = slot('AccountPlan')
-const AdminUserPlan = slot('AdminUserPlan')
-
-
-export function Account({ me, config, onSignOut }) {
-  const { t, lang } = useI18n()
+export function Account({ me, config, onSignOut, onChange }) {
+  const AccountPlan = slot('AccountPlan')
+  const AdminOverview = slot('AdminOverview')
+  const AdminUserPlan = slot('AdminUserPlan')
+  const { t, lang, setLang } = useI18n()
+  const [agentLang, setAgentLang] = useState(me.user.agentLanguage ?? 'en')
+  const [langError, setLangError] = useState('')
   const [account, setAccount] = useState(me.account)
   const [tokens, setTokens] = useState([])
   const [plugins, setPlugins] = useState(false)
@@ -25,114 +27,236 @@ export function Account({ me, config, onSignOut }) {
   const [signOutError, setSignOutError] = useState('')
   const [users, setUsers] = useState(null)
 
+  const [section, setSection] = useState('uxProfile')
+  const [search, setSearch] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [busy, setBusy] = useState('')
+  const [tokenError, setTokenError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
+  const visible = users?.filter(user => `${user.name} ${user.email}`.toLowerCase().includes(search.trim().toLowerCase()))
+
   const load = () => {
-    get('/api/account').then(setAccount)
-    get('/api/tokens').then(setTokens)
-    get('/api/projects').then(setProjects)
-    if (me.user.isAdmin) get('/api/admin/users').then(setUsers)
+    setLoadError('')
+    Promise.all([
+      get('/api/account').then(setAccount),
+      get('/api/tokens').then(setTokens),
+      get('/api/projects').then(setProjects),
+      me.user.isAdmin && get('/api/admin/users').then(setUsers),
+    ]).catch(problem => setLoadError(problem.message))
   }
   useEffect(load, [])
 
   async function createToken(event) {
     event.preventDefault()
-    const created = await post('/api/tokens', { name: tokenForm.name || 'token', scope: tokenForm.scope, ...(tokenForm.projectId ? { projectId: tokenForm.projectId } : {}) })
-    // A token an outside agent can use on one project comes with where to point the agent (docs/SDK.md).
-    const mcp = tokenForm.projectId && ['agent', 'full'].includes(tokenForm.scope) ? `${location.origin}/api/sdk/projects/${tokenForm.projectId}/mcp` : null
-    setFresh({ token: created.token, mcp })
+    if (busy) return
+    setBusy('token')
+    setTokenError('')
+    try {
+      const created = await post('/api/tokens', { name: tokenForm.name.trim() || 'token', scope: tokenForm.scope, ...(tokenForm.projectId ? { projectId: tokenForm.projectId } : {}) })
+      const mcp = tokenForm.projectId && ['agent', 'full'].includes(tokenForm.scope) ? `${location.origin}/api/sdk/projects/${tokenForm.projectId}/mcp` : null
+      setCopied(false)
+      setFresh({ id: created.id, token: created.token, mcp })
+      setTokenForm(form => ({ ...form, name: '' }))
+      load()
+    } catch (problem) { setTokenError(problem.message) }
+    finally { setBusy('') }
+  }
+
+  async function copyToken() {
+    try {
+      await navigator.clipboard.writeText(fresh.token)
+      setCopied(true)
+      setTokenError('')
+    } catch { setTokenError(t('tokenOnce')) }
+  }
+
+  async function applyChange() {
+    if (confirm.token) {
+      await del(`/api/tokens/${confirm.token.id}`)
+      setFresh(value => value?.id === confirm.token.id ? null : value)
+    } else {
+      const { user } = confirm
+      await patch(`/api/admin/users/${user.id}`, { disabled: !user.disabled })
+    }
     load()
   }
 
+  // Both kept with the account: the interface's follows it to other browsers and the desktop app, agents write in the other.
+  async function choose(key, value) {
+    setLangError('')
+    setBusy('lang')
+    const before = { uiLanguage: lang, agentLanguage: agentLang }
+    if (key === 'uiLanguage') setLang(value)
+    else setAgentLang(value)
+    try { await patch('/api/account/preferences', { [key]: value }); onChange?.() } catch (problem) {
+      if (key === 'uiLanguage') setLang(before.uiLanguage)
+      else setAgentLang(before.agentLanguage)
+      setLangError(problem.message)
+    } finally { setBusy('') }
+  }
+  const languageChoice = (key, value) => (
+    <select disabled={!!busy} value={value} onChange={event => choose(key, event.target.value)}>
+      <option value="en">English</option>
+      <option value="zh">中文</option>
+    </select>
+  )
+
   async function changePassword(event) {
     event.preventDefault()
+    if (busy) return
+    setMessage('')
+    setPasswordError('')
+    setBusy('password')
     try {
       await post('/api/auth/password', passwords)
-      setMessage('✓')
+      setMessage(t('uxPasswordChanged'))
       setPasswords({ current: '', next: '' })
-    } catch (problem) { setMessage(problem.message) }
+    } catch (problem) { setPasswordError(problem.message) } finally { setBusy('') }
   }
 
   return (
-    <div className="page">
+    <div className="page account-page">
       <Header me={me} config={config} />
-      <main className="dashboard narrow">
+      <main className="dashboard account-dashboard">
         <h1 className="serif">{t('account')}</h1>
-        <section className="card">
-          {AccountPlan && account.mode !== 'selfhost' ? <AccountPlan account={account} reload={load} /> : (
-            <>
-              <div className="row between"><h3>{t('usageMonth')}</h3><span className="muted small">{t('selfhost')}</span></div>
-              <Meter label={t('aiTokens')} used={account.usage.aiTokens} limit={account.limits?.aiTokens} format={kTokens} />
-              <p className="muted small">{t('weightedTokens')}</p>
-            </>
-          )}
-        </section>
-
-        <section className="card">
-          <div className="row between"><h3><KeyRound size={16} /> {t('tokens')}</h3><span className="row gap-s"><button className="ghost small" onClick={() => setPlugins(true)}><Puzzle size={13} /> {t('agentPlugins')}</button><a className="small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a></span></div>
-          {plugins && <AgentPlugins onClose={() => setPlugins(false)} />}
-          <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <a href="/sdk/miraleaf_logger.py" download><code>miraleaf_logger.py</code></a></p>
-          <form className="row gap wrap" onSubmit={createToken}>
-            <input placeholder={t('name')} value={tokenForm.name} onChange={event => setTokenForm({ ...tokenForm, name: event.target.value })} />
-            <select value={tokenForm.projectId} onChange={event => setTokenForm({ ...tokenForm, projectId: event.target.value })}>
-              <option value="">— {t('projects')} —</option>
-              {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
-            <select value={tokenForm.scope} onChange={event => setTokenForm({ ...tokenForm, scope: event.target.value })}>
-              <option value="ontology">ontology</option>
-              <option value="library">library</option>
-              <option value="agent">agent</option>
-              <option value="full">full</option>
-            </select>
-            <button className="primary">{t('newToken')}</button>
-          </form>
-          {fresh && <div className="token-box"><span className="small">{t('tokenOnce')}</span><code>{fresh.token}</code></div>}
-          {fresh?.mcp && (
-            <div className="token-box agent-connect">
-              <span className="small"><Plug size={13} /> MCP</span><code>{fresh.mcp}</code>
-              <span className="small">Claude Code</span><code>{`claude mcp add --transport http miraleaf ${fresh.mcp} --header "Authorization: Bearer ${fresh.token}"`}</code>
+        {loadError && <p role="alert" className="error-box">{loadError} <button onClick={load}>{t('uxRetry')}</button></p>}
+        <div className="account-layout">
+          <aside className="account-nav">
+            <div className="account-identity">
+              <span className="user-monogram">{[...me.user.name][0]?.toUpperCase()}</span>
+              <div className="grow"><div className="strong ellipsis">{me.user.name}</div><div className="small muted ellipsis" title={me.user.email}>{me.user.email}</div></div>
             </div>
-          )}
-          <table className="mini-table">
-            <tbody>
-              {tokens.map(token => (
-                <tr key={token.id}>
-                  <td>{token.name}</td><td className="muted">{token.projectName ?? '*'}</td><td><span className="role-pill">{token.scope}</span></td>
-                  <td className="muted small">{token.lastUsed ? relativeTime(token.lastUsed, lang) : '—'}</td>
-                  <td><button className="ghost small danger" onClick={async () => { await del(`/api/tokens/${token.id}`); load() }}><Trash2 size={14} /></button></td>
-                </tr>
+            <nav>
+              {[['uxProfile', Settings2], ['tokens', KeyRound], ...(me.user.isAdmin ? [['admin', Shield]] : [])].map(([key, Icon]) => (
+                <button key={key} className="ghost" aria-pressed={section === key}
+                  onClick={() => setSection(key)}><Icon size={16} />{t(key)}</button>
               ))}
-            </tbody>
-          </table>
-        </section>
+            </nav>
+            <button className="ghost sign-out" onClick={() => { setSignOutError(''); onSignOut().catch(problem => setSignOutError(problem.message)) }}><LogOut size={16} />{t('signOut')}</button>
+            {signOutError && <div role="alert" className="error-box">{signOutError}</div>}
+          </aside>
+          <div className="account-content">
+            <div hidden={section !== 'uxProfile'}>
+              <section className="card usage-card">
+                {AccountPlan && account.mode !== 'selfhost' ? <AccountPlan account={account} reload={() => { load(); onChange?.() }} /> : (
+                  <>
+                    <div className="row between"><h3><ChartNoAxesColumn size={18} />{t('usageMonth')}</h3><span className="muted small">{t('selfhost')}</span></div>
+                    <Meter label={t('aiTokens')} used={account.usage.aiTokens} limit={account.limits?.aiTokens} format={kTokens} />
+                    <p className="muted small">{t('weightedTokens')}</p>
+                  </>
+                )}
+              </section>
 
-        <section className="card">
-          <h3>{t('changePassword')}</h3>
-          <form className="row gap wrap" onSubmit={changePassword}>
-            <input type="password" placeholder={t('currentPassword')} value={passwords.current} onChange={event => setPasswords({ ...passwords, current: event.target.value })} />
-            <input type="password" placeholder={t('newPassword')} minLength={8} value={passwords.next} onChange={event => setPasswords({ ...passwords, next: event.target.value })} />
-            <button>{t('changePassword')}</button>
-            <span className="small muted">{message}</span>
-          </form>
-        </section>
+              <section className="card">
+                <h3><Languages size={16} /> {t('languages')}</h3>
+                <div className="row gap wrap">
+                  <label className="language-choice"><Monitor size={14} /> {t('interfaceLanguage')} {languageChoice('uiLanguage', lang)}</label>
+                  <label className="language-choice"><Bot size={14} /> {t('agentLanguage')} {languageChoice('agentLanguage', agentLang)}</label>
+                </div>
+                {langError && <div className="error-box">{langError}</div>}
+              </section>
 
-        {users && (
-          <section className="card">
-            <h3>{t('admin')} · {t('users')}</h3>
-            <table className="mini-table">
-              <tbody>
-                {users.map(user => (
-                  <tr key={user.id}>
-                    <td>{user.name}</td><td className="muted">{user.email}</td><td>{user.projects}</td>
-                    {AdminUserPlan && config.mode !== 'selfhost' && <td><AdminUserPlan user={user} reload={load} /></td>}
-                    <td>{user.isAdmin ? <span className="role-pill owner">admin</span> : null}{user.disabled ? <span className="role-pill">{t('disabled')}</span> : null}</td>
-                    <td>{user.id !== me.user.id && <button className="ghost small" onClick={async () => { await patch(`/api/admin/users/${user.id}`, { disabled: !user.disabled }); load() }}>{user.disabled ? 'enable' : 'disable'}</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
-        <p><button className="ghost" onClick={() => { setSignOutError(''); onSignOut().catch(problem => setSignOutError(problem.message)) }}>{t('signOut')}</button></p>
-        {signOutError && <div className="error-box">{signOutError}</div>}
+              <section className="card">
+                <h3><LockKeyhole size={16} />{t('changePassword')}</h3>
+                <form className="account-form" onSubmit={changePassword} onChange={() => { setMessage(''); setPasswordError('') }}>
+                  <label>{t('currentPassword')}<input type="password" autoComplete="current-password" required value={passwords.current} onChange={event => setPasswords({ ...passwords, current: event.target.value })} /></label>
+                  <label>{t('newPassword')}<input type="password" autoComplete="new-password" required placeholder={t('uxPassword')} minLength={8} value={passwords.next} onChange={event => setPasswords({ ...passwords, next: event.target.value })} /></label>
+                  <button className="primary" disabled={!!busy || !passwords.current || !passwords.next}>{t(busy === 'password' ? 'uxSaving' : 'changePassword')}</button>
+                </form>
+                {message && <p className="small" role="status">{message}</p>}
+                {passwordError && <p role="alert" className="error-box">{passwordError}</p>}
+              </section>
+
+            </div>
+            <section className="card token-card" hidden={section !== 'tokens'}>
+              <div className="row between"><h3><KeyRound size={16} /> {t('tokens')}</h3><span className="row gap-s"><button className="ghost small" onClick={() => setPlugins(true)}><Puzzle size={13} /> {t('agentPlugins')}</button><a className="small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a></span></div>
+              {plugins && <AgentPlugins onClose={() => setPlugins(false)} />}
+              <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <a href="/sdk/miraleaf_logger.py" download><code>miraleaf_logger.py</code></a></p>
+              <form className="account-form" onSubmit={createToken}>
+                <label>{t('name')}<input maxLength={80} placeholder={t('name')} value={tokenForm.name} onChange={event => setTokenForm({ ...tokenForm, name: event.target.value })} />
+                </label>
+                <label>{t('projects')}<select disabled={tokenForm.scope === 'library'} value={tokenForm.projectId} onChange={event => setTokenForm({ ...tokenForm, projectId: event.target.value })}>
+                  <option value="">{t(tokenForm.scope === 'library' ? 'uxNoProject' : 'uxAllProjects')}</option>
+                  {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select></label>
+                <label>{t('scope')}<select value={tokenForm.scope} onChange={event => {
+                  const scope = event.target.value
+                  setTokenForm({ ...tokenForm, scope, projectId: scope === 'library' ? '' : tokenForm.projectId })
+                }}>
+                  <option value="ontology">ontology</option>
+                  <option value="library">library</option>
+                  <option value="agent">agent</option>
+                  <option value="full">full</option>
+                </select></label>
+                <button className="primary" disabled={!!busy}>{t(busy === 'token' ? 'uxCreating' : 'newToken')}</button>
+              </form>
+              {tokenError && <div role="alert" className="error-box">{tokenError}</div>}
+              {fresh && <div className="token-box">
+                <span className="small grow">{t('tokenOnce')}</span>
+                <button className="small" onClick={copyToken}>{copied ? <Check size={14} /> : <Copy size={14} />}{t(copied ? 'copied' : 'copy')}</button>
+                <button className="ghost small" title={t('uxClose')} onClick={() => setFresh(null)}><X size={15} /></button>
+                <code>{fresh.token}</code>
+              </div>}
+              {fresh?.mcp && (
+                <div className="token-box agent-connect">
+                  <span className="small"><Plug size={13} /> MCP</span><code>{fresh.mcp}</code>
+                  <span className="small">Claude Code</span><code>{`claude mcp add --transport http miraleaf ${fresh.mcp} --header "Authorization: Bearer ${fresh.token}"`}</code>
+                </div>
+              )}
+              {tokens.length === 0 ? <p className="account-empty muted">{t('uxNoTokens')}</p> :
+                <div className="account-table">
+                  <table className="mini-table">
+                    <thead><tr><th>{t('name')}</th><th>{t('projects')}</th><th>{t('scope')}</th><th>{t('uxLastUsed')}</th><th /></tr></thead>
+                    <tbody>
+                      {tokens.map(token => (
+                        <tr key={token.id}>
+                          <td className="strong">{token.name}</td>
+                          <td data-label={t('projects')} className="muted">{token.scope === 'library' ? '—' : token.projectName ?? t('uxAllProjects')}</td>
+                          <td data-label={t('scope')}><span className="role-pill">{token.scope}</span></td>
+                          <td data-label={t('uxLastUsed')} className="muted small">{token.lastUsed ? relativeTime(token.lastUsed, lang) : '—'}</td>
+                          <td><button className="ghost small danger" title={t('inviteRevoke')} onClick={() => setConfirm({ token })}><Trash2 size={14} /></button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>}
+            </section>
+
+            <div hidden={section !== 'admin'}>
+              {me.user.isAdmin && AdminOverview && <AdminOverview />}
+              {users && (
+                <section className="card">
+                  <div className="row between wrap gap">
+                    <h3><Users size={17} />{t('users')} <span className="badge">{visible.length}</span></h3>
+                    <input type="search" value={search} onChange={event => setSearch(event.target.value)} aria-label={t('uxUserSearch')} placeholder={t('uxUserSearch')} />
+                  </div>
+                  {!visible.length ? <p className="account-empty muted" role="status">{t('uxNoUsers')}</p> :
+                    <div className="account-table">
+                      <table className="mini-table">
+                        <thead><tr><th>{t('name')}</th><th>{t('email')}</th><th>{t('projects')}</th>
+                          {AdminUserPlan && config.mode !== 'selfhost' && <th />}<th /><th /></tr></thead>
+                        <tbody>
+                          {visible.map(user => (
+                            <tr key={user.id}>
+                              <td className="strong">{user.name}</td><td className="muted">{user.email}</td><td data-label={t('projects')}>{user.projects}</td>
+                              {AdminUserPlan && config.mode !== 'selfhost' && <td><AdminUserPlan user={user} reload={load} /></td>}
+                              <td>{!!user.isAdmin && <span className="role-pill owner">{t('admin')}</span>}{!!user.disabled && <span className="role-pill">{t('disabled')}</span>}</td>
+                              <td>{user.id !== me.user.id && <button className="small" onClick={() => setConfirm({ user })}>{t(user.disabled ? 'uxEnable' : 'uxDisable')}</button>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>}
+                </section>
+              )}
+            </div>
+          </div>
+        </div>
+        {confirm && <ConfirmAction title={t(confirm.token ? 'uxCancelToken' : confirm.user.disabled ? 'uxConfirmEnable' : 'uxConfirmDisable')}
+          detail={confirm.token?.name ?? confirm.user?.email} action={t(confirm.token ? 'inviteRevoke' : confirm.user.disabled ? 'uxEnable' : 'uxDisable')}
+          onClose={() => setConfirm(null)} onConfirm={applyChange} />}
       </main>
     </div>
   )

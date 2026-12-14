@@ -77,7 +77,7 @@ export async function startMockLlm() {
     })
     const prompt = promptIndex >= 0 ? blocksOf(request.messages[promptIndex]).filter(block => block.type === 'text').map(block => block.text).join('\n') : ''
     const marker = prompt.indexOf('MOCK:')
-    const script = marker >= 0 ? JSON.parse(prompt.slice(marker + 5).trim().split('\n')[0]) : (queued ?? { final: 'ok' })
+    const script = marker >= 0 ? JSON.parse(prompt.slice(marker + 5).trim().split('\n')[0]) : (typeof queued === 'function' ? queued(request) : queued ?? { final: 'ok' })
     const done = request.messages.slice(promptIndex + 1).flatMap(blocksOf).filter(block => block.type === 'tool_result').length
     const step = script.steps?.[done]
     const available = (request.tools ?? []).map(tool => tool.name)
@@ -88,7 +88,7 @@ export async function startMockLlm() {
       const call = { type: 'tool_use', id: `toolu_${requests.length}_${done}`, name, input: step.input ?? {} }
       return { content: script.quiet ? [call] : [{ type: 'text', text: `Calling ${step.tool}.` }, call], stop: 'tool_use', delay: step.delay }
     }
-    return { content: [{ type: 'text', text: script.final ?? 'ok' }], stop: 'end_turn' }
+    return { content: [{ type: 'text', text: script.final ?? 'ok' }], stop: script.stop ?? 'end_turn' }
   }
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))

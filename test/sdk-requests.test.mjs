@@ -381,7 +381,10 @@ test('without a model: a review started in the Reviewer panel is carried by the 
     open.close()
 
     /* An agent that starts a review on its own picks up the round that was asked for, with the asker's choices. */
-    const next = (await alice.post(`/api/projects/${projectId}/reviews`, { venue: 'neurips', language: 'zh', reviewers: ['clarity'], note: '' })).data
+    // The round is written in the asker's agent language (Account page), not in one a client names.
+    await alice.patch('/api/account/preferences', { agentLanguage: 'zh' })
+    const next = (await alice.post(`/api/projects/${projectId}/reviews`, { venue: 'neurips', language: 'en', reviewers: ['clarity'], note: '' })).data
+    await alice.patch('/api/account/preferences', { agentLanguage: 'en' })
     const resumed = await paper.startReview({ venue: 'generic' })
     assert.deepEqual([resumed.resumed, resumed.roundId, resumed.requestId, resumed.venue, resumed.reviewers.map(slot => slot.name)], [true, next.id, next.queued, 'NeurIPS', ['表达派']])
     assert.deepEqual((await rounds())[0].request, { id: next.queued, status: 'taken', takenBy: 'Claude Code', mine: true })
@@ -458,4 +461,43 @@ test('with a model on the server nothing is queued: the built-in agent answers a
     await stop()
     await llm.close()
   }
+})
+
+test('directed requests stay with the connection, carry answers and keep the original passage after acceptance', async () => {
+  const { app, alice, projectId, token, join, panel, paper, stop } = await setup()
+  try {
+    const root = '/api/projects/' + projectId
+    const other = await join('reader-queue@example.com', 'Reader', 'editor')
+    const issue = async who => new Miraleaf({ url: app.base, token: await token(who, { name: 'Reader', projectId, scope: 'agent' }) }).project()
+    const a = await issue(alice)
+    const b = await issue(alice)
+    await issue(other)
+    const choices = (await panel()).participants.filter(p => p.name === 'Reader')
+    assert.equal(choices.length, 2)
+    const ask = (assignee, handoff) => alice.post(root + '/agent/messages', { text: 'Check this paragraph.', subject: 'A second opinion', assignee, handoff })
+    assert.equal((await ask((await panel(other)).participants[0].id)).status, 400)
+    const first = (await ask(choices[0].id)).data.queued
+    const second = (await ask(choices[1].id)).data.queued
+    assert.deepEqual((await paper.requests()).requests, [])
+    assert.deepEqual((await a.requests()).requests.map(r => r.requestId), [first])
+    await assert.rejects(b.takeRequest(first), e => e.status === 404)
+    assert.equal((await b.takeRequest()).requestId, second)
+    await assert.rejects(a.finishRequest(second, { text: 'wrong person' }), e => e.status === 409)
+    assert.equal((await ask(choices[0].id, second)).status, 409)
+    const taken = await a.takeRequest(first)
+    assert.equal(taken.subject, 'A second opinion')
+    const draft = await a.call('create_file', { path: 'note.tex', content: 'A short note', rationale: 'Make the starting point visible.' })
+    await b.finishRequest(second, { text: 'Second answered first' })
+    await a.finishRequest(first, { text: 'Look here' })
+    const answers = (await panel()).messages.filter(m => m.content.final)
+    assert.deepEqual(answers.map(m => m.content.request), [second, first])
+    assert.equal(answers[1].content.links[0].id, draft.proposalId)
+    await alice.post(root + '/proposals/' + draft.proposalId + '/accept', { hunk: 'all' })
+    const preview = (await alice.get(root + '/agent/changes/' + draft.proposalId)).data
+    assert.equal(preview.applied, 1)
+    assert.equal(preview.changes[0].added, 'A short note')
+    const next = await b.takeRequest((await ask(choices[1].id, first)).data.queued)
+    assert.equal(next.previous.answer, 'Look here')
+    assert.equal(next.previous.links[0].id, draft.proposalId)
+  } finally { await stop() }
 })

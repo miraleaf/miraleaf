@@ -358,7 +358,9 @@ export function createEdit({ root, projectId, L, make, esc, inline, serialize, g
     }
     replaying = true
     try {
-      const result = splice?.(entry.path, start, start + have.length, have, want) ?? await api('POST', `/api/projects/${projectId}/files/${file.id}/splice`, { start, end: start + have.length, expected: have, text: want })
+      const local = splice?.(entry.path, start, start + have.length, have, want)
+      if (!local && !projectId) return refuse()
+      const result = local ?? await api('POST', `/api/projects/${projectId}/files/${file.id}/splice`, { start, end: start + have.length, expected: have, text: want })
       to.push({ ...entry, start: result?.start ?? start })
       onStatus?.('')
     } catch (problem) { onStatus?.(problem.message) } finally { replaying = false }

@@ -911,6 +911,26 @@
         }
       }
     },
+    "Review incomplete": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评审未完成"
+          }
+        }
+      }
+    },
+    "Revision plan": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改计划"
+          }
+        }
+      }
+    },
     "Reviewer": {
       "localizations": {
         "zh-Hans": {
@@ -1167,6 +1187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "可视化"
+          }
+        }
+      }
+    },
+    "Waiting for an agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待智能体接单"
           }
         }
       }

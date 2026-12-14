@@ -9,4 +9,14 @@ spool
 test-results
 playwright-report
 e2e/scratch
+extension/safari
+extension/macos
+extension/dist
+extension/*.zip
 desktop
+reports
+research_notes
+deploy/*.deploy.env
+deploy-*.log
+deploy-*.command
+.claude

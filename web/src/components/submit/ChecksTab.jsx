@@ -4,6 +4,7 @@ import { get, put } from '../../api.js'
 import { localize, useI18n } from '../../i18n.js'
 import { FIGURE_FORMATS, LIMITS, STATEMENT_KEYS } from '../../../../shared/submission.js'
 import { STATEMENTS } from '../../../../shared/wordcount.js'
+import { useSubmissionDraft } from './useSubmissionDraft.js'
 import './checks.css'
 
 const POLL = 6000
@@ -27,17 +28,16 @@ function HeadsInput({ value, onCommit }) {
  * computes all of it (GET …/submission); this tab asks again while it is
  * open and gets "unchanged" until the text or the rules change.
  */
-export function ChecksTab({ projectId, files = [], canEdit, onJump }) {
+export function ChecksTab({ submissionDrafts, projectId, files = [], canEdit, onJump }) {
   const { t, lang } = useI18n()
   const [report, setReport] = useState(null)
-  const [draft, setDraft] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState({ sections: true, ok: false })
   const fingerprint = useRef(null)
   const busy = useRef(false)
-  const dirty = useRef(false)
+  const savedVersion = useRef(0)
   const saveTimer = useRef(null)
   const pick = value => typeof value === 'string' ? value : value?.[lang] ?? value?.en ?? ''
 
@@ -45,15 +45,25 @@ export function ChecksTab({ projectId, files = [], canEdit, onJump }) {
     if (data.unchanged) return
     fingerprint.current = data.fingerprint
     setReport(data)
-    if (!dirty.current) setDraft(data.profile)
   }, [])
+
+  const saved = useCallback(data => {
+    ++savedVersion.current
+    accept(data)
+    setError('')
+  }, [accept])
+  const draft = useSubmissionDraft(submissionDrafts.queues, 'profile',
+    (_, profile) => put(`/api/projects/${projectId}/submission/profile`, profile), saved)
 
   const load = useCallback(async (force = false) => {
     if (busy.current) return
+    const version = savedVersion.current
     busy.current = true
     if (force) setLoading(true)
     try {
-      accept(await get(`/api/projects/${projectId}/submission${!force && fingerprint.current ? `?have=${fingerprint.current}` : ''}`))
+      const data = await get(`/api/projects/${projectId}/submission${!force && fingerprint.current ? `?have=${fingerprint.current}` : ''}`)
+      if (version !== savedVersion.current) return
+      accept(data)
       setError('')
     } catch (failure) { setError(localize(failure.message, lang)) } finally { busy.current = false; setLoading(false) }
   }, [projectId, accept, lang])
@@ -65,32 +75,32 @@ export function ChecksTab({ projectId, files = [], canEdit, onJump }) {
     const tick = () => { if (document.visibilityState === 'visible') load() }
     const timer = setInterval(tick, POLL)
     document.addEventListener('visibilitychange', tick)
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); clearTimeout(saveTimer.current) }
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
   }, [load])
 
   const fileKey = files.map(file => `${file.path}:${file.hash ?? file.size}`).join('|')
   useEffect(() => { if (fingerprint.current) load() }, [fileKey, load])
 
-  async function save(profile) {
-    try {
-      const data = await put(`/api/projects/${projectId}/submission/profile`, profile)
-      dirty.current = false
-      accept(data)
-      setError('')
-    } catch (failure) { dirty.current = false; setError(localize(failure.message, lang)) }
-  }
+  useEffect(() => () => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current)
+      saveTimer.current = null
+      draft.save()
+    }
+  }, [draft])
+
   function change(next, now = false) {
-    setDraft(next)
-    dirty.current = true
+    draft.change('profile', next)
     clearTimeout(saveTimer.current)
-    if (now) save(next)
-    else saveTimer.current = setTimeout(() => save(next), 500)
+    const flush = () => { saveTimer.current = null; draft.save() }
+    if (now) flush()
+    else saveTimer.current = setTimeout(flush, 500)
   }
   const jump = finding => { if (finding.path && onJump) onJump(finding.path, finding.line ?? 1) }
 
   if (!report) return <div className="panel-scroll muted small">{error || '…'}</div>
   const { counts, findings, presets } = report
-  const profile = draft ?? report.profile
+  const profile = draft.fields.get('profile') ?? report.profile
   const preset = presets.find(item => item.id === profile.preset)
   const limitOf = key => report.profile.limits[key]
   const over = (value, key) => limitOf(key) !== undefined && value > limitOf(key)
@@ -120,6 +130,11 @@ export function ChecksTab({ projectId, files = [], canEdit, onJump }) {
       </div>
       {error && <div className="error-box small">{error}</div>}
 
+      {draft.error && <div role="alert" className="error-box small">{t('uxUnsaved')} · {localize(draft.error, lang)}
+        <button className="tiny" onClick={draft.save}>{t('uxRetry')}</button>
+        <button className="tiny" onClick={() => draft.discard('profile')}>{t('uxDiscard')}</button>
+      </div>}
+      {!draft.error && (draft.fields.size || draft.pending || draft.saved) ? <div className="muted small" role="status">{t(draft.fields.size || draft.pending ? 'uxSaving' : 'uxSaved')}</div> : null}
       {editing && canEdit && (
         <div className="ck-editor">
           <div className="ck-grid">

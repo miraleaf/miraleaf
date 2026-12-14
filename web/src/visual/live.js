@@ -17,9 +17,18 @@ const LOCAL = 'visual'
 const palette = ['#1f6f8b', '#b5523b', '#6a4c93', '#2f7d4f', '#c27c0e', '#a23a72', '#3d5a80', '#7a6c1f']
 const colorFor = id => palette[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length]
 
-export function createLive({ user = null, onRemote, onStatus } = {}) {
+export function createLive({ user = null, onRemote, onStatus, localFiles, onLocalChange } = {}) {
   const docs = new Map() // path → { id, doc, text, provider, synced }
   let destroyed = false
+
+  // The public sample uses the same anchors, input and undo as a project, without a provider or persistence.
+  for (const [path, source] of Object.entries(localFiles ?? {})) {
+    const doc = new Y.Doc()
+    const text = doc.getText('content')
+    text.insert(0, source)
+    text.observe(() => onLocalChange?.(path, text.toString()))
+    docs.set(path, { path, doc, text, synced: true })
+  }
 
   function open(path, id) {
     const doc = new Y.Doc()
@@ -58,7 +67,7 @@ export function createLive({ user = null, onRemote, onStatus } = {}) {
   return {
     /** The files to follow: text files by path and id. Others are left; a file renamed keeps its socket. */
     follow(files) {
-      if (destroyed) return
+      if (destroyed || localFiles) return
       const wanted = new Map(files.map(file => [file.path, file.id]))
       for (const [path, entry] of docs) {
         if (wanted.get(path) === entry.id) continue
@@ -128,6 +137,7 @@ export function createLive({ user = null, onRemote, onStatus } = {}) {
 
     /** Who is editing where, for the others' source editors: the caret in a file, or nothing. */
     cursor(path, anchor, head) {
+      if (localFiles) return
       for (const [name, entry] of docs) {
         const awareness = entry.provider.awareness
         if (name !== path || anchor == null) {
@@ -142,7 +152,7 @@ export function createLive({ user = null, onRemote, onStatus } = {}) {
 
     destroy() {
       destroyed = true
-      for (const entry of docs.values()) { entry.provider.awareness.destroy(); entry.provider.destroy(); entry.doc.destroy() }
+      for (const entry of docs.values()) { entry.provider?.awareness.destroy(); entry.provider?.destroy(); entry.doc.destroy() }
       docs.clear()
     },
   }

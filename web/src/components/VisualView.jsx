@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Hourglass, Loader2, Minus, Plus, RefreshCw } from 'lucide-react'
+import { MoveHorizontal, CircleHelp, Hourglass, Loader2, Minus, Plus, RefreshCw } from 'lucide-react'
+import { Modal } from './Modal.jsx'
 import { get } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { createVisual } from '../visual/engine.js'
@@ -20,6 +21,7 @@ export function VisualView({ projectId, project, canEdit, userId = null, user = 
   const engine = useRef(null)
   const [info, setInfo] = useState(null)
   const [status, setStatus] = useState('')
+  const [help, setHelp] = useState(false)
   const [zoom, setZoom] = useState(0)
   const [loading, setLoading] = useState(true)
   const callbacks = useRef({})
@@ -86,7 +88,7 @@ export function VisualView({ projectId, project, canEdit, userId = null, user = 
     if (!loading) loadRef.current(false).catch(() => {})
   }, [proposals])
   useEffect(() => { engine.current?.setZoom(zoom) }, [zoom])
-  useEffect(() => { if (!loading && currentPath) engine.current?.scrollToFile(currentPath) }, [loading])
+  useEffect(() => { if (!loading && currentPath && currentPath !== project.main) engine.current?.scrollToFile(currentPath) }, [loading])
 
   const step = delta => setZoom(Math.max(0.3, Math.min(3, +(((zoom || info?.zoom || 1) + delta).toFixed(2)))))
   return (
@@ -95,14 +97,22 @@ export function VisualView({ projectId, project, canEdit, userId = null, user = 
         {agentBusy && <span className="chip accent"><Loader2 size={11} className="spin" /> {lang === 'zh' ? 'AI 正在处理，修改建议会显示在页面上' : 'The agent is working; its proposal will show on the page'}</span>}
         {agentQueued && !agentBusy && <span className="chip"><Hourglass size={11} /> {t('waitingOutside')}</span>}
         {info && <span className="chip">{info.name} · {info.columns === 2 ? (lang === 'zh' ? '双栏' : 'two-column') : (lang === 'zh' ? '单栏' : 'one-column')} · {Math.round(info.size)}pt · {info.pages} p{info.profile === 'exact' && <span title={lang === 'zh' ? '版式参数由 TeX 实测' : 'Layout measured by TeX'}> · TeX</span>}</span>}
-        <span className="muted ellipsis grow">{status || (canEdit ? (lang === 'zh' ? '直接在页面上编辑，版面随输入实时重排；回车分段，⌘/Ctrl+回车保存，Esc 放弃。选中文字可加粗/斜体，直接输入 \\textit{…}、~\\ref{、~\\cite{ 会就地渲染并提示可选的标签与文献。表格：点单元格直接改它的 LaTeX 源码；拖选或 Shift+点击可选中多个单元格，一起加粗/斜体；图表悬停可改格式、换图。选中文字还可评论或让 AI 修改；点黄色高亮看评论，点红/绿标记接受或拒绝 AI 的修改' : 'Edit on the page; layout re-flows as you type. Enter starts a paragraph, ⌘/Ctrl+Enter saves, Esc reverts. Select text for bold/italic; typing \\textit{…}, ~\\ref{ or ~\\cite{ renders in place and lists labels and references. Tables: click a cell to edit its LaTeX; drag or Shift-click to select several cells and bold/italicise them together; hover a figure or table for format and image tools. Select text to comment or ask the agent to edit it; click a yellow highlight for its comment, a red or green mark to accept or reject a proposed change') : '')}</span>
-        <button className="ghost tiny" onClick={() => step(-0.1)}><Minus size={12} /></button>
+        <span role="status" className="muted ellipsis grow" title={status}>{status || (canEdit ? t('uxEditHint') : t('readOnly'))}</span>
+        {canEdit && <button className="ghost tiny" title={t('uxTips')} onClick={() => setHelp(true)}><CircleHelp size={15} /></button>}
+        <button className="ghost tiny" title={t('uxZoomOut')} onClick={() => step(-0.1)}><Minus size={12} /></button>
         <span className="muted">{Math.round((zoom || info?.zoom || 1) * 100)}%</span>
-        <button className="ghost tiny" onClick={() => step(0.1)}><Plus size={12} /></button>
-        <button className="ghost tiny" title="fit" onClick={() => setZoom(0)}>⤢</button>
-        <button className="ghost tiny" title="refresh" onClick={() => loadRef.current()}><RefreshCw size={12} /></button>
+        <button className="ghost tiny" title={t('uxZoomIn')} onClick={() => step(0.1)}><Plus size={12} /></button>
+        <button className="ghost tiny" title={t('uxFit')} aria-pressed={!zoom} onClick={() => setZoom(0)}><MoveHorizontal size={15} /></button>
+        <button className="ghost tiny" title={t('uxReload')} onClick={() => loadRef.current()}><RefreshCw size={12} /></button>
       </div>
       <div className="visual-host" ref={host} lang="en" />
+      {help && <Modal label={t('uxTips')} onClose={() => setHelp(false)}>
+        <div className="modal edit-tips">
+          <h3 className="serif">{t('uxTips')}</h3>
+          <ul>{['uxEditHint', 'uxKeys', 'uxTable', 'uxCite', 'uxMarks'].map(key => <li key={key}>{t(key)}</li>)}</ul>
+          <button className="primary" onClick={() => setHelp(false)}>{t('uxLeave')}</button>
+        </div>
+      </Modal>}
       {loading && <div className="visual-loading muted small">…</div>}
     </div>
   )

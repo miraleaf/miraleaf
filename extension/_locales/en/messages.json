@@ -1,1 +1,4 @@
-{ "actionTitle": { "message": "Save to Miraleaf" } }
+{
+  "actionTitle": { "message": "Save to Miraleaf" },
+  "description": { "message": "Collect papers, pages, selected passages and media links in Miraleaf. Pick several sources at once or paste a share link." }
+}

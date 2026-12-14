@@ -6,31 +6,61 @@
  */
 (() => {
   const text = node => (node?.innerText ?? node?.textContent ?? '').replace(/ /g, ' ').trim()
-  const metas = {}
+  const metas = Object.create(null)
+  let budget = 240_000
   for (const element of document.querySelectorAll('meta[name], meta[property], meta[itemprop]')) {
     const name = (element.getAttribute('name') || element.getAttribute('property') || element.getAttribute('itemprop') || '').toLowerCase()
     const content = element.getAttribute('content')
-    if (name && content) (metas[name] ??= []).push(content)
+    if (!name || !content || name.length > 100 || content.length > 16000) continue
+    if ((budget -= name.length + content.length) < 0) break
+    const values = metas[name] ??= []
+    values.push(content)
   }
   const jsonld = []
+  budget = 500_000
   for (const element of document.querySelectorAll('script[type="application/ld+json"]')) {
-    try { jsonld.push(JSON.parse(element.textContent)) } catch {}
+    const json = element.textContent
+    if (json.length > budget) continue
+    budget -= json.length
+    try { jsonld.push(JSON.parse(json)) } catch {}
   }
-  const main = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role="main"]') || document.body
+  const host = location.hostname.replace(/^(www|m|mobile)\./, '')
+  const read = selector => text(document.querySelector(selector))
+  // Prefer the source over the surrounding recommendations, navigation and comments.
+  const layouts = {
+    'mp.weixin.qq.com': ['#js_content', '#activity-name', '#js_name, #js_author_name', '#publish_time'],
+    'zhihu.com': ['.AnswerItem .RichContent-inner', '.QuestionHeader-title', '.AnswerItem .AuthorInfo-name'],
+    'zhuanlan.zhihu.com': ['.Post-RichTextContainer, .Post-RichText', '.Post-Title', '.AuthorInfo-name'],
+    'github.com': ['#readme, .markdown-body', '', '[itemprop="author"]'],
+    'huggingface.co': ['.model-card, .dataset-card, .prose', '', ''],
+    'v2ex.com': ['.topic_content', '#Main .header h1', '#Main .header .gray a'],
+    'linux.do': ['#post_1 .cooked', '#topic-title h1', '#post_1 .username'],
+    'juejin.cn': ['#article-root, .article-content', '.article-title', '.author-info-block .username'],
+    'youtube.com': ['#description-inline-expander, #description-inner', 'ytd-watch-metadata h1', '#owner #channel-name'],
+    'bilibili.com': ['#v_desc, .video-desc-container', 'h1.video-title', '.up-name'],
+    'reddit.com': ['shreddit-post [slot="text-body"]', 'shreddit-post h1', ''],
+    'stackoverflow.com': ['#question .s-prose', '#question-header h1', '#question .owner .user-details a'],
+  }
+  const [body, headline, author, date] = layouts[host] ?? []
+  const main = (body && document.querySelector(body)) || document.querySelector('article') || document.querySelector('main, [role="main"]')
+  const selection = getSelection()
   const snapshot = {
     url: location.href, title: document.title, metas, jsonld,
-    canonical: document.querySelector('link[rel="canonical"]')?.href ?? '',
-    selection: String(getSelection() ?? '').trim().slice(0, 4000),
-    text: text(main).slice(0, 20000), lang: document.documentElement.lang,
+    canonical: document.querySelector('link[rel~="canonical"]')?.href ?? '',
+    selection: String(selection ?? '').trim().slice(0, 20001),
+    headline: headline && read(headline), author: author && read(author), date: date && read(date),
+    text: text(main || (!body && document.body)).slice(0, 8000), lang: document.documentElement.lang,
   }
 
-  const host = location.hostname.replace(/^(www|m|mobile)\./, '')
   if (host === 'x.com' || host === 'twitter.com') {
     const id = location.pathname.match(/\/status(?:es)?\/(\d+)/)?.[1]
     const articles = [...document.querySelectorAll('article[data-testid="tweet"]')]
     // On a status page the post itself is the article whose timestamp links to that status.
-    const article = articles.find(candidate => id && candidate.querySelector(`a[href*="/status/${id}"] time`)) ?? articles[0]
+    const selected = !selection?.isCollapsed && articles.find(node => node.contains(selection.anchorNode) && node.contains(selection.focusNode))
+    const article = selected || articles.find(candidate => id && candidate.querySelector(`a[href*="/status/${id}"] time`))
     if (article) {
+      const permalink = article.querySelector('time')?.closest('a')?.href
+      if (permalink && new URL(permalink).origin === location.origin) snapshot.url = permalink
       const nameLines = text(article.querySelector('[data-testid="User-Name"]')).split('\n').map(line => line.trim()).filter(Boolean)
       const body = article.querySelector('[data-testid="tweetText"]')
       snapshot.x = {
@@ -43,7 +73,7 @@
     }
   }
 
-  if (host.endsWith('xiaohongshu.com')) {
+  if (host === 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com')) {
     const scope = document.querySelector('#noteContainer, .note-container, .note-detail-mask') ?? document
     snapshot.xhs = {
       title: text(scope.querySelector('#detail-title, .note-content .title, .title')),

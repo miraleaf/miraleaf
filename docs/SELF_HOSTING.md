@@ -15,7 +15,7 @@ git clone https://github.com/miraleaf/miraleaf.git && cd miraleaf
 cp .env.example .env
 #   MIRALEAF_PUBLIC_URL=https://miraleaf.example.org   # also the address in a pasted link's preview card (title, description, /og.png)
 #   MIRALEAF_TRUST_PROXY=true
-#   DEEPSEEK_API_KEY=sk-...
+#   DEEPSEEK_API_KEY=...              # optional, for the built-in agent
 #   MIRALEAF_REGISTRATION=invite        # after you created your own account
 #   HTTPS_PROXY=http://proxy:3128         # optional: the library's lookups (arXiv, Crossref, PubMed, Open Library) go through it; NO_PROXY is honoured
 #   GOOGLE_BOOKS_API_KEY=...              # optional: Chinese, Japanese and Korean books by ISBN in their own script
@@ -23,7 +23,9 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-The image contains a small TeX Live (LaTeX, TikZ/pgfplots, `algorithms`, `preview`; about 700 MB) used only for fragment rendering; build with `--build-arg MIRALEAF_TEX=0` to leave it out, or set `MIRALEAF_SNIPPETS=off` to keep it idle. To compile papers, users install the desktop app (macOS / Windows) and point it at your server's URL; set `MIRALEAF_DESKTOP_DOWNLOAD_URL` if you publish the installers somewhere other than this repository's releases. `deploy/publish-installers.sh` hosts them on your own server under `/download/` (page, checksums, nginx location and the variable in one step).
+For a local trial the defaults in `.env.example` work as they are. Visit [the sample](http://localhost:3000/demo) to edit without an account. This page keeps the sample in memory and never creates a project. Register the first account on your own machine before opening registration to others. It becomes the administrator.
+
+The image contains a small TeX Live (LaTeX, TikZ/pgfplots, `algorithms`, `preview`; about 700 MB) used only for fragment rendering; build with `--build-arg MIRALEAF_TEX=0` to leave it out, or set `MIRALEAF_SNIPPETS=off` to keep it idle. To compile papers, users install the desktop app (macOS / Windows) and point it at your server's URL. Set `MIRALEAF_DESKTOP_DOWNLOAD_URL` if you publish the installers somewhere other than this repository's releases.
 
 ## Reverse proxy
 

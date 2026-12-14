@@ -116,7 +116,7 @@ export function Showcase({ id, tone = 'dark', reveal = false, base, scenes, word
         <p>{words.label}</p>
         <h2 className="serif">{words.title}</h2>
       </header>
-      <div className="lp-frame" ref={frame} style={{ height: 600 * fit.scale }}>
+      <div className="lp-frame" data-nosnippet="" ref={frame} style={{ height: 600 * fit.scale }}>
         <div className={`lp-stage${fit.compact ? ' compact' : ''} at-${scenes[scene].key}`} ref={stage} style={{ width, transform: `scale(${fit.scale})` }} aria-hidden="true">
           {children(state, { compact: fit.compact, scene: scenes[scene].key })}
           <Pointer state={state} text={text} />

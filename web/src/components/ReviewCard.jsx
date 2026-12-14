@@ -28,7 +28,7 @@ function Side({ text, other, className }) {
 
 /** A proposal rendered as red/green hunks with the changed words marked, each accepted or rejected on its own. */
 export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment, compact = false }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [busy, setBusy] = useState(false)
   const [conflicts, setConflicts] = useState({})
   const [error, setError] = useState('')
@@ -47,7 +47,7 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
 
   const changed = Object.entries(proposal.checks?.groups ?? {}).filter(([, group]) => !group.ok)
   return (
-    <div className={`review-card ${compact ? 'compact' : ''}`}>
+    <div className={`review-card ${compact ? 'compact' : ''}`} id={`proposal-${proposal.id}`}>
       <div className="review-head">
         <button className="link strong" onClick={() => onJump?.(proposal.path, (proposal.hunks[0]?.oldStart ?? 0) + 1, proposal)}><FileText size={14} />{proposal.path}</button>
         <span className="muted small" title={proposal.source === 'agent' ? proposal.authorName : undefined}>{proposal.source === 'agent' ? proposal.agentLabel ?? 'Agent' : proposal.authorName ?? proposal.source}</span>
@@ -68,7 +68,7 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
       {proposal.hunks.map((hunk, index) => (
         <div key={`${index}-${hunk.oldStart}`} className="hunk">
           <div className="hunk-head small">
-            <button className="link muted" onClick={() => onJump?.(proposal.path, hunk.oldStart + 1, proposal)}>@@ {hunk.oldStart + 1}</button>
+            <button className="link muted" onClick={() => onJump?.(proposal.path, hunk.oldStart + 1, proposal)}>{lang === 'zh' ? '第 ' + (hunk.oldStart + 1) + ' 行' : 'Line ' + (hunk.oldStart + 1)}</button>
             {conflicts[index] && <span className="conflict"><AlertTriangle size={12} /> {t('conflict')}</span>}
             <span className="grow" />
             {canEdit && proposal.status === 'open' && (

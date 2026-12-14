@@ -1039,7 +1039,7 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
                                       offer a file your code made (a figure, a generated table) at <path>:
                                       a person accepts it in Miraleaf; --run: the run that made it
   log-runs <file> [--prefix NAME]     a loop's log (results.tsv, CSV, JSON Lines) into the experiment graph
-  ai-use [--style venue|guide|journal] [--language zh]
+  ai-use [--style venue|guide|journal|thesis] [--language zh]
                                       what agents did here, and a draft of the AI-use statement
   identify <model>                    say which model you are (for the authors' record of AI use)
   connect <https://server> [--project ID] [--full] [--agent claude|codex] [--pdfs]

@@ -337,13 +337,27 @@ export function paperText(pages, limit = 180000) {
 export const MAX_EXCERPT = 6000
 
 const clean = value => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
-const clip = (value, max) => { const text = clean(value); return text.length > max ? `${text.slice(0, max - 1)}…` : text }
+const clip = (value, max) => {
+  const text = clean(value)
+  if (text.length <= max) return text
+  return text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…'
+}
 const uniq = list => [...new Set(list.map(clean).filter(Boolean))]
+
+// Parentheses inside the path belong to the link, an enclosing one to the prose.
+function linkPart(value) {
+  let depth = 0
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') depth++
+    if (value[i] === ')' && --depth < 0) return value.slice(0, i)
+  }
+  return value
+}
 
 /** `10.1145/xyz` from a DOI, `doi:` prefix, or doi.org URL; lower-cased (DOIs are case-insensitive). */
 export function normalizeDoi(value) {
   const match = clean(value).match(/(?:doi:\s*|(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/[^\s"<>]+)/i)
-  return match ? match[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null
+  return match ? linkPart(match[1]).replace(/[.,;\]]+$/, '').toLowerCase() : null
 }
 
 /** `2401.01234` (version dropped) or an old-style `hep-th/9901001`, from an id or an arXiv URL. */
@@ -434,10 +448,17 @@ const TRACKING = /^(utm_\w+|fbclid|gclid|spm|share_from_user_hidden|xsec_source|
 export function normalizeUrl(value) {
   let url
   try { url = new URL(clean(value)) } catch { return null }
-  if (!/^https?:$/.test(url.protocol)) return null
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null
   url.hash = ''
   url.hostname = url.hostname.toLowerCase().replace(/^(www|m|mobile)\./, '')
   if (url.hostname === 'twitter.com') url.hostname = 'x.com'
+  // Share, Shorts and watch URLs for one video should meet in the library.
+  const video = siteOf(url.href)
+  if (video.site === 'youtube' && video.id) return `https://www.youtube.com/watch?v=${video.id}`
+  if (video.site === 'bilibili' && video.id) {
+    const part = url.searchParams.get('p')
+    return `https://www.bilibili.com/video/${video.id}${/^\d+$/.test(part) && Number(part) > 1 ? '?p=' + part : ''}`
+  }
   // X share links carry ?s=20&t=…; nothing in an X query string identifies the post.
   for (const key of [...url.searchParams.keys()]) if (TRACKING.test(key) || url.hostname === 'x.com') url.searchParams.delete(key)
   url.searchParams.sort()
@@ -455,22 +476,36 @@ export function siteOf(value) {
     const status = url.pathname.match(/^\/([^/]+)\/status(?:es)?\/(\d+)/)
     return { site: 'x', id: status?.[2] ?? null, handle: status?.[1] ?? null }
   }
-  if (host.endsWith('xiaohongshu.com')) {
+  if (host === 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com')) {
     const note = url.pathname.match(/\/(?:explore|discovery\/item|user\/profile\/[^/]+)\/([0-9a-f]{24})/i)
     return { site: 'xiaohongshu', id: note?.[1] ?? null }
   }
   if (host === 'xhslink.com') return { site: 'xiaohongshu', id: null }
-  if (host.endsWith('arxiv.org')) return { site: 'arxiv', id: normalizeArxiv(url.href) }
+  if (host === 'arxiv.org' || host.endsWith('.arxiv.org')) return { site: 'arxiv', id: normalizeArxiv(url.href) }
   if (host === 'pubmed.ncbi.nlm.nih.gov' || (host === 'ncbi.nlm.nih.gov' && /^\/pubmed\/\d/.test(url.pathname))) return { site: 'pubmed', id: normalizePmid(url.href.replace(/[?#].*$/, '')) }
   if (host === 'pmc.ncbi.nlm.nih.gov' || (host === 'ncbi.nlm.nih.gov' && /^\/pmc\//.test(url.pathname))) return { site: 'pmc', id: normalizePmcid(url.pathname) }
   if (host === 'openreview.net') return { site: 'openreview', id: url.searchParams.get('id') }
-  if (host === 'doi.org' || host === 'dx.doi.org') return { site: 'doi', id: normalizeDoi(url.href) }
+  if (host === 'doi.org' || host === 'dx.doi.org') return { site: 'doi', id: normalizeDoi(url.pathname) }
   if (host === 'aclanthology.org') return { site: 'acl', id: url.pathname.replace(/^\/|\/$|\.pdf$/g, '') || null }
   if (host === 'zhuanlan.zhihu.com' || host === 'zhihu.com') return { site: 'zhihu', id: null }
   if (host === 'mp.weixin.qq.com') return { site: 'wechat', id: null }
   if (host === 'medium.com' || host.endsWith('.medium.com')) return { site: 'medium', id: null }
-  if (host.endsWith('substack.com')) return { site: 'substack', id: null }
+  if (host === 'substack.com' || host.endsWith('.substack.com')) return { site: 'substack', id: null }
   if (host === 'github.com') return { site: 'github', id: null }
+  if (host === 'youtu.be' || host === 'youtube.com' || host === 'music.youtube.com') {
+    const id = host === 'youtu.be' ? url.pathname.split('/')[1] : url.pathname === '/watch' ? url.searchParams.get('v') : url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1]
+    return { site: 'youtube', id: /^[\w-]{11}$/.test(id ?? '') ? id : null }
+  }
+  if (host === 'bilibili.com' || host === 'b23.tv') return { site: 'bilibili', id: url.pathname.match(/^\/(?:video\/)?(BV[\w]{10}|av\d+)(?:\/|$)/)?.[1] ?? null }
+  if (host === 'huggingface.co') return { site: 'huggingface', id: null }
+  if (host === 'reddit.com' || host === 'old.reddit.com' || host === 'redd.it') return { site: 'reddit', id: null }
+  if (host === 'stackoverflow.com' || host.endsWith('.stackexchange.com')) return { site: 'stackexchange', id: null }
+  if (host === 'weibo.com' || host === 'weibo.cn') return { site: 'weibo', id: null }
+  if (host === 'douyin.com' || host === 'v.douyin.com') return { site: 'douyin', id: null }
+  if (host === 'okjike.com' || host.endsWith('.okjike.com')) return { site: 'jike', id: null }
+  if (host === 'v2ex.com') return { site: 'v2ex', id: null }
+  if (host === 'linux.do') return { site: 'linuxdo', id: null }
+  if (host === 'juejin.cn') return { site: 'juejin', id: null }
   return { site: null, id: null, host }
 }
 
@@ -499,6 +534,29 @@ export function itemKey(item) {
 
 /* ------------------------------ page snapshots ------------------------------ */
 
+export const SITE_NAMES = {
+  x: 'X', xiaohongshu: 'Xiaohongshu', zhihu: 'Zhihu', wechat: 'WeChat', medium: 'Medium', substack: 'Substack', github: 'GitHub',
+  youtube: 'YouTube', bilibili: 'Bilibili', reddit: 'Reddit', stackexchange: 'Stack Exchange', huggingface: 'Hugging Face',
+  weibo: 'Weibo', douyin: 'Douyin', juejin: 'Juejin', jike: 'Jike', v2ex: 'V2EX', linuxdo: 'LINUX DO',
+  arxiv: 'arXiv', acl: 'ACL Anthology', doi: 'DOI', openreview: 'OpenReview', pubmed: 'PubMed', pmc: 'PMC',
+}
+
+function webKind(site, url) {
+  if (['youtube', 'bilibili', 'douyin', 'reddit', 'weibo', 'jike', 'v2ex', 'linuxdo', 'stackexchange', 'x', 'xiaohongshu'].includes(site)) return 'post'
+  if (site === 'zhihu' && /\/question\//.test(url)) return 'post'
+  if (['zhihu', 'wechat', 'medium', 'substack', 'juejin'].includes(site)) return 'blog'
+  return 'web'
+}
+
+// Relative metadata links (PDFs, cover images) are common. Never store executable or inline URLs from a page.
+export function webUrl(value, base) {
+  if (!clean(value)) return null
+  try {
+    const url = new URL(value, base || undefined)
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password && url.href.length <= 2000 ? url.href : null
+  } catch { return null }
+}
+
 const meta = (snapshot, ...names) => {
   for (const name of names) {
     const values = snapshot.metas?.[name.toLowerCase()]
@@ -510,16 +568,17 @@ const first = (snapshot, ...names) => clean(meta(snapshot, ...names)[0])
 
 function jsonLdNodes(snapshot) {
   const out = []
-  const visit = node => {
-    if (!node || typeof node !== 'object') return
-    if (Array.isArray(node)) return node.forEach(visit)
-    if (node['@graph']) visit(node['@graph'])
+  const visit = (node, depth = 0) => {
+    if (!node || typeof node !== 'object' || depth > 8) return
+    if (Array.isArray(node)) return node.forEach(child => visit(child, depth + 1))
+    if (node['@graph']) visit(node['@graph'], depth + 1)
+    if (node.mainEntity) visit(node.mainEntity, depth + 1)
     if (node['@type']) out.push(node)
   }
   for (const block of snapshot.jsonld ?? []) visit(block)
   return out
 }
-const typeOf = node => [].concat(node['@type']).map(String)
+const typeOf = node => [].concat(node['@type']).map(clean)
 const names = value => [].concat(value ?? []).map(person => typeof person === 'string' ? person : person?.name).filter(Boolean)
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -577,7 +636,7 @@ export function medlineName(name) {
  */
 /** <meta name|property=… content=…> of an HTML page, lower-cased names → contents (what shared/capture.js fromPage reads). */
 export function metaTags(html) {
-  const metas = {}
+  const metas = Object.create(null)
   const decode = value => value.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
   for (const [tag] of html.slice(0, 400_000).matchAll(/<meta\b[^>]*>/gi)) {
     const name = tag.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase()
@@ -588,10 +647,15 @@ export function metaTags(html) {
 }
 
 export function fromPage(snapshot) {
-  const url = clean(snapshot.canonical) || clean(snapshot.url)
-  const site = siteOf(snapshot.url || url)
-  const selection = clip(snapshot.selection, 2000)
-  const base = { url: normalizeUrl(url) ?? url, site: site.site ?? undefined, quote: selection || undefined, capturedAt: new Date().toISOString() }
+  const source = webUrl(snapshot.url)
+  const canonical = webUrl(snapshot.canonical, source)
+  const site = siteOf(source || canonical)
+  // A stale canonical on a feed or a SPA can refer to another post or even the home page.
+  const url = source && (site.id || !canonical || new URL(canonical).origin !== new URL(source).origin) ? source : canonical
+  const links = list => uniq(list.map(value => webUrl(value, url)).filter(Boolean))
+  const nodes = jsonLdNodes(snapshot)
+  const selection = clip(snapshot.selection, 20000)
+  const base = { url: normalizeUrl(url) ?? undefined, site: site.site ?? undefined, quote: selection || undefined, capturedAt: new Date().toISOString() }
 
   if (site.site === 'x' && snapshot.x?.text) {
     const x = snapshot.x
@@ -599,8 +663,8 @@ export function fromPage(snapshot) {
     return finish({
       ...base, kind: 'post', url: site.id ? `https://x.com/${clean(x.handle).replace(/^@/, '') || site.handle}/status/${site.id}` : base.url,
       title: clip(x.text, 140), authors: author ? [author] : [], handle: clean(x.handle).replace(/^@/, '') || site.handle || undefined,
-      date: normalizeDate(x.time), excerpt: clip(x.text, MAX_EXCERPT), images: uniq(x.images ?? []).slice(0, 8),
-      quotedUrl: x.quoted ? normalizeUrl(x.quoted) ?? undefined : undefined, links: uniq(x.links ?? []).slice(0, 20),
+      date: normalizeDate(x.time), excerpt: clip(x.text, MAX_EXCERPT), images: links(x.images ?? []).slice(0, 8),
+      quotedUrl: x.quoted ? normalizeUrl(x.quoted) ?? undefined : undefined, links: links(x.links ?? []).slice(0, 20),
     })
   }
 
@@ -611,17 +675,20 @@ export function fromPage(snapshot) {
     return finish({
       ...base, kind: 'post', title: clip(title || desc, 140), authors: uniq([xhs.author]),
       date: normalizeDate(xhs.date), excerpt: clip(desc, MAX_EXCERPT),
-      images: uniq([...(xhs.images ?? []), ...meta(snapshot, 'og:image')]).slice(0, 8),
+      images: links([...(xhs.images ?? []), ...meta(snapshot, 'og:image')]).slice(0, 8),
       tags: uniq([...(xhs.tags ?? []), ...first(snapshot, 'keywords').split(/[,，]/)].map(tag => String(tag).replace(/^#/, ''))).slice(0, 12),
     })
   }
 
   const citationTitle = first(snapshot, 'citation_title', 'dc.title')
-  const scholarly = jsonLdNodes(snapshot).find(node => typeOf(node).some(type => /ScholarlyArticle|Report|Thesis/.test(type)))
+  const scholarly = nodes.find(node => typeOf(node).some(type => /ScholarlyArticle|Report|Thesis/.test(type)))
   const doi = normalizeDoi(first(snapshot, 'citation_doi', 'dc.identifier', 'prism.doi', 'bepress_citation_doi') || '') ?? (site.site === 'doi' ? site.id : null)
   const arxiv = normalizeArxiv(first(snapshot, 'citation_arxiv_id') || '') ?? (site.site === 'arxiv' ? site.id : null)
   const pmid = normalizePmid(first(snapshot, 'citation_pmid') || '') ?? (site.site === 'pubmed' ? site.id : null)
-  if (citationTitle || scholarly || doi || arxiv || pmid) {
+  const openreview = site.site === 'openreview' && site.id && /\/(?:forum|pdf)\?/.test(url) ? site.id : null
+  const acl = site.site === 'acl' && /^\d{4}\.[\w-]+\.\d+$/.test(site.id)
+  const pmcid = site.site === 'pmc' ? site.id : null
+  if (citationTitle || scholarly || doi || arxiv || pmid || pmcid || openreview || acl) {
     // PubMed's own pages list everyone in one tag, as "Polack FP;Thomas SJ;"; the others repeat citation_author.
     const listed = meta(snapshot, 'citation_author', 'dc.creator').map(authorName)
     const authors = listed.length ? listed : first(snapshot, 'citation_authors').split(';').map(medlineName).filter(Boolean)
@@ -634,38 +701,43 @@ export function fromPage(snapshot) {
     const venue = journal || book || (type ? '' : publisher) || first(snapshot, 'prism.publicationname')
     const date = first(snapshot, 'citation_publication_date', 'citation_date', 'citation_online_date', 'dc.date', 'citation_year')
     const abstract = first(snapshot, 'citation_abstract', 'dc.description', 'og:description', 'description')
-    const pdfUrl = first(snapshot, 'citation_pdf_url') || (arxiv ? `https://arxiv.org/pdf/${arxiv}` : '')
-    const ids = { doi: doi ?? undefined, arxiv: arxiv ?? undefined, openreview: site.site === 'openreview' ? site.id : undefined,
-      pmid: pmid ?? undefined, pmcid: site.site === 'pmc' ? site.id ?? undefined : undefined, isbn: isbn ?? undefined }
+    const pdfUrl = webUrl(first(snapshot, 'citation_pdf_url'), url) || (arxiv ? `https://arxiv.org/pdf/${arxiv}`
+      : openreview ? `https://openreview.net/pdf?id=${encodeURIComponent(openreview)}` : acl ? `https://aclanthology.org/${site.id}.pdf` : '')
+    const ids = { doi: doi ?? undefined, arxiv: arxiv ?? undefined, openreview: openreview ?? undefined,
+      pmid: pmid ?? undefined, pmcid: pmcid ?? undefined, isbn: isbn ?? undefined }
     const page = value => /^[A-Za-z]?\d+[A-Za-z]?$/.test(value) ? value : ''
     const firstPage = page(first(snapshot, 'citation_firstpage'))
     const lastPage = page(first(snapshot, 'citation_lastpage'))
     return finish({
       ...base, kind: 'paper', type,
       title: citationTitle || clean(scholarly?.headline || scholarly?.name) || clean(snapshot.title).replace(/\s+-\s+(PubMed|PMC)$/, ''),
-      authors: authors.length ? authors : names(scholarly?.author), venue: venue || undefined, date: normalizeDate(date),
+      authors: authors.length ? authors : names(scholarly?.author), venue: venue || undefined, date: normalizeDate(date || scholarly?.datePublished),
       volume: first(snapshot, 'citation_volume') || undefined, issue: first(snapshot, 'citation_issue') || undefined,
       pages: firstPage ? (lastPage && lastPage !== firstPage ? `${firstPage}-${lastPage}` : firstPage) : undefined,
       publisher: type ? publisher || undefined : undefined,
-      abstract: clip(abstract, MAX_EXCERPT) || undefined, pdfUrl: pdfUrl || undefined, ids,
-      url: arxiv && site.site === 'arxiv' ? `https://arxiv.org/abs/${arxiv}` : base.url,
+      abstract: clip(abstract || scholarly?.abstract || scholarly?.description, MAX_EXCERPT) || undefined, pdfUrl: pdfUrl || undefined, ids,
+      url: arxiv && site.site === 'arxiv' ? `https://arxiv.org/abs/${arxiv}` : openreview ? `https://openreview.net/forum?id=${encodeURIComponent(openreview)}`
+        : acl ? `https://aclanthology.org/${site.id}` : base.url,
     })
   }
 
-  const article = jsonLdNodes(snapshot).find(node => typeOf(node).some(type => /Article|BlogPosting|NewsArticle|Posting/.test(type)))
+  const article = nodes.find(node => typeOf(node).some(type => /Article|Posting|VideoObject|AudioObject|PodcastEpisode|Question|SoftwareSourceCode/.test(type)))
   const ogType = first(snapshot, 'og:type')
-  const isArticle = Boolean(article) || /article|blog/i.test(ogType) || meta(snapshot, 'article:published_time').length > 0
-    || ['zhihu', 'wechat', 'medium', 'substack'].includes(site.site)
-  const title = first(snapshot, 'og:title', 'twitter:title') || clean(article?.headline) || clean(snapshot.title)
-  const authors = uniq([...names(article?.author), ...meta(snapshot, 'article:author', 'author', 'twitter:creator')])
+  const kind = webKind(site.site, url)
+  const post = typeOf(article ?? {}).some(type => /SocialMediaPosting|DiscussionForumPosting|VideoObject|AudioObject|PodcastEpisode|Question/.test(type)) || /^(video|music)/i.test(ogType)
+  const blog = typeOf(article ?? {}).some(type => /Article|BlogPosting/.test(type)) || /article|blog/i.test(ogType) || meta(snapshot, 'article:published_time').length > 0
+  const title = clean(snapshot.headline) || first(snapshot, 'og:title', 'twitter:title') || clean(article?.headline || article?.name) || clean(snapshot.title)
+  const authors = uniq([snapshot.author, ...names(article?.author ?? article?.creator), ...meta(snapshot, 'article:author', 'author', 'twitter:creator')])
     .filter(name => !/^https?:/.test(name))
+  const description = first(snapshot, 'og:description', 'description', 'twitter:description') || clean(article?.description)
+  const excerpt = clip(clean(article?.articleBody) || snapshot.text, MAX_EXCERPT)
   return finish({
-    ...base, kind: isArticle ? 'blog' : 'web', title, authors,
-    date: normalizeDate(clean(article?.datePublished) || first(snapshot, 'article:published_time', 'date', 'pubdate')),
-    venue: first(snapshot, 'og:site_name') || undefined,
-    abstract: clip(first(snapshot, 'og:description', 'description', 'twitter:description') || clean(article?.description), 1200) || undefined,
-    excerpt: clip(snapshot.text, MAX_EXCERPT) || undefined,
-    images: uniq(meta(snapshot, 'og:image')).slice(0, 1),
+    ...base, kind: kind !== 'web' ? kind : post ? 'post' : blog ? 'blog' : 'web', title, authors,
+    date: normalizeDate(clean(article?.datePublished || article?.uploadDate) || first(snapshot, 'article:published_time', 'datepublished', 'uploaddate', 'date', 'pubdate') || clean(snapshot.date)),
+    venue: first(snapshot, 'og:site_name') || SITE_NAMES[site.site] || undefined,
+    abstract: clip(description, 1200) || undefined,
+    excerpt: excerpt && excerpt !== description ? excerpt : undefined,
+    images: links(meta(snapshot, 'og:image', 'twitter:image', 'thumbnailurl')).slice(0, 1),
   })
 }
 
@@ -678,14 +750,17 @@ export function fromPage(snapshot) {
  * Returns a partial item; `resolve` names the identifier the server can fill
  * the metadata in from (`arxiv`, `doi`, `pmid`, `pmcid`, `isbn`).
  */
-export function fromText(input) {
+export function fromText(input, { literalUrl = false } = {}) {
   const text = String(input ?? '').trim()
   if (!text) return null
-  const urlMatch = text.match(/https?:\/\/[^\s<>"'，。！）)】]+/i)
-  const url = urlMatch?.[0]
-  const arxiv = normalizeArxiv(url ?? text)
-  if (arxiv && (!url || /arxiv\.org/i.test(url))) return { kind: 'paper', ids: { arxiv }, url: `https://arxiv.org/abs/${arxiv}`, title: '', resolve: 'arxiv' }
-  const doi = (!url || /doi\.org/i.test(url)) ? normalizeDoi(text) : null
+  // A browser-provided href can contain punctuation that would terminate a link in prose.
+  const urlMatch = literalUrl ? [text] : text.match(/https?:\/\/[^\s<>"'，。！）】]+/i)
+  const url = literalUrl ? text : urlMatch && linkPart(urlMatch[0]).replace(/[.,;]+$/, '')
+  if (url && !webUrl(url)) return null
+  const site = siteOf(url)
+  const arxiv = url ? site.site === 'arxiv' && site.id : normalizeArxiv(text)
+  if (arxiv) return { kind: 'paper', ids: { arxiv }, url: `https://arxiv.org/abs/${arxiv}`, pdfUrl: `https://arxiv.org/pdf/${arxiv}`, title: '', resolve: 'arxiv' }
+  const doi = url ? site.site === 'doi' && site.id : normalizeDoi(text)
   if (doi) return { kind: 'paper', ids: { doi }, url: `https://doi.org/${doi}`, title: '', resolve: 'doi' }
   if (!url) {
     // Nothing but an identifier: "PMID: 33301246" (a bare number of PubMed's length counts too), "PMC7745181", an ISBN that checks out.
@@ -695,12 +770,16 @@ export function fromText(input) {
     if (pmcid) return { kind: 'paper', ids: { pmcid }, url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/`, title: '', resolve: 'pmcid' }
     const isbn = /^(?:isbn(?:-1[03])?\s*(?:[:：]\s*)?)?[\dXx\s\-‐–]{10,20}$/i.test(text) ? normalizeIsbn(text) : null
     if (isbn) return { kind: 'paper', type: 'book', ids: { isbn }, title: '', resolve: 'isbn' }
-    return { kind: 'note', title: clip(text.split('\n')[0], 140), excerpt: clip(text, MAX_EXCERPT) }
+    return { kind: 'note', title: clip(text.split('\n')[0], 140), excerpt: text.length <= MAX_EXCERPT ? text : clip(text, MAX_EXCERPT) }
   }
-  const site = siteOf(url)
   if (site.site === 'pubmed' && site.id) return { kind: 'paper', site: 'pubmed', ids: { pmid: site.id }, url: `https://pubmed.ncbi.nlm.nih.gov/${site.id}/`, title: '', resolve: 'pmid' }
   if (site.site === 'pmc' && site.id) return { kind: 'paper', site: 'pmc', ids: { pmcid: site.id }, url: `https://pmc.ncbi.nlm.nih.gov/articles/${site.id}/`, title: '', resolve: 'pmcid' }
-  const rest = clean(text.replace(url, ' '))
+  const rest = clean(text.replace(urlMatch[0], ' '))
+  if (site.site === 'openreview' || site.site === 'acl') {
+    const paper = fromPage({ url, title: clip(rest, 140) })
+    if (paper.kind === 'paper') return paper
+  }
+  if (/\.pdf(?:[?#]|$)/i.test(url)) return { kind: 'paper', url: normalizeUrl(url), pdfUrl: url, title: clip(rest, 140) }
   if (site.site === 'xiaohongshu') {
     // "【标题】…" when the share names the note; "某人发布了一篇小红书笔记，快来看吧！" when it does not. 【小红书】 is the app's own name.
     const bracketed = [...rest.matchAll(/【([^】]+)】/g)].map(match => match[1]).find(value => value !== '小红书')
@@ -709,7 +788,7 @@ export function fromText(input) {
     return { kind: 'post', site: 'xiaohongshu', url: normalizeUrl(url) ?? url, title: clip(title, 140), authors: author ? [author] : [] }
   }
   if (site.site === 'x') return { kind: 'post', site: 'x', url: normalizeUrl(url) ?? url, title: clip(rest, 140), handle: site.handle ?? undefined, excerpt: rest ? clip(rest, MAX_EXCERPT) : undefined }
-  return { kind: 'web', site: site.site ?? undefined, url: normalizeUrl(url) ?? url, title: clip(rest, 140) }
+  return { kind: webKind(site.site, url), site: site.site ?? undefined, url: normalizeUrl(url), title: clip(rest, 140) }
 }
 
 /** Drop empty fields; give every item an id-able key. */
@@ -881,7 +960,6 @@ export function fromGoogleBooks(data, isbn) {
 
 /* ------------------------------ BibTeX ------------------------------ */
 
-const SITE_NAMES = { x: 'X', xiaohongshu: 'Xiaohongshu', zhihu: 'Zhihu', wechat: 'WeChat', medium: 'Medium', substack: 'Substack', github: 'GitHub' }
 const bibEscape = value => String(value).replace(/([&%$#_])/g, '\\$1').replace(/[{}]/g, '')
 
 /** A citation key like `vaswani2017attention`, unique within `taken`. */

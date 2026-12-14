@@ -1,3 +1,4 @@
+import { Modal } from './Modal.jsx'
 import { useEffect, useState } from 'react'
 import { BookOpen, Check, Copy, FileText, KeyRound, Plug, Trash2, X } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
@@ -67,12 +68,12 @@ export function ConnectAgent({ projectId, onClose }) {
   const snippets = fresh ? connectSnippets({ agent, pdfs, origin: location.origin, projectId, token: fresh.token, labels: { terminal: t('agentPasteTerminal') } })
     : pdfs ? [] : oauthSnippets({ agent, origin: location.origin, projectId, labels: { terminal: `${t('agentPasteTerminal')} · ${t('agentOAuth')}` } })
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <Modal label={t('connectAgent')} onClose={onClose}>
       <div className="modal connect-agent" onClick={event => event.stopPropagation()}>
         <div className="row gap-s">
           <Plug size={16} /><span className="strong grow">{t('connectAgent')}</span>
           <a className="ghost-link small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentGuide')}</a>
-          <button className="ghost tiny" onClick={onClose}><X size={14} /></button>
+          <button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button>
         </div>
         <div className="row gap wrap">
           <div className="segmented">
@@ -105,6 +106,6 @@ export function ConnectAgent({ projectId, onClose }) {
           </table>
         )}
       </div>
-    </div>
+    </Modal>
   )
 }

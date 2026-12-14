@@ -1,28 +1,79 @@
 <!doctype html>
 <html>
-<head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Miraleaf Clipper</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-  <header><img src="icons/icon-32.png" alt=""><span>Miraleaf</span><span class="grow"></span><button id="disconnect" class="link" hidden></button></header>
-  <section id="connect" hidden>
+  <header>
+    <img src="icons/icon-32.png" alt=""><strong>Miraleaf</strong>
+    <a id="library" class="row" target="_blank" rel="noopener" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 5l5 15"/></svg><span data-t="open"></span>
+    </a>
+    <button class="link" id="disconnect" data-t="disconnect" hidden></button>
+  </header>
+  <form id="connect" hidden>
     <h2 data-t="connectTitle"></h2>
     <p class="muted" data-t="connectBody"></p>
-    <label><span data-t="server"></span><input id="server" type="url" spellcheck="false"></label>
+    <label><span data-t="server"></span><input id="server" type="url" required spellcheck="false"></label>
     <button id="connect-button" class="primary" data-t="connect"></button>
-  </section>
-  <section id="loading" class="muted" data-t="reading"></section>
-  <form id="form" hidden>
-    <div class="row"><select id="kind"></select><span id="site" class="chip" hidden></span><span class="grow"></span><span id="ids" class="muted small"></span></div>
-    <label><span data-t="title"></span><textarea id="title" rows="2"></textarea></label>
-    <label><span data-t="authors"></span><input id="authors"></label>
-    <blockquote id="quote" hidden></blockquote>
-    <p id="hint" class="muted small" hidden></p>
-    <label><span data-t="tags"></span><input id="tags" placeholder="nlp, agents"></label>
-    <label><span data-t="note"></span><textarea id="note" rows="2"></textarea></label>
-    <label><span data-t="collection"></span><select id="collection"></select></label>
-    <button id="save" class="primary" data-t="save"></button>
   </form>
-  <section id="done" hidden><p id="done-text"></p><a id="open" target="_blank" data-t="open"></a></section>
-  <p id="error" class="error" hidden></p>
+  <section id="loading" role="status" class="muted" data-t="reading"></section>
+  <form id="form" hidden>
+    <nav>
+      <button type="button" data-mode="page"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 11h6M9 15h6"/></svg><span data-t="page"></span></button>
+      <button type="button" data-mode="links"><svg viewBox="0 0 24 24"><path d="m9 15 6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3"/></svg><span data-t="links"></span></button>
+      <button type="button" data-mode="paste"><svg viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6M9 16h4"/></svg><span data-t="paste"></span></button>
+    </nav>
+    <div class="content">
+      <a id="receipt" class="small" target="_blank" rel="noopener" hidden></a>
+      <p id="blocked" class="muted" data-t="unsupported" hidden></p>
+      <label id="paste" hidden><textarea id="input" rows="3" maxlength="24000" data-placeholder="pasteHint" data-label="paste" spellcheck="false"></textarea></label>
+      <p class="muted" id="status" role="status" hidden></p>
+      <div id="single" class="stack" hidden>
+        <div class="row source">
+          <select id="kind" data-label="kind"></select>
+          <span class="ellipsis" id="site"></span>
+          <span class="ellipsis small muted" id="ids"></span>
+          <select id="scope" data-label="scope">
+            <option value="selection" data-t="includeQuote"></option>
+            <option value="page" data-t="includePage"></option>
+            <option value="metadata" data-t="metadata"></option>
+          </select>
+        </div>
+        <textarea id="title" rows="1" maxlength="500" data-label="title" data-placeholder="title"></textarea>
+        <label class="inline"><span data-t="authors"></span><input id="authors" data-placeholder="authorsHint"></label>
+        <div id="selection" hidden>
+          <blockquote id="quote"></blockquote>
+        </div>
+        <details id="preview" hidden><summary data-t="preview"></summary><p id="excerpt"></p></details>
+        <p id="hint" class="small muted" hidden></p>
+      </div>
+      <div id="multi" hidden>
+        <input id="filter" type="search" data-placeholder="filter" data-label="filter">
+        <div class="row bulk"><button type="button" class="link" id="all" data-t="all"></button>
+          <button type="button" class="link" id="clear" data-t="clear"></button><span id="count" role="status"></span>
+        </div>
+        <div id="list"></div>
+      </div>
+      <div class="stack" id="extras">
+        <label class="inline"><span data-t="tags"></span><input id="tags" data-placeholder="tagsHint"></label>
+        <label class="inline"><span data-t="note"></span><textarea id="note" rows="1" maxlength="20000" data-placeholder="noteHint"></textarea></label>
+      </div>
+    </div>
+    <footer>
+      <label class="row destination">
+        <svg viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></svg>
+        <span data-t="collection"></span><select id="collection"></select>
+      </label>
+      <div class="row small muted"><span data-t="destination"></span><span id="shared" data-t="shared" hidden></span></div>
+      <button id="save" class="primary"><span id="save-text" data-t="save"></span><kbd id="shortcut"></kbd></button>
+    </footer>
+  </form>
+  <section id="done" role="status" hidden>
+    <svg class="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>
+    <h2 id="done-text"></h2><p class="muted" id="done-detail"></p>
+    <a id="open" class="primary" target="_blank" rel="noopener" data-t="open"></a>
+    <button id="again" class="link" data-t="again"></button>
+  </section>
+  <div id="error" role="alert" hidden><span id="error-text"></span><button id="retry" class="link" data-t="retry" hidden></button></div>
   <script src="popup.js" type="module"></script>
 </body>
 </html>

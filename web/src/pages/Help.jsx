@@ -8,7 +8,7 @@ import { agentsHelp } from '../help/agents.js'
 const rich = text => String(text).split(/(`[^`]+`)/g).map((part, index) => part.startsWith('`') ? <code key={index}>{part.slice(1, -1)}</code> : part)
 
 /** /help/agents: how to work on a project with an agent of one's own. Readable signed out. */
-export function Help({ config }) {
+export function Help({ config, signedIn }) {
   const { t, lang, setLang } = useI18n()
   const [copied, setCopied] = useState(-1)
   const text = agentsHelp[lang === 'zh' ? 'zh' : 'en']
@@ -20,7 +20,7 @@ export function Help({ config }) {
           <span className="brand-mark" /><span className="brand-name serif">{config.siteName}</span>
         </a>
         <div className="grow" />
-        <button className="ghost small" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{t('language')}</button>
+        {!signedIn && <button className="ghost small" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{t('language')}</button>}
       </header>
       <main className="help-page">
         <h1 className="serif">{text.title}</h1>

@@ -6,13 +6,13 @@
 .lp section[id] { scroll-margin-top: 84px; }
 
 /* ---------- nav ---------- */
-.lp-nav { position: sticky; top: 0; z-index: 20; height: 60px; display: flex; align-items: center; gap: 20px; padding: 0 28px; background: rgba(251, 250, 246, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.lp-nav { position: sticky; top: 0; z-index: 20; height: 60px; display: flex; align-items: center; gap: 20px; padding: 0 28px; background: #ffffffed; border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .lp-nav nav { display: flex; gap: 28px; margin: 0 auto; }
 .lp-nav nav a { color: var(--ink-2); text-decoration: none; font-size: 14px; transition: color 0.15s; }
 .lp-nav nav a:hover { color: var(--ink); }
 .lp-nav-end { display: flex; align-items: center; gap: 6px; }
-.button.lp-cta { background: var(--ink); border-color: var(--ink); color: #fff; font-size: 15px; font-weight: 500; padding: 11px 20px; border-radius: 10px; transition: background 0.15s, transform 0.15s; }
-.button.lp-cta:hover { background: var(--leaf); border-color: var(--leaf); }
+.button.lp-cta { background: var(--leaf); border-color: var(--leaf); color: #fff; font-size: 15px; font-weight: 500; padding: 11px 20px; border-radius: 10px; transition: background 0.15s, transform 0.15s; }
+.button.lp-cta:hover { background: var(--leaf-2); border-color: var(--leaf-2); }
 .button.lp-cta:active { transform: translateY(1px); }
 .button.lp-cta.small { font-size: 13px; padding: 6px 13px; border-radius: 8px; }
 .button.lp-cta.light { background: var(--gold); border-color: var(--gold); color: var(--night); }

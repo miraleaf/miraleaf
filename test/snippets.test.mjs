@@ -21,6 +21,20 @@ test('the fragment document survives a preamble written for another class', () =
   assert.match(fragmentError('! Undefined control sequence.\nl.4 \\nipsfinalcopy\nMIRALEAF-FRAGMENT-BEGINS\n! Undefined control sequence.\nl.9 \\nosuchthing\n'), /nosuchthing/)
 })
 
+test('a Unicode font setup does not prevent a pdfLaTeX figure preview', () => {
+  const preamble = snippetPreamble(String.raw`\documentclass{article}
+\usepackage{fontspec,tikz}
+\usepackage[math-style=ISO]{unicode-math}
+\defaultfontfeatures{Ligatures=TeX}
+\setmainfont[Extension=.otf]{Example}
+\setsansfont{Example Sans}[Scale=0.9]
+\setmonofont{Example Mono}
+\setmathfont{Example Math}
+\definecolor{ink}{HTML}{333333}
+\begin{document}`)
+  assert.equal(preamble.replace(/\n+/g, '\n'), '\\usepackage{tikz}\n\\definecolor{ink}{HTML}{333333}')
+})
+
 test('the server renders single fragments, sandboxed and cached, and only for project members', { skip: !hasTex && 'needs pdflatex' }, async () => {
   const app = await boot({ MIRALEAF_SNIPPETS_PER_USER: '5' })
   try {

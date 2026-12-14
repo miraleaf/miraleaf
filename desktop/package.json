@@ -14,13 +14,15 @@
     "stage": "node scripts/stage.mjs",
     "dist": "node scripts/stage.mjs && electron-builder --config electron-builder.yml",
     "dist:mac": "node scripts/stage.mjs && electron-builder --config electron-builder.yml --mac",
+    "dist:mac:local": "bash scripts/local-dmg.sh",
     "dist:win": "node scripts/stage.mjs && electron-builder --config electron-builder.yml --win"
   },
   "devDependencies": {
     "electron": "^45.4.1",
-    "electron-builder": "^26.18.1"
+    "electron-builder": "27.0.0-alpha.17"
   },
   "overrides": {
-    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1",
+    "tar": "^8.0.2"
   }
 }

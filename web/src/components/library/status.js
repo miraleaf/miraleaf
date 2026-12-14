@@ -27,3 +27,15 @@ export const SMART = {
   incomplete: item => item.kind !== 'concept' && citeStatus(item).missing.length > 0,
   untagged: item => item.kind !== 'concept' && !(item.tags?.length),
 }
+
+/** Search the visible bibliography and reading notes, excluding database keys and sync timestamps. */
+export function searchText(item) {
+  const facets = Object.values(item.facets ?? {}).flatMap(facet => [
+    facet.summary, facet.concepts, ...(facet.evidence ?? []).map(entry => entry.quote),
+  ])
+  return [item.title, item.authors, item.editors, item.date, item.venue, item.publisher, item.place,
+    item.series, item.volume, item.issue, item.pages, item.edition, item.degree, item.language, item.type,
+    item.note, item.tags, item.abstract, item.quote, item.excerpt, item.addedByName, item.citeKey,
+    item.kind, item.conceptType, item.aliases, item.family, item.site, item.handle, item.url, item.pdfUrl,
+    item.links, item.quotedUrl, ...Object.values(item.ids ?? {}), ...facets].flat().filter(Boolean).join(' ').toLowerCase()
+}

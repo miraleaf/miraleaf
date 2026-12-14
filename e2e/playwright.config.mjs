@@ -18,7 +18,7 @@ export default defineConfig({
     command: 'npm run build && node e2e/server.mjs',
     cwd: root,
     url: 'http://127.0.0.1:3200/healthz',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !process.env.CI && !process.env.MIRALEAF_E2E_FRESH,
     timeout: 120_000,
   },
 })

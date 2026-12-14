@@ -9,7 +9,7 @@ private struct PanelLoader<Content: View>: View {
     let path: String
     /// The project events after which what this panel shows may have changed (on any device).
     var watch: [String] = []
-    @ViewBuilder let content: (JSON, @escaping () async -> Void) -> Content
+    @ViewBuilder let content: (JSON, @escaping @MainActor () async -> Void) -> Content
     @State private var data: JSON?
     @State private var error: String?
 
@@ -23,7 +23,7 @@ private struct PanelLoader<Content: View>: View {
         .onChange(of: watch.reduce(0) { $0 + (store.ticks[$1] ?? 0) }) { Task { await load() } }
     }
 
-    private func load() async {
+    @MainActor private func load() async {
         do { data = try await store.api.get("/api/projects/\(store.projectId)/\(path)"); error = nil } catch { if data == nil { self.error = error.localizedDescription } }
     }
 }
@@ -184,7 +184,7 @@ struct ReviewerPanel: View {
                         }
                     }
                     if data.rounds.list.isEmpty { PanelEmpty(title: "No review rounds", icon: "reviewer") }
-                    ForEach(data.rounds.list, id: \.self) { round in RoundCard(round: round) }
+                    ForEach(data.rounds.list, id: \.id) { round in RoundCard(round: round) }
                 }
                 .padding(16)
             }
@@ -203,45 +203,49 @@ private struct RoundCard: View {
     let round: JSON
     @State private var open = false
 
-    /// The first of some fields that says something: rounds of different kinds name their parts differently.
-    private func first(_ value: JSON, _ keys: [String]) -> String {
-        for key in keys { let text = value[key].text; if !text.isEmpty { return text } }
-        return ""
-    }
-
-    private var statusTint: Color {
-        switch round.status.text {
-        case "done": Theme.green
-        case "error": Theme.red
-        default: Theme.amber
+    private func badge(_ status: String) -> some View {
+        switch status {
+        case "done": return Chip(text: String(localized: "Done"), tint: Theme.green)
+        case "error": return Chip(text: String(localized: "Review incomplete"), tint: Theme.red)
+        default:
+            let waiting = round.request.status.text == "waiting"
+            return Chip(text: waiting ? String(localized: "Waiting for an agent") : String(localized: "Working"), tint: Theme.amber)
         }
     }
 
     var body: some View {
+        let detail = ReviewRound(round)
         VStack(alignment: .leading, spacing: 10) {
             Button { withAnimation { open.toggle() } } label: {
                 Row(title: round.venueName.text, detail: Dates.ago(round.created.text)) {
-                    Chip(text: round.status.text, tint: statusTint)
+                    badge(detail.status)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2)
                 }
             }
             .buttonStyle(.plain)
             if open {
-                let meta = round.meta.exists ? round.meta : round.metaReview
-                let summary = first(meta, ["summary", "text", "decision"])
-                if !summary.isEmpty { Text(summary).font(.ui(.footnote)).foregroundStyle(Theme.ink) }
-                ForEach(round.reviews.list, id: \.self) { review in
-                    Divider()
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(first(review, ["name", "reviewer", "persona", "title"])).font(.ui(.footnote, .semibold))
-                            Spacer()
-                            let verdict = first(review, ["recommendation", "decision", "score", "rating"])
-                            if !verdict.isEmpty { Chip(text: verdict, tint: .accentColor) }
-                        }
-                        Text(first(review, ["summary", "text", "review"])).font(.ui(.footnote)).foregroundStyle(Theme.ink2)
+                if !detail.error.isEmpty {
+                    Text(localized(serverMessage: detail.error)).font(.ui(.footnote)).foregroundStyle(Theme.red)
+                }
+                if !detail.summary.isEmpty { Text(detail.summary).font(.ui(.footnote)).foregroundStyle(Theme.ink) }
+                if !detail.actions.isEmpty {
+                    Text("Revision plan").font(.ui(.footnote, .semibold))
+                    ForEach(detail.actions.indices, id: \.self) { index in
+                        Text("• " + detail.actions[index]).font(.ui(.footnote)).foregroundStyle(Theme.ink2)
                     }
                 }
-                if round.error.exists { Text(round.error.text).font(.ui(.caption)).foregroundStyle(Theme.red) }
+                ForEach(detail.reports.indices, id: \.self) { index in
+                    let report = detail.reports[index]
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(report.name).font(.ui(.footnote, .semibold))
+                        if !report.error.isEmpty {
+                            Text(localized(serverMessage: report.error)).font(.ui(.caption)).foregroundStyle(Theme.red)
+                        }
+                        if !report.summary.isEmpty { Text(report.summary).font(.ui(.footnote)).foregroundStyle(Theme.ink2) }
+                        if !report.verdict.isEmpty { Text(report.verdict).font(.ui(.footnote, .medium)).foregroundStyle(Theme.ink) }
+                    }
+                }
             }
         }
         .card(padding: 12)

@@ -70,3 +70,28 @@ test('a review round: three reviewers comment and file reviews, the chair writes
     assert.ok((await user.get('/api/account')).data.usage.aiTokens > 0)
   } finally { await app.stop(); await llm.close() }
 })
+
+test('an interrupted chair does not turn completed reports into a completed round', async () => {
+  const llm = await startMockLlm()
+  llm.queue(request => request.messages[0].content.includes('<reviews>')
+    ? { final: 'The recommendation is', stop: 'max_tokens' }
+    : { steps: [{ tool: 'submit_review', input: review }] })
+  const app = await boot({ MIRALEAF_AI_BACKEND: 'direct', DEEPSEEK_API_KEY: 'test-key', DEEPSEEK_BASE_URL: llm.url })
+  try {
+    const user = client(app.base)
+    await user.register('pilot@example.org')
+    const { data: { id } } = await user.post('/api/projects', { name: 'Paper gliders', template: 'paper' })
+    const path = `/api/projects/${id}/reviews`
+    assert.equal((await user.post(path, { venue: 'aaai', reviewers: ['rigor'] })).status, 202)
+    const round = await waitFor(async () => {
+      const [row] = (await user.get(path)).data.rounds
+      return row.status !== 'running' && row
+    })
+    assert.equal(round.status, 'error')
+    assert.match(round.error, /output limit/)
+    assert.equal(round.meta.status, 'error')
+    assert.equal(round.meta.review, null)
+    assert.equal(round.reviewers[0].status, 'done')
+    assert.equal(round.reviewers[0].review.summary, review.summary)
+  } finally { await app.stop(); await llm.close() }
+})

@@ -460,7 +460,7 @@ export function responseLetter(round, { format = 'tex', lang = letterLanguage(ro
   if (format === 'tex') {
     const cjk = CJK.test(JSON.stringify(round))
     const out = [
-      ...(cjk ? ['% !TEX program = xelatex', '\\documentclass[11pt]{ctexart}'] : ['\\documentclass[11pt]{article}', '\\usepackage[T1]{fontenc}']),
+      ...(cjk ? ['% !TEX program = xelatex', '\\documentclass[11pt,fontset=fandol]{ctexart}'] : ['\\documentclass[11pt]{article}', '\\usepackage[T1]{fontenc}']),
       '\\usepackage[margin=1in]{geometry}', '\\usepackage{amsmath,amssymb}', '\\usepackage{xcolor}',
       '\\setlength{\\parindent}{0pt}', '\\setlength{\\parskip}{0.6em}',
       '\\definecolor{point}{HTML}{1F3A5F}', '\\definecolor{change}{HTML}{1A5E2E}', '\\definecolor{was}{HTML}{8A1F1F}',

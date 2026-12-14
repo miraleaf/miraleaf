@@ -74,15 +74,16 @@ The window grants a page no permissions beyond writing to the clipboard, the loc
 
 ```bash
 cd desktop
-npm install
+npm ci
 MIRALEAF_SERVER=http://localhost:3000 npm start      # against `npm start` / `npm run dev` in the repo root
 npm run dist:mac                                      # dist/Miraleaf-<version>-mac-<arch>.dmg
+npm run dist:mac:local -- arm64                     # ad-hoc test DMG in dist/local, no mount required (also x64)
 npm run dist:win                                      # dist/Miraleaf-<version>-win-<arch>.exe (run on Windows)
 ```
 
 `MIRALEAF_DESKTOP_DATA=<dir>` uses a separate profile. `scripts/stage.mjs` copies `desktop/` and `shared/` into `build/app` so the package carries no server dependencies.
 
-The app is built on Electron 45: macOS 13 or newer, 64-bit Windows 10 or newer. `npm install` no longer downloads Electron itself; the first `npm start` does, and a script that launches `node_modules/electron/dist` directly needs `npx install-electron --no` once. electron-builder (packaging only) is held to a `minimatch` without known advisories by the `overrides` in `package.json`.
+The app is built on Electron 45: macOS 13 or newer, 64-bit Windows 10 or newer. `npm install` no longer downloads Electron itself; the first `npm start` does, and a script that launches `node_modules/electron/dist` directly needs `npx install-electron --no` once. The build uses Node 24 and pins electron-builder to 27.0.0-alpha.17. This pre-release avoids the legacy glob dependency in the v26 packaging tools. Use `npm ci` to reproduce the tested dependency tree. Check `npm ls --all` and `npm audit` in this directory before changing the lockfile. Version 27 keeps macOS signing options under `mac.sign`.
 
 The app icon is in `desktop/resources`: `icon.svg` (the site's logo), `icon.png` (1024 px, used for Windows and Linux; `rsvg-convert -w 1024 -h 1024 icon.svg -o icon.png`) and `icon.icns` (macOS, the same artwork on an 824 px tile).
 

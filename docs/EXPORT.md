@@ -79,3 +79,17 @@ Not checked: Word for Windows, Word Online and WPS; the desktop app's local TeX 
 ## Source (.zip)
 
 `GET /api/projects/:id/zip` — every file of the project as it is.
+
+## Bringing a project in (.zip)
+
+*Upload .zip* on the project list (`POST /api/projects/import`, `lib/archive.mjs`) takes the archive of a project as another editor, a repository or a preprint server hands it out, and reads it as follows.
+
+- **A project inside a folder.** Archives are often one folder named after the project with everything in it, sometimes inside another. The folders around the project go, so that the main file sits at the top and its `\input` and figure paths resolve as they did where the archive came from. A repository whose paper sits in a folder next to its figures, or whose sources name that folder in a path (`\input{paper/intro}`), is one project as it stands.
+- **Several projects in one archive.** When the folders at one level each hold a file with `\documentclass` and no sources lie beside them (every project of an account exported at once), each folder becomes a project named after it. Where no more projects may be made, the ones made stay and the answer names the rest (`refused`).
+- **The main file and the engine** are found per project: the `\documentclass` file (`main.tex` or `paper.tex` first), and XeLaTeX or LuaLaTeX when its preamble or a `% !TEX program` line asks for it.
+- **What is left out.** What a TeX run leaves behind (`.aux`, `.log`, `.synctex.gz`, …) and hidden files are dropped without a word. A `.bbl` is kept only in a project without a `.bib`, where it is the bibliography; beside a `.bib` it is an earlier run's, and TeX would read it before the one BibTeX makes. Files a project does not hold — a type that is no source, figure or font (`.docx`, a `latexmkrc`), a name a project path cannot have (a colon, a leading hyphen) — and loose files beside the projects' folders are left out and listed in the answer (`skipped`, `skippedCount`); the project list shows them.
+- An archive with a path that leaves it, with a special file, or without any `.tex` file is refused whole. Limits: 80 MB uploaded, 64 MB unpacked, 500 files a project.
+
+What does not come with an archive is whatever its source kept outside the files: history, comments, who had access, a reference manager's connection.
+
+Checked (2026-12-10; `test/import-archive.test.mjs`; scratch `e2e/scratch/import-archives.mjs`, Chromium and WebKit, both languages): archives made for the test in these shapes — a project at the top, in a folder, three projects with a JSON file beside them, a `.bbl` without its `.bib`, names a project cannot have — uploaded, drawn on the Visual page (title, sections, a figure, a table, an equation, numbered citations and the reference list) and compiled by the desktop compiler with the local pdfLaTeX. Not checked: an archive exported by any other editor itself (the shapes are from their descriptions), XeLaTeX on the imported Chinese project, archives near the size limits. A project that has only a `.bbl` compiles with its references, but the Visual page reads `.bib` files only: its citations are numbered there and no reference list is drawn (scratch `e2e/scratch/import-bbl.mjs`, Chromium).

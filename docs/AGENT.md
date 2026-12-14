@@ -33,6 +33,10 @@ A thread can be handed to the agent from the thread itself: the button on a comm
 
 Proposals are checked for preservation of formulas, numbers, `\label`, `\ref` and `\cite` keys; the review card warns when any of them changed.
 
+An agent that proposes again for lines one of its own open proposals already rewrites replaces that proposal there (`supersede` in `lib/proposals.mjs`; `replaces` in the tool's answer; status `superseded` when nothing of the earlier one is left): asked to change a paragraph a second time, it leaves one pending rewriting, not two. A collaborator's suggestion, an insertion, and a proposal that answers another comment thread are not withdrawn this way.
+
+The agent panel repeats no diff. Under the conversation it lists one link per changed passage (`web/src/components/ChangeRefs.jsx`: the heading it is under, its line, its first words, accept and reject): a link opens the change on the Visual page, or goes to its line in the source editor, where it is marked.
+
 ## Agents that run elsewhere
 
 The same tools are open to an agent outside Miraleaf (Claude Code, Codex, a script) with a personal access token of scope `agent`: over MCP at `/api/sdk/projects/<id>/mcp`, over plain HTTP, and through the one-file client in `sdk/`. An edit is still a proposal that a person accepts; the call answers with the change as a git diff, and `list_proposals` / `get_diff` show pending changes and the changes since a version the same way.

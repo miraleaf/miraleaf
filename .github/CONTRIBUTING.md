@@ -13,9 +13,14 @@ npm install
 npm run dev          # API on :3000 (auto-restart) + Vite on :5173
 npm test             # node --test: API, collaboration, compile, agent with a mock model, CLI
 npm run test:e2e     # two-browser end-to-end (builds the UI, starts e2e/server.mjs)
+npm run test:e2e:docker  # same suite in Linux with Chromium, requires Docker, Bash and tar
 ```
 
-Tests need `latexmk` and a TeX Live with `booktabs`, `pgfplots` and `synctex` (they drive the desktop app's local compiler, `desktop/compiler.mjs`; the server itself has no TeX). The agent tests use `test/mock-llm.mjs`, a scripted DeepSeek Messages API; the DeepSeek Harness test runs when Node ≥ 24.9.
+Use Node.js ≥ 22.13. For the browser tests, run `npx playwright install chromium` once. Local compile tests run when TeX is available (`latexmk`, `booktabs`, `pgfplots`, `synctex`). PDF compression also needs Ghostscript. The agent tests use a mock model. The DeepSeek Harness test runs on Node ≥ 24.9 with the optional SDK installed.
+
+## A first contribution
+
+Try [the sample](http://localhost:5173/demo) on your dev server. If the page renders something incorrectly, start with the smallest invented document that shows it. For a parser fix, add a case to [the document tests](../test/texdoc.test.mjs). For an interaction, use [the sample browser test](../e2e/demo.spec.mjs) as a starting point. Include what you tried and the result in your pull request.
 
 ## Layout
 

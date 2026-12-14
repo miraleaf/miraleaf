@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Bot, CornerDownLeft, Hourglass, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
+import { ConfirmAction } from './ConfirmAction.jsx'
+import { Modal } from './Modal.jsx'
+import { TaskCard, ReadingRoom, conversations } from './Collaboration.jsx'
+import { MessagesSquare, ArrowDown } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertCircle, Bot, CornerDownLeft, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
 import { ConnectAgent } from './ConnectAgent.jsx'
 import { AgentPlugins } from './AgentPlugins.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
 import { FileOfferCard } from './FileOfferCard.jsx'
+import { ChangeRefs } from './ChangeRefs.jsx'
 import { slot } from '../plugins.js'
-
-// A mark while someone else pays for this person's AI here, where a deployment decides that (web/src/plugins.js).
-const AgentFunding = slot('AgentFunding')
 
 function renderText(text) {
   // Minimal markdown: code spans, bold, and line breaks.
@@ -29,18 +31,27 @@ const toolLabel = (name, input) => {
 
 /**
  * The single place the user talks to the research agent. Whatever they are
- * looking at (file, selection, compile errors) travels with each message;
- * proposals the agent makes appear inline for review.
+ * looking at (file, selection, compile errors) travels with each message.
+ * What the agent proposes is shown where it applies, on the Visual page and
+ * in the source editor; the conversation only links each changed passage
+ * (ChangeRefs), it does not repeat the diff.
  *
  * On a server without a model (`state.outside`), a message waits for the
  * user's own agent, connected through the SDK: it is shown as waiting, then as
  * taken by that agent, whose replies arrive like the built-in agent's.
  */
 
-export function AgentPanel({ projectId, state, context, onClearSelection, proposals, canEdit, onJump, onShowComment, presetRef }) {
+export function AgentPanel({ assignment, setAssignment, comments, onShowComment, refresh, text, setText, projectId, state, context, onClearSelection, proposals, canEdit, onJump, onOpenReview, presetRef }) {
+  const AgentFunding = slot('AgentFunding')
   const { t, lang } = useI18n()
-  const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const [view, setView] = useState('')
+  const follow = useRef(true)
+  const [unread, setUnread] = useState(false)
+  const L = (en, zh) => lang === 'zh' ? zh : en
+  const { assignee = '', subject = '', handoff } = assignment
+  const change = fields => setAssignment(current => ({ ...current, ...fields }))
+  const [sending, setSending] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [plugins, setPlugins] = useState(false)
   const [, tick] = useState(0)
@@ -50,9 +61,38 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
   // Requests go to an agent outside the server; `seen` is when one last asked for work.
   const listening = Boolean(outside?.seen) && Date.now() - Date.parse(outside.seen) < 90_000
   const canAsk = Boolean(status?.ready || outside)
-  const waiting = new Map(requests.filter(request => request.messageId).map(request => [request.messageId, request]))
 
-  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [messages.length, busy])
+  const rows = conversations(messages, requests)
+  const tasks = rows.filter(row => !row.message)
+  const agents = state.participants ?? []
+  const load = useCallback(id => get('/api/projects/' + projectId + '/agent/changes/' + id), [projectId])
+  const decide = async (id, action) => {
+    const result = await post('/api/projects/' + projectId + '/proposals/' + id + '/' + action, { hunk: 'all' })
+    const conflict = result.outcomes?.find(o => !o.ok)
+    if (conflict) throw new Error(conflict.reason || t('conflict'))
+  }
+  function pass(task) {
+    setView('')
+    const others = agents.filter(a => a.name !== task.author)
+    change({ handoff: task.id, assignee: others.length === 1 ? others[0].id : '', subject: '' })
+    setTimeout(() => input.current?.focus(), 0)
+  }
+  const prior = tasks.find(row => row.id === handoff)
+  const inspect = task => setView(task.id)
+  const latest = () => {
+    const el = scroller.current
+    if (el) el.scrollTop = el.scrollHeight
+    follow.current = true
+    setUnread(false)
+  }
+  useEffect(() => {
+    if (follow.current) latest()
+    else setUnread(true)
+  }, [messages.length, busy])
+  useEffect(() => {
+    if (handoff && !prior) change({ handoff: undefined })
+  }, [handoff, prior?.id])
+  const forward = canEdit && agents.length ? pass : null
   useEffect(() => {
     if (presetRef) presetRef.current = preset => { setText(preset); setTimeout(() => input.current?.focus(), 0) }
   }, [presetRef])
@@ -69,14 +109,20 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
   }
 
   async function send(message = text) {
-    if (!message.trim() || busy) return
+    if ((handoff && !assignee) || !message.trim() || busy || sending || !canEdit || !canAsk) return
+    setSending(true)
     setError('')
     try {
-      await post(`/api/projects/${projectId}/agent/messages`, { text: message.trim() })
-      setText('')
+      await post(`/api/projects/${projectId}/agent/messages`, { text: message.trim(), assignee: assignee || undefined, subject: subject || undefined, handoff })
+      follow.current = true
+      setAssignment({})
+      latest()
+      setText(current => current === message ? '' : current)
     } catch (problem) { setError(problem.message) }
+    finally { setSending(false) }
   }
 
+  const [confirmReset, setConfirmReset] = useState(false)
   const quick = [
     { label: t('quickPolish'), text: '请润色我选中的段落：保持原意、术语、公式、数值与引用不变，只提出最小修改。', needs: 'selection' },
     { label: t('quickExplain'), text: '请编译项目，解释每个错误的原因，并为能修复的错误提出修改。' },
@@ -84,11 +130,17 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
     { label: t('quickEvidence'), text: '请检查图谱：哪些声明缺少实验证据、哪些数值与记录的指标不一致？给出需要补充的运行或链接建议。' },
     { label: t('quickClaims'), text: '请通读论文，找出带有具体数值或结论的主要声明，用 ontology_add_claim 登记，并把已有的实验结果关联上。' },
   ]
-  const openProposals = proposals.filter(proposal => proposal.status === 'open')
+  const english = ['Polish the selection with minimal edits. Preserve the meaning, terms, formulas, values and citations.',
+    'Explain the compile errors and suggest fixes for each one.', 'Review this section and leave specific comments on the relevant passages.',
+    'Which claims lack experimental evidence or disagree with the recorded metrics?', 'Identify the main claims and link them to the experimental results.']
+  const linked = new Set(tasks.flatMap(t => t.links.map(link => link.id)))
+  const agentProposals = proposals.filter(p => p.status === 'open' && p.source === 'agent' && !linked.has(p.id))
 
   return (
     <div className="panel agent-panel">
-      {connecting && <ConnectAgent projectId={projectId} onClose={() => setConnecting(false)} />}
+      {connecting && <ConnectAgent projectId={projectId} onClose={() => { setConnecting(false); refresh?.() }} />}
+      {confirmReset && <ConfirmAction title={L('Clear this conversation and withdraw open requests?', '清空此对话并撤回未完成的任务？')}
+        action={t('resetChat')} onClose={() => setConfirmReset(false)} onConfirm={() => del('/api/projects/' + projectId + '/agent')} />}
       {plugins && <AgentPlugins projectId={projectId} onClose={() => setPlugins(false)} />}
       <div className="panel-head">
         <Bot size={16} /><span className="strong">{t('agent')}</span>
@@ -100,29 +152,39 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
         <span className="grow" />
         <button className="ghost tiny" title={t('agentPlugins')} onClick={() => setPlugins(true)}><Puzzle size={13} /></button>
         <button className="ghost tiny" title={t('connectAgent')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
-        <button className="ghost tiny" title={t('resetChat')} onClick={() => del(`/api/projects/${projectId}/agent`)}><RotateCcw size={13} /></button>
+        <button className="ghost tiny" title={t('resetChat')} onClick={() => setConfirmReset(true)}><RotateCcw size={13} /></button>
       </div>
       {!status?.ready && !outside && status?.reason && <div className="warn-box small">{status.reason}</div>}
-      <div className="agent-scroll" ref={scroller}>
+      {tasks.length > 0 && <div className="co-launch">
+        <button className="co-link" onClick={() => inspect(tasks.at(-1))}><MessagesSquare size={15}/>{L('Collaboration','协作记录')}</button>
+        {unread && <button className="co-link" onClick={latest}>{L('New activity','新进展')}<ArrowDown size={14}/></button>}
+      </div>}
+      {view && tasks.length > 0 && <Modal label={L('Collaboration','协作记录')} onClose={() => setView('')}>
+        <ReadingRoom rows={tasks} initial={view} lang={lang} comments={comments} proposals={proposals} load={load}
+          pass={forward} decide={canEdit ? decide : null} close={() => setView('')}
+          onComment={id => { setView(''); onShowComment(id) }}
+          onJump={p => { setView(''); onJump(p.path, (p.hunks[0]?.oldStart ?? 0) + 1, p, p.hunks[0]?.index) }}/>
+      </Modal>}
+      <div className="agent-scroll" ref={scroller} onScroll={e => {
+        const el = e.currentTarget
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32
+        if (follow.current) setUnread(false)
+      }}>
         {messages.length === 0 && (
           <div className="agent-empty">
             <Sparkles size={22} />
-            <p className="muted small">{t('agentPlaceholder')}</p>
+            <p className="strong">{L('Work on this paper', '一起完善这篇论文')}</p>
+            <p className="muted small">{L('Select a passage for targeted edits, or ask a question about the whole project.', '选中一段文字即可针对它修改，也可以直接提问，讨论整个项目。')}</p>
           </div>
         )}
-        {messages.map(message => {
+        {rows.map(row => {
+          const { message } = row
+          if (!message) return <TaskCard key={row.id} task={row} lang={lang} inspect={inspect} pass={forward} withdraw={withdraw} proposals={proposals} onJump={onJump}/>
           if (message.role === 'user') {
-            const request = waiting.get(message.id)
             return (
               <div key={message.id} className="msg user">
                 {message.content.context?.selection && <div className="msg-context small">↳ {message.content.context.selection.file}:{message.content.context.selection.fromLine}–{message.content.context.selection.toLine}</div>}
                 {renderText(message.content.text)}
-                {request && (
-                  <div className={`msg-request small ${request.status}`}>
-                    {request.status === 'taken' ? <><Loader2 size={11} className="spin" /> {request.takenBy}</> : <><Hourglass size={11} /> {t('waitingOutside')}</>}
-                    <button className="chip-x" title={t('withdraw')} onClick={() => withdraw(request)}><X size={11} /></button>
-                  </div>
-                )}
               </div>
             )
           }
@@ -131,16 +193,16 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
             const result = message.content.note ? { ok: true } : results[message.content.id]
             return (
               <div key={message.id} className={`msg tool ${result ? (result.ok ? 'ok' : 'fail') : 'running'}`}>
-                <Wrench size={12} /> <span>{toolLabel(message.content.name, message.content.input)}</span>
+                {message.content.by ? <strong>{message.content.by}</strong> : <Wrench size={12} />} <span>{toolLabel(message.content.name, message.content.input)}</span>
                 {result && !result.ok && <span className="tool-error" title={result.preview}>{result.preview.slice(0, 120)}</span>}
               </div>
             )
           }
           if (message.role === 'error') return <div key={message.id} className="msg error"><AlertCircle size={13} /> {message.content.text}</div>
-          return <div key={message.id} className="msg assistant">{renderText(message.content.text)}</div>
+          return <div key={message.id} className="msg assistant">{message.content.by && <strong>{message.content.by}</strong>}{renderText(message.content.text)}</div>
         })}
         {busy && <div className="msg thinking"><Loader2 size={14} className="spin" /> {t('thinking')}</div>}
-        {openProposals.slice(0, 6).map(proposal => <ReviewCard key={proposal.id} compact projectId={projectId} proposal={proposal} canEdit={canEdit} onJump={onJump} onShowComment={onShowComment} />)}
+        <ChangeRefs projectId={projectId} proposals={agentProposals} canEdit={canEdit} onJump={onJump} onOpenReview={onOpenReview} />
       </div>
       <div className="agent-compose">
         <div className="context-row small">
@@ -150,18 +212,36 @@ export function AgentPanel({ projectId, state, context, onClearSelection, propos
             ? <span className="chip accent">{t('selection')} {context.selection.fromLine}–{context.selection.toLine}<button className="chip-x" onClick={onClearSelection}><X size={10} /></button></span>
             : <span className="muted">{t('noSelection')}</span>}
         </div>
-        <div className="quick-row">
-          {quick.map(item => (
-            <button key={item.label} className="chip-button" disabled={busy || !canAsk || !canEdit || (item.needs === 'selection' && !context.selection)} onClick={() => send(item.text)}>{item.label}</button>
+        {!!agents.length && <div className="co-assign">
+          {prior && <div className="co-context"><span title={prior.title}>{L('Include reply from ','附上答复 · ')}{prior.author} · {prior.title}</span>
+            <button className="chip-x" aria-label={L('Cancel handoff','取消交接')} onClick={() => change({ handoff: undefined, assignee: '', subject: '' })}><X size={14}/></button>
+          </div>}
+          <div className="co-recipient">
+            <select aria-label={L('Assign to','指派给')} disabled={!canEdit || sending} value={assignee} onChange={e => change({ assignee: e.target.value })}>
+              <option value="">{prior ? L('Choose next reader','选择下一位') : status?.ready ? L('Built-in agent','内置 Agent') : L('Any available agent','任一可用 Agent')}</option>
+              {agents.map(a => <option key={a.id} value={a.id}>{a.name}{agents.filter(x => x.name === a.name).length > 1 ? ' · ' + a.id.slice(0, 5) : ''}</option>)}
+            </select>
+            {!!assignee && <input aria-label={L('Subject','主题')} disabled={sending || !canEdit} placeholder={L('Short title (optional)','简短标题（选填）')} value={subject} maxLength={120} onChange={e => change({ subject: e.target.value })}/>}
+          </div>
+        </div>}
+        {prior && !text && <div className="quick-row">
+          {[
+            [L('Second opinion','独立复核'), L('Please check the previous answer against the manuscript. What would you keep or change, and why?', '请对照稿件复核上一条答复。哪些地方应该保留或修改？请说明理由。')],
+            [L('Reply and revise','回复并改稿'), L('Please reply in the linked discussion and propose a revision to the passage. Link the edit to the comment.', '请在关联的讨论中回复，提出这段文字的改稿，并把改稿关联到原批注。')],
+          ].map(([label, prompt]) => <button className="chip-button" key={label} disabled={sending || !canEdit}
+            onClick={() => { setText(prompt); if (!subject) change({ subject: label }); input.current?.focus() }}>{label}</button>)}
+        </div>}
+        {!prior && <div className="quick-row">
+          {quick.map((item, index) => (
+            <button key={item.label} className="chip-button" disabled={busy || sending || !canAsk || !canEdit || (item.needs === 'selection' && !context.selection)} onClick={() => send(lang === 'zh' ? item.text : english[index])}>{item.label}</button>
           ))}
-        </div>
+        </div>}
         {error && <div className="error-box small">{error}</div>}
         <div className="compose-box">
-          <textarea ref={input} rows={3} value={text} disabled={!canEdit} placeholder={t('agentPlaceholder')} onChange={event => setText(event.target.value)}
+          <textarea ref={input} aria-label={t('agentPlaceholder')} rows={3} value={text} disabled={!canEdit} placeholder={prior ? L('What should they check or change?', '希望下一位检查或修改什么？') : t('agentPlaceholder')} onChange={event => setText(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }} />
-          <button className="primary send" disabled={busy || !text.trim() || !canAsk || !canEdit} onClick={() => send()}><CornerDownLeft size={15} /></button>
+          <button className="primary send" aria-label={t('send')} disabled={(!!prior && !assignee) || busy || sending || !text.trim() || !canAsk || !canEdit} onClick={() => send()}><CornerDownLeft size={15} /></button>
         </div>
-        {openProposals.length > 6 && <p className="small muted">+{openProposals.length - 6} {t('review')}</p>}
       </div>
     </div>
   )

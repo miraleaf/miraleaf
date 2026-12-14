@@ -1,3 +1,4 @@
+import { Modal } from './Modal.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { FolderSearch, Loader2, ShieldCheck, X } from 'lucide-react'
 import { post } from '../api.js'
@@ -65,7 +66,7 @@ function fromInput(fileList) {
 }
 
 export function LocalScan({ projectId, onClose, onDone }) {
-  const { lang } = useI18n()
+  const { t, lang } = useI18n()
   const L = (zh, en) => lang === 'zh' ? zh : en
   const [stage, setStage] = useState('intro')
   const [progress, setProgress] = useState([0, 0])
@@ -113,9 +114,9 @@ export function LocalScan({ projectId, onClose, onDone }) {
 
   const stats = scan ? scanStats(scan) : null
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <Modal label={t('scanLocal')} onClose={onClose}>
       <div className="modal local-scan" onClick={event => event.stopPropagation()}>
-        <div className="row between"><h3 className="serif"><FolderSearch size={17} /> {L('分析本地项目', 'Analyse a local project')}</h3><button className="ghost tiny" onClick={onClose}><X size={14} /></button></div>
+        <div className="row between"><h3 className="serif"><FolderSearch size={17} /> {L('分析本地项目', 'Analyse a local project')}</h3><button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button></div>
         {error && <div className="error-box small">{error}</div>}
 
         {stage === 'intro' && (
@@ -168,6 +169,6 @@ export function LocalScan({ projectId, onClose, onDone }) {
           </>
         )}
       </div>
-    </div>
+    </Modal>
   )
 }

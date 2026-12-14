@@ -1,16 +1,18 @@
 :root {
-  --paper: #fbfaf6;
-  --paper-2: #f4f2ec;
-  --paper-3: #ebe8df;
+  --paper: #f7f8fb;
+  --paper-2: #f2f4f9;
+  --paper-3: #e9ecf4;
   --card: #ffffff;
-  --ink: #1c1d1a;
-  --ink-2: #4a4c46;
-  --ink-3: #8a8b84;
-  --line: #e2ded3;
-  --line-2: #d3cec1;
+  --canvas: #e9edf4;
+  --focus: 0 0 0 3px #454bd01c;
+  --ink: #192039;
+  --ink-2: #47516a;
+  --ink-3: #657089;
+  --line: #e0e4ee;
+  --line-2: #cfd5e2;
   --leaf: #3b3fa6;
-  --leaf-2: #5257c9;
-  --leaf-soft: #e8e9f8;
+  --leaf-2: #2d318e;
+  --leaf-soft: #ebedff;
   --amber: #b97a12;
   --amber-soft: #fbf1db;
   --red: #b23a2e;
@@ -21,7 +23,7 @@
   --serif: 'Instrument Serif', 'Songti SC', 'Noto Serif SC', Georgia, serif;
   --mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
   --radius: 8px;
-  --shadow: 0 1px 2px rgba(28, 29, 26, 0.06), 0 6px 24px rgba(28, 29, 26, 0.06);
+  --shadow: 0 1px 2px #1e2b5010, 0 4px 14px #18214104;
   color-scheme: light;
 }
 
@@ -85,6 +87,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--leaf); box-shado
 input.small, select.small, select.tiny { padding: 4px 7px; font-size: 12px; }
 textarea { resize: vertical; width: 100%; }
 label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-2); }
+label.language-choice { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; margin-right: 12px; }
 .error-box { background: var(--red-soft); color: var(--red); border: 1px solid #f0c4bd; padding: 7px 10px; border-radius: 7px; font-size: 13px; }
 .warn-box { background: var(--amber-soft); color: #7a5208; border: 1px solid #efd9a6; padding: 6px 9px; border-radius: 7px; display: flex; gap: 6px; align-items: center; margin: 6px 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 16px; }
@@ -203,8 +206,8 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color:
 .build-status.failure { background: var(--red-soft); color: var(--red); }
 .splitter { width: 5px; cursor: col-resize; background: var(--line); flex: none; }
 .splitter:hover { background: var(--leaf); }
-.pdf-column { flex: none; display: flex; flex-direction: column; background: #e9e6dd; min-width: 0; }
-.pdf-pane { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #e9e6dd; }
+.pdf-column { flex: none; display: flex; flex-direction: column; background: var(--canvas); min-width: 0; }
+.pdf-pane { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--canvas); }
 .pdf-scroll { flex: 1; overflow: auto; padding: 16px; }
 .pdf-page { position: relative; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.12); margin: 0 auto 14px; cursor: crosshair; }
 .pdf-page canvas { display: block; }
@@ -249,6 +252,13 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color:
 .tool-error { font-family: var(--sans); background: var(--red-soft); padding: 1px 6px; border-radius: 4px; }
 .msg.error { color: var(--red); background: var(--red-soft); padding: 7px 10px; border-radius: 8px; display: flex; gap: 6px; align-items: center; }
 .msg.thinking { color: var(--leaf); display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+/* What the agents proposed, as links to the places on the page (the change itself is shown there). */
+.change-refs { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 6px 8px; }
+.change-refs-head { display: flex; align-items: center; gap: 5px; padding: 0 2px 3px; }
+.change-ref { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.change-ref-link { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px; }
+.change-ref-words { color: var(--ink-3); }
+.change-ref .conflict { color: var(--red); display: inline-flex; }
 .agent-compose { border-top: 1px solid var(--line); padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--paper); }
 .context-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-family: var(--mono); background: var(--paper-3); border-radius: 5px; padding: 1px 6px; }
@@ -340,7 +350,7 @@ blockquote.stale { text-decoration: line-through; opacity: 0.6; }
 .event { padding: 3px 0; border-bottom: 1px dotted var(--line); }
 
 /* ---------- visual view (page styles live in visual/engine.js) ---------- */
-.visual-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: #e9e6dd; }
+.visual-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--canvas); }
 .visual-bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--paper); border-bottom: 1px solid var(--line); }
 .visual-host { flex: 1; overflow: auto; padding: 14px; }
 .visual-loading { position: absolute; inset: 40px 0 0; display: grid; place-items: center; }
@@ -569,7 +579,6 @@ body.resizing iframe, body.resizing canvas, body.resizing .cm-editor, body.resiz
 .library-check input { margin: 0; }
 .library-store input { width: 100%; }
 .library-store code { font-size: 10.5px; }
-.file-button { flex-direction: row; display: inline-flex; align-items: center; gap: 6px; color: #fff; font-size: 13px; cursor: pointer; }
 
 /* library graph */
 .library-graph { margin: 0; padding: 8px; }
@@ -593,7 +602,7 @@ body.resizing iframe, body.resizing canvas, body.resizing .cm-editor, body.resiz
 .lib-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 
 /* reader */
-.reader-page-root { height: 100vh; overflow: clip; }
+.reader-page-root { height: 100vh; height: 100dvh; min-height: 0; overflow: clip; }
 .reader { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
 .reader-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
 .reader-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--card); }
@@ -640,7 +649,24 @@ body.resizing iframe, body.resizing canvas, body.resizing .cm-editor, body.resiz
 .reader-pdf-page .textLayer.selecting .endOfContent { top: 0; }
 .reader-side { user-select: none; }
 .reader-side :is(.reader-a, .reader-q, .reader-note-text, .reader-note-note, textarea) { user-select: text; }
-@media (max-width: 1000px) { .reader { grid-template-columns: 1fr; } .reader-side { height: 45vh; } }
+.reader-side, .reader-head > .grow, .reader-input textarea, .reader-quick { min-width: 0; }
+.reader-quick button, .reader-a, .reader-q, .reader-note { white-space: normal; overflow-wrap: anywhere; }
+.reader-a { white-space: pre-wrap; }
+.reader-empty { overflow: auto; }
+@media (max-width: 1000px) {
+  .reader { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .reader-main { border-right: 0; }
+  .reader-side { border-top: 1px solid var(--line); }
+  .reader-empty { margin: 10px auto; padding: 14px; }
+  .reader-head { padding: 6px 10px; }
+  .reader-quick button, .reader-input button, .reader-side .tiny { min-height: 34px; }
+  .reader-tabs button { min-width: 0; padding: 10px 4px; }
+  .reader-tabs button svg { flex-shrink: 0; }
+  .reader-input textarea { font-size: 16px; }
+  .reader-main > .error-box { padding: 6px 10px; }
+  .reader-popover { flex-wrap: wrap; max-width: calc(100% - 16px); }
+  .reader-pdf .pane-toolbar { height: auto; flex-wrap: wrap; padding: 4px; gap: 4px; }
+}
 /* pdf.js appends a measuring canvas to <body> for the text layer; without this it adds 150 px of page height. */
 .hiddenCanvasElement { position: absolute; top: 0; left: 0; width: 0; height: 0; display: none; }
 /* aspects: extraction answers and the comparison table */
@@ -714,6 +740,11 @@ body.resizing iframe, body.resizing canvas, body.resizing .cm-editor, body.resiz
 .file-offer .file-sides figcaption { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
 .ai-use-agents { margin: 6px 0; font-size: 12.5px; }
 .ai-use-agents li { margin: 2px 0; }
+.ai-use-added { display: grid; gap: 6px; margin: 6px 0; }
+.ai-use-tool { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr); gap: 6px; align-items: center; }
+.ai-use-added input, .ai-use-added textarea { width: 100%; }
+.ai-use-added > button { justify-self: start; }
+.ai-use-pages { margin-top: 8px; flex-wrap: wrap; }
 .ai-use-draft { white-space: pre-wrap; font-size: 12.5px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
 .audit-badge { font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); white-space: nowrap; }
 .audit-badge.verified, .audit-badge.confirmed { color: #1d5a2b; border-color: #b7dcc0; }

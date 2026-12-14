@@ -213,7 +213,7 @@ test('SDK: an agent token reads, comments and proposes; edits come back as git d
     assert.equal((await viewer.comments({ includeResolved: true })).length, 1)
 
     // What the user has selected in the browser reaches the outside agent.
-    assert.deepEqual(await paper.userContext(), { note: 'no selection' })
+    assert.deepEqual(await paper.userContext(), { note: 'no selection', language: 'English' })
     await alice.post(`/api/projects/${projectId}/agent/context`, { file: 'main.tex', line: 3, selection: { file: 'main.tex', fromLine: 3, toLine: 3, text: 'the selected words' } })
     assert.equal((await paper.userContext()).selection.text, 'the selected words')
 

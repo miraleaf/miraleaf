@@ -54,3 +54,20 @@ test('server-side text changes keep relative positions inside edited lines', () 
   applyTextChange(text, 'line one\naccuracy is 69.4% overall!\nline three\n')
   assert.equal(Y.createAbsolutePositionFromRelativePosition(anchor, doc).index, text.toString().indexOf('69.4%') + 5)
 })
+
+test('large line insertions, their undo and mixed edits preserve Unicode, CRLF and live anchors', () => {
+  const doc = new Y.Doc()
+  const text = doc.getText('content')
+  const original = 'First\r\n🪁 试飞\r\nLast'
+  text.insert(0, original)
+  const anchor = Y.createRelativePositionFromTypeIndex(text, original.indexOf('试飞'))
+  const before = 'Fold the edge.\r\n'.repeat(360)
+  const after = '试验数据\n'.repeat(950)
+  const expanded = 'First\r\n' + before + '🪁 试飞\r\n' + after + 'Last'
+  for (const value of [expanded, original, before + original + '\n', original, 'New opening\n' + after + '🪁 试飞\r\nLast']) {
+    assert.equal(applyTextChange(text, value), true)
+    assert.equal(text.toString(), value)
+    assert.equal(Y.createAbsolutePositionFromRelativePosition(anchor, doc).index, value.indexOf('试飞'))
+  }
+  doc.destroy()
+})
