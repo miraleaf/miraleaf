@@ -95,7 +95,7 @@ Set `MIRALEAF_PROJECT` as well when the token is not bound to a project.
 Install the extension to connect to the hosted Miraleaf instance:
 
 ```sh
-gemini extensions install https://github.com/miraleaf/miraleaf
+gemini extensions install https://github.com/miraleaf/gemini-cli-extension
 ```
 
 Start a new Gemini CLI session, then run `/mcp auth miraleaf` if Miraleaf asks you to sign in. On the consent screen, select the project you want the agent to work on. Ask it to read the methods section and propose one clarity edit. Review the proposed edit in Miraleaf.
