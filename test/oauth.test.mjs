@@ -73,7 +73,12 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
     assert.match(auth.kept.tokens.access_token, /^ml_/)
     const mcp = new Client({ name: 'claude-code', version: '2.1.316' })
     await mcp.connect(transport)
-    const tools = (await mcp.listTools()).tools.map(tool => tool.name)
+    const { tools: listedTools } = await mcp.listTools()
+    const proposal = listedTools.find(tool => tool.name === 'propose_edit')
+    assert.equal(proposal.annotations.readOnlyHint, false)
+    assert.ok(proposal.inputSchema.properties.edits.items.properties.old_text.description)
+    assert.equal(listedTools.find(tool => tool.name === 'read_file').annotations.readOnlyHint, true)
+    const tools = listedTools.map(tool => tool.name)
     assert.ok(tools.includes('propose_edit') && !tools.includes('accept_proposal'), 'an agent token by default')
     await mcp.close()
     // The token is the person's, named after the client, bound to the selected project, and listed for revoking.
