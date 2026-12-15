@@ -6,7 +6,11 @@
 <a href="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 <a href="https://github.com/miraleaf/miraleaf/releases"><img alt="Community release" src="https://img.shields.io/github/v/release/miraleaf/miraleaf?filter=v%2A"></a>
 <a href="https://github.com/miraleaf/miraleaf/blob/main/LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-3B3FA6"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/miraleaf/miraleaf"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/miraleaf/miraleaf/badge"></a>
+<br>
+<a href="https://deepwiki.com/miraleaf/miraleaf"><img alt="Ask DeepWiki" src="https://img.shields.io/badge/Ask-DeepWiki-3B3FA6"></a>
 <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf"><img alt="Official MCP Registry" src="https://img.shields.io/badge/MCP-Registry-3b3fa6?logo=modelcontextprotocol"></a>
+<a href="https://glama.ai/mcp/connectors/io.github.miraleaf/miraleaf"><img alt="Glama Connector" src="https://img.shields.io/badge/Glama-Connector-3B3FA6"></a>
 <a href="https://mcptry.com/servers/io.github.miraleaf/miraleaf"><img alt="mcptry" src="https://mcptry.com/badge/io.github.miraleaf/miraleaf"></a>
 </p>
 
@@ -18,6 +22,7 @@
 <a href="https://miraleaf.lunemira.com/?lang=en&amp;ref=github-home"><b>Website</b></a> ·
 <a href="#quick-start"><b>Self-host with Docker</b></a> ·
 <a href="https://miraleaf.lunemira.com/download/">Desktop &amp; Clipper</a> ·
+<a href="#cite-and-share">Cite &amp; share</a> ·
 <a href="#contribute">Contribute</a> ·
 <a href="docs/README.zh.md">中文</a>
 </p>
@@ -72,20 +77,17 @@ Highlight a passage in a PDF, save a note and [cite the paper](docs/LIBRARY.md#c
 
 [Contributing and CLA](.github/CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
 
-<details>
-<summary>Cite Miraleaf or add a badge to your paper’s repository</summary>
+## Cite and share
 
-Choose **Cite this repository** on GitHub to copy the [software citation](CITATION.cff) in BibTeX or APA format.
+On [GitHub](https://github.com/miraleaf/miraleaf), select **Cite this repository** to copy the [software citation](CITATION.cff) in BibTeX or APA format.
 
-Wrote your paper in Miraleaf? You can add this optional badge to your paper’s README.
+Wrote your paper in Miraleaf? You can add this badge to your paper’s README.
 
 [![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
 
 ```markdown
 [![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
 ```
-
-</details>
 
 ## License
 

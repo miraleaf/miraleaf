@@ -6,7 +6,11 @@
 <a href="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 <a href="https://github.com/miraleaf/miraleaf/releases"><img alt="Community release" src="https://img.shields.io/github/v/release/miraleaf/miraleaf?filter=v%2A"></a>
 <a href="https://github.com/miraleaf/miraleaf/blob/main/LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-3B3FA6"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/miraleaf/miraleaf"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/miraleaf/miraleaf/badge"></a>
+<br>
+<a href="https://deepwiki.com/miraleaf/miraleaf"><img alt="Ask DeepWiki" src="https://img.shields.io/badge/Ask-DeepWiki-3B3FA6"></a>
 <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf"><img alt="Official MCP Registry" src="https://img.shields.io/badge/MCP-Registry-3b3fa6?logo=modelcontextprotocol"></a>
+<a href="https://glama.ai/mcp/connectors/io.github.miraleaf/miraleaf"><img alt="Glama Connector" src="https://img.shields.io/badge/Glama-Connector-3B3FA6"></a>
 <a href="https://mcptry.com/servers/io.github.miraleaf/miraleaf"><img alt="mcptry" src="https://mcptry.com/badge/io.github.miraleaf/miraleaf"></a>
 </p>
 
@@ -18,6 +22,7 @@
 <a href="https://miraleaf.lunemira.com/?lang=zh&amp;ref=github-home-zh"><b>官网</b></a> ·
 <a href="#快速开始"><b>用 Docker 部署</b></a> ·
 <a href="https://miraleaf.lunemira.com/download/">桌面端与插件</a> ·
+<a href="#引用与分享">引用与分享</a> ·
 <a href="#参与贡献">参与贡献</a> ·
 <a href="../README.md">English</a>
 </p>
@@ -72,20 +77,17 @@ docker compose up -d --build
 
 [贡献指南与 CLA](../.github/CONTRIBUTING.md) · [路线图](ROADMAP.md) · [架构](ARCHITECTURE.md)
 
-<details>
-<summary>引用 Miraleaf 或在论文仓库中添加徽章</summary>
+## 引用与分享
 
-在 GitHub 仓库首页点击 **Cite this repository** 可复制 BibTeX 或 APA 格式的[软件引用信息](../CITATION.cff)。
+在 [GitHub 仓库首页](https://github.com/miraleaf/miraleaf)点击 **Cite this repository**，即可复制 BibTeX 或 APA 格式的[软件引用信息](../CITATION.cff)。
 
-用 Miraleaf 写了论文？如果愿意，可以把下面这行 Markdown 复制到论文仓库的 README 中。
+用 Miraleaf 写了论文？可以把这枚徽章添加到论文仓库的 README 中。
 
 [![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
 
 ```markdown
 [![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
 ```
-
-</details>
 
 ## 许可证
 
