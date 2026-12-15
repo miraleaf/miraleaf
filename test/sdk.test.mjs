@@ -251,6 +251,18 @@ test('SDK: MCP over HTTP and over stdio, and the command line', { timeout: 60_00
     const tools = (await http.listTools()).tools
     assert.ok(tools.some(tool => tool.name === 'propose_edit') && !tools.some(tool => tool.name === 'accept_proposal'))
     assert.deepEqual(tools.find(tool => tool.name === 'read_file').inputSchema.required, ['path'])
+    for (const tool of tools) {
+      assert.ok(tool.title?.trim(), tool.name)
+      assert.ok(tool.name.length <= 64, tool.name)
+      assert.equal(typeof tool.annotations?.readOnlyHint, 'boolean', tool.name)
+      assert.equal(typeof tool.annotations?.destructiveHint, 'boolean', tool.name)
+    }
+    const hints = name => tools.find(tool => tool.name === name).annotations
+    assert.deepEqual(hints('read_file'), { readOnlyHint: true, destructiveHint: false })
+    assert.deepEqual(hints('add_comment'), { readOnlyHint: false, destructiveHint: false })
+    assert.deepEqual(hints('propose_edit'), { readOnlyHint: false, destructiveHint: true })
+    assert.deepEqual(hints('library_published'), { readOnlyHint: false, destructiveHint: true })
+    assert.deepEqual(hints('bib_audit'), { readOnlyHint: false, destructiveHint: true })
     assert.match(text(await http.callTool({ name: 'read_file', arguments: { path: 'main.tex', end_line: 3 } })), /documentclass/)
     const proposed = await http.callTool({ name: 'propose_edit', arguments: { path: 'sections/method.tex', rationale: 'Shorter.', edits: [{ old_text: 'a light decoder', new_text: 'a decoder' }] } })
     assert.equal(proposed.isError, false)
@@ -281,7 +293,18 @@ test('SDK: MCP over HTTP and over stdio, and the command line', { timeout: 60_00
     const stdio = new Client({ name: 'test', version: '0' })
     await stdio.connect(new StdioClientTransport({ command: process.execPath, args: [sdkFile, 'mcp'], env: { ...process.env, ...env } }))
     assert.match(stdio.getInstructions(), /git diff/)
-    assert.ok((await stdio.listTools()).tools.some(tool => tool.name === 'accept_proposal'), 'a full token may accept')
+    const stdioTools = (await stdio.listTools()).tools
+    assert.ok(stdioTools.some(tool => tool.name === 'accept_proposal'), 'a full token may accept')
+    for (const tool of stdioTools) {
+      for (const [key, field] of Object.entries(tool.inputSchema.properties)) assert.ok(field.description?.trim(), tool.name + '.' + key)
+      assert.ok(tool.title?.trim(), tool.name)
+      assert.equal(typeof tool.annotations?.readOnlyHint, 'boolean', tool.name)
+      assert.equal(typeof tool.annotations?.destructiveHint, 'boolean', tool.name)
+    }
+    assert.equal(stdioTools.find(tool => tool.name === 'accept_proposal').annotations.destructiveHint, true)
+    assert.ok(!stdioTools.some(tool => tool.name === 'library_remove'), 'a project token cannot remove library items')
+    assert.equal(stdioTools.find(tool => tool.name === 'library_pdf_text').annotations.readOnlyHint, true)
+    assert.equal(stdioTools.find(tool => tool.name === 'library_import').annotations.readOnlyHint, false)
     assert.match(text(await stdio.callTool({ name: 'search_project', arguments: { query: 'decoder' } })), /sections\/method\.tex:\d+/)
     const accepted = await stdio.callTool({ name: 'accept_proposal', arguments: { proposal_id: JSON.parse(details).proposalId } })
     assert.match(text(accepted), /"applied": 1[^]*\n\ndiff --git a\/sections\/method\.tex[^]*\n\+\$M\$ with .* a decoder\n/)

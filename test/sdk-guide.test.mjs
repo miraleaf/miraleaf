@@ -82,6 +82,11 @@ test('guide: over HTTP, as MCP prompts, through the stdio server and the command
     await http.connect(new StreamableHTTPClientTransport(new URL(`${app.base}/api/sdk/projects/${projectId}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
     assert.equal(http.getInstructions(), INSTRUCTIONS)
     assert.match((await http.callTool({ name: 'guide', arguments: { topic: 'requests' } })).content[0].text, /^# Work through what was asked in Miraleaf/)
+    const [guide] = (await http.listResources()).resources
+    assert.equal(guide.uri, 'miraleaf://guide')
+    assert.deepEqual((await http.listResourceTemplates()).resourceTemplates, [])
+    assert.equal((await http.readResource({ uri: guide.uri })).contents[0].text, guideIndex)
+    await assert.rejects(http.readResource({ uri: 'miraleaf://other' }), /Unknown Miraleaf resource/)
     const prompts = (await http.listPrompts()).prompts
     assert.deepEqual(prompts.map(prompt => prompt.name), NAMES)
     assert.deepEqual([prompts[2].title, prompts[2].description, prompts[2].arguments], ['Find a source and cite it', playbooks[2].when, [{ name: 'request', description: 'What you want, in your own words (optional).', required: false }]])
@@ -98,6 +103,8 @@ test('guide: over HTTP, as MCP prompts, through the stdio server and the command
     await stdio.connect(new StdioClientTransport({ command: process.execPath, args: [sdkFile, 'mcp'], env: { ...process.env, ...env } }))
     assert.deepEqual((await stdio.listPrompts()).prompts.map(prompt => prompt.name), NAMES)
     assert.match((await stdio.getPrompt({ name: 'library' })).messages[0].content.text, /library_import/)
+    assert.deepEqual((await stdio.listResources()).resources, [guide])
+    assert.equal((await stdio.readResource({ uri: guide.uri })).contents[0].text, guideIndex)
     const tools = (await stdio.listTools()).tools.map(tool => tool.name)
     assert.ok(tools.includes('guide') && LOCAL_TOOL_NAMES.every(name => tools.includes(name)))
     await stdio.close()
