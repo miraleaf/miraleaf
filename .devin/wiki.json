@@ -1,0 +1,57 @@
+{
+  "repo_notes": [
+    {
+      "content": "Use the public community edition at the indexed commit. Link each workflow to its implementation and tests. Distinguish the editable Visual view and LaTeX source from the final PDF, which is compiled on a user's computer. Use fictional examples and no credentials."
+    }
+  ],
+  "pages": [
+    {
+      "title": "Start here",
+      "purpose": "Follow a paper from import or a template through co-author editing, review and export. Map the browser, server, desktop app and optional agents using README.md and docs/ARCHITECTURE.md."
+    },
+    {
+      "title": "Self-host with Docker Compose",
+      "purpose": "Cover the first administrator, data volumes, public URL, reverse proxy, TLS, WebSockets, backup and upgrades using docs/SELF_HOSTING.md, docker-compose.yml and test/self-host-smoke.mjs."
+    },
+    {
+      "title": "Access and storage",
+      "parent": "Self-host with Docker Compose",
+      "purpose": "Trace account, membership and token checks in lib/auth.mjs and lib/app.mjs. Explain what lives in SQLite, content-addressed blobs and local storage using lib/store.mjs and lib/blobs.mjs."
+    },
+    {
+      "title": "Write together in LaTeX",
+      "purpose": "Trace two authors typing on the same page through web/src/visual/live.js, lib/collab.mjs and shared/paper-collab.js. Explain reconnects, persistence, comments and proposals with e2e/collab.spec.mjs."
+    },
+    {
+      "title": "Page layout and source fidelity",
+      "parent": "Write together in LaTeX",
+      "purpose": "Follow a visual edit back to its LaTeX range. Cover pagination, math, figures, supported commands and fallbacks with shared/texdoc.js, web/src/visual/engine.js and docs/VISUAL.md."
+    },
+    {
+      "title": "References and the browser clipper",
+      "parent": "Write together in LaTeX",
+      "purpose": "Trace capture, shared metadata, local PDF access and citation insertion into a project bibliography using docs/LIBRARY.md, extension/ and lib/bibliography.mjs."
+    },
+    {
+      "title": "Connect an agent over MCP",
+      "purpose": "Start with the registry endpoint, OAuth consent and project selection. Explain tool discovery, proposal review, scope and revocation from server.json, docs/SDK.md, lib/oauth.mjs, lib/agent/external.mjs and test/oauth.test.mjs."
+    },
+    {
+      "title": "Review, revisions and evidence",
+      "parent": "Connect an agent over MCP",
+      "purpose": "Distinguish built-in review from external agent requests. Cover claim checks, response letters and the AI use record with docs/REVIEWER.md, docs/REVISION.md, docs/ONTOLOGY.md and docs/SUBMISSION.md."
+    },
+    {
+      "title": "Desktop compilation and export",
+      "purpose": "Explain local TeX setup, build manifests, optional PDF sharing and editable exports from desktop/compiler.mjs, lib/builds.mjs, docs/DESKTOP.md and docs/EXPORT.md."
+    },
+    {
+      "title": "iPhone and iPad",
+      "purpose": "Trace the native client, shared document model, real-time editing and sync using docs/IOS.md, ios/core/ and ios/Miraleaf/Core/."
+    },
+    {
+      "title": "Contribute and test",
+      "purpose": "Give a local contributor setup, test selection and reproducible bug report. Cover adding a template or an agent plugin with .github/CONTRIBUTING.md, .github/workflows/ci.yml, docs/TEMPLATES.md and agent/plugins/."
+    }
+  ]
+}

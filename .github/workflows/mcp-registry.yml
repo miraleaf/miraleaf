@@ -6,6 +6,8 @@ on:
     paths: [server.json]
   workflow_dispatch:
 
+permissions: {}
+
 concurrency:
   group: mcp-registry
   cancel-in-progress: false
