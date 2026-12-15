@@ -69,6 +69,25 @@ test('what an archive leaves out, and what it says about it', async () => {
   await assert.rejects(importArchive(Buffer.from('not a zip')), error => error.status === 400)
 })
 
+test('archive imports require nonempty bytes and at most one project name', async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const author = client(app.base)
+  await author.register('archive-review@example.com', 'Author')
+  const endpoint = '/api/projects/import'
+  const headers = { 'content-type': 'application/zip' }
+  const zip = pack({ 'main.tex': paper('Sample') })
+  const before = (await author.get('/api/projects')).data.map(p => p.id)
+  assert.equal((await author.post(endpoint, {}, { 'content-type': 'application/json' })).status, 400)
+  assert.equal((await author.post(endpoint, Buffer.alloc(0), headers)).status, 400)
+  assert.equal((await author.post(endpoint + '?name=Draft&name=Final', zip, headers)).status, 400)
+  assert.deepEqual((await author.get('/api/projects')).data.map(p => p.id), before)
+
+  const imported = await author.post(endpoint, zip, headers)
+  assert.equal(imported.status, 201)
+  assert.equal(imported.data.projects[0].name, 'Imported project')
+})
+
 test('uploading an archive: a wrapped project, several projects, their engines', { timeout: 60_000 }, async () => {
   const app = await boot()
   try {
