@@ -1,5 +1,12 @@
 # Miraleaf release notes
 
+## Community edition v0.1.1 · 2026-12-15
+
+- **Table editing.** When you select text or start typing just after clicking a cell, the editor keeps your selection instead of moving the cursor back to the click.
+- **Project imports.** Miraleaf rejects empty uploads and repeated project name parameters before unpacking a ZIP.
+- **Citing Miraleaf.** Copy a software citation from GitHub or add the optional [Written with Miraleaf badge](README.md#cite-and-share) to your paper’s repository.
+- **Agent setup.** Find Miraleaf in the [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf) and [check your connection](docs/SDK.md#check-the-hosted-mcp-connection).
+
 ## Community edition v0.1.0 · 2026-12-14
 
 ### Try it

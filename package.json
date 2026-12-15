@@ -1,6 +1,6 @@
 {
   "name": "miraleaf",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open-source, self-hostable collaborative LaTeX editor with a DeepSeek Harness research agent and an experiment–code–paper ontology.",
   "private": true,
   "license": "AGPL-3.0-only",

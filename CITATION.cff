@@ -13,8 +13,8 @@ abstract: >-
 repository-code: "https://github.com/miraleaf/miraleaf"
 url: "https://miraleaf.lunemira.com"
 license: AGPL-3.0-only
-version: "0.1.0"
-date-released: 2026-12-14
+version: "0.1.1"
+date-released: 2026-12-15
 keywords:
   - LaTeX
   - scientific writing
