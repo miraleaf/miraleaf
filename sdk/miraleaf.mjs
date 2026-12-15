@@ -849,8 +849,10 @@ const CALL_BUDGET = 40_000
 const LOCAL_TOOLS = [
   {
     name: 'library_fulltext_search',
+    title: 'Search local library PDFs',
+    annotations: { readOnlyHint: true, destructiveHint: false },
     description: 'Search inside the PDFs of the library that are on this computer: every term must occur in the paper. Answers with the papers (id, citation key) and, for each, the pages that say most with the passage. Use it to find where a saved paper says something; library_search finds by title, notes and tags. PDFs not read yet are read first, as far as time allows.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 } }, required: ['query'] },
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Search terms that must all occur in the local PDF.' }, limit: { type: 'integer', description: 'Maximum number of matching papers to return.', minimum: 1, maximum: 50 } }, required: ['query'] },
     async run(local, { query, limit }) {
       const progress = await local.index({ references: false, budgetMs: CALL_BUDGET })
       const found = await local.search(query, { limit })
@@ -859,8 +861,10 @@ const LOCAL_TOOLS = [
   },
   {
     name: 'library_pdf_text',
+    title: 'Read local PDF text',
+    annotations: { readOnlyHint: true, destructiveHint: false },
     description: 'The text of a library item\'s PDF on this computer, page by page ("--- p. N ---"), and the file\'s path (open it yourself if you read PDFs). `pages` such as "3-5" picks pages; without it the text starts at page 1 and stops at about 60 000 characters, saying where.',
-    inputSchema: { type: 'object', properties: { item_id: { type: 'string' }, pages: { type: 'string' } }, required: ['item_id'] },
+    inputSchema: { type: 'object', properties: { item_id: { type: 'string', description: 'Library item ID returned by library_search or library_fulltext_search.' }, pages: { type: 'string', description: 'One-based page number or inclusive range, for example 3-5. Omit to start at page 1.' } }, required: ['item_id'] },
     async run(local, { item_id, pages }) {
       const paper = await local.text(item_id)
       if (!paper) return { error: `the PDF of this item is not on this computer (${local.dir})` }
@@ -880,14 +884,18 @@ const LOCAL_TOOLS = [
   },
   {
     name: 'library_index',
+    title: 'Index local library PDFs',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description: 'Read the library\'s PDFs on this computer: their text (what library_fulltext_search looks in) and, for papers whose reference list is not stored yet, the reference list (what library_network joins papers by). Works for about 40 seconds a call: call again while `remaining` or `referenceListsRemaining` is above 0.',
     inputSchema: { type: 'object', properties: {} },
     async run(local) { return local.index({ budgetMs: CALL_BUDGET }) },
   },
   {
     name: 'library_import',
+    title: 'Import local PDFs into library',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: 'Bring PDF files on this computer into the library: `path` is a PDF or a folder of them. Each is kept in the local PDF folder, saved as an item (identified by the arXiv stamp or DOI on its first page when it has one, else named after the file — complete it with library_update) and its reference list is stored. A PDF already there is skipped. Works for about 40 seconds a call and says how many are left.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' }, collection_id: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }, required: ['path'] },
+    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Path on this computer to a PDF file or a folder of PDFs.' }, collection_id: { type: 'string', description: 'ID of the destination library collection.' }, tags: { type: 'array', description: 'Tags to add to each newly imported library item.', items: { type: 'string' } } }, required: ['path'] },
     async run(local, { path: target, collection_id, tags }) { return importPdfs(local, [target], { collectionId: collection_id, tags, budgetMs: CALL_BUDGET }) },
   },
 ]

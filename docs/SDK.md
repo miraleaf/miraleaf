@@ -31,6 +31,18 @@ A token never has more than its owner's role: a viewer's token reads and comment
 
 In the app: the plug at the top of a project's Agent panel opens *Connect an agent* (`web/src/components/ConnectAgent.jsx`). It makes an `agent` token bound to that project, gives what to paste for Claude Code, Codex or any MCP client (and, with *PDFs on this computer* ticked, the form that runs the one-file client), and shows the token as connected once the agent has called with it. The page people are sent to is `/help/agents` (`web/src/pages/Help.jsx`, text in `web/src/help/agents.js`, both languages, readable signed out): how to connect, what to say, where the results are, what to do when something fails. Its *Community* links come from `MIRALEAF_WEBSITE_URL` and `MIRALEAF_DISCORD_URL` (an empty value hides one).
 
+### Optional public tool descriptions
+
+With `MIRALEAF_PUBLIC_MCP_CATALOG=on`, a directory can send an unauthenticated JSON-RPC `tools/list` request to `POST /api/sdk/mcp` to read the static tool schemas for an editor with a project-bound agent grant. The default is off. The catalog contains no project records, user settings or prompts. Authenticated clients still receive the list for their actual role and scope. Initialization, tool execution and all project-specific endpoints require sign-in.
+
+Once connected, clients can use `resources/list` and `resources/read` to read the workflow index at `miraleaf://guide`. It reflects the same rules and playbooks as the signed-in `guide` tool. The stdio bridge also describes its four local PDF tools. Those tools run on the client computer and are absent from the remote catalog.
+
+### Glama health checks
+
+1. In the connector's **Admin** tab, choose the domain or endpoint you control. Serve the public JSON Glama provides at the exact HTTPS URL it shows. Keep the file available without authentication or redirects. Never include credentials in this file.
+2. After verification, open **Admin → Test Profile**, choose **OAuth 2.0** and authenticate a dedicated non-admin account with an empty project. Select that project and grant `agent` access. Keep real data out of this account.
+3. Check the timestamp of the next [Glama health check](https://glama.ai/mcp/faq). The optional public catalog alone does not authorize initialization. To retire a test profile, revoke the grant in the account settings and remove the profile.
+
 ### Check the hosted MCP connection
 
 1. Create an empty project with a dedicated test account. Keep real manuscripts and shared collections out of that account.
