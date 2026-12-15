@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Miraleaf in your research, please cite the version you used."
+type: software
+title: Miraleaf
+authors:
+  - name: Miraleaf contributors
+    website: "https://github.com/miraleaf/miraleaf/graphs/contributors"
+abstract: >-
+  Miraleaf is a self-hostable LaTeX editor for writing research papers
+  together in real time. Co-authors can edit the typeset page, comment
+  on passages and review proposed edits while keeping standard LaTeX
+  source and BibTeX references.
+repository-code: "https://github.com/miraleaf/miraleaf"
+url: "https://miraleaf.lunemira.com"
+license: AGPL-3.0-only
+version: "0.1.0"
+date-released: 2026-12-14
+keywords:
+  - LaTeX
+  - scientific writing
+  - real-time collaboration
+  - self-hosting
+  - BibTeX
+  - Model Context Protocol

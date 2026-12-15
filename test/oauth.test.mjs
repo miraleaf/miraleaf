@@ -62,13 +62,13 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
     assert.equal((await fetch(`${app.base}/.well-known/oauth-protected-resource/elsewhere`)).status, 404)
   })
 
-  await t.test('an MCP client connects with nothing but the address', async () => {
+  const checkConnection = async (address, consent) => {
     const redirect = 'http://localhost:43123/callback'
-    const auth = provider(redirect, approve)
+    const auth = provider(redirect, consent)
     const first = new Client({ name: 'claude-code', version: '2.1.316' })
-    await assert.rejects(first.connect(new StreamableHTTPClientTransport(new URL(endpoint), { authProvider: auth })), error => error instanceof UnauthorizedError)
+    await assert.rejects(first.connect(new StreamableHTTPClientTransport(new URL(address), { authProvider: auth })), error => error instanceof UnauthorizedError)
     assert.ok(auth.kept.client?.client_id && auth.kept.code)
-    const transport = new StreamableHTTPClientTransport(new URL(endpoint), { authProvider: auth })
+    const transport = new StreamableHTTPClientTransport(new URL(address), { authProvider: auth })
     await transport.finishAuth(auth.kept.code)
     assert.match(auth.kept.tokens.access_token, /^ml_/)
     const mcp = new Client({ name: 'claude-code', version: '2.1.316' })
@@ -76,12 +76,15 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
     const tools = (await mcp.listTools()).tools.map(tool => tool.name)
     assert.ok(tools.includes('propose_edit') && !tools.includes('accept_proposal'), 'an agent token by default')
     await mcp.close()
-    // The token is the person's, named after the client, bound to the project the address named, and listed for revoking.
+    // The token is the person's, named after the client, bound to the selected project, and listed for revoking.
     const listed = (await alice.get('/api/tokens')).data.find(token => token.name === 'Claude Code')
     assert.deepEqual([listed.scope, listed.projectId], ['agent', projectId])
     await alice.del(`/api/tokens/${listed.id}`)
     assert.equal((await fetch(`${app.base}/api/sdk`, { headers: { authorization: `Bearer ${auth.kept.tokens.access_token}` } })).status, 401)
-  })
+  }
+  await t.test('an MCP client connects with nothing but the address', () => checkConnection(endpoint, approve))
+  await t.test('the registry endpoint offers project tools after choosing a project at consent', () =>
+    checkConnection(`${app.base}/api/sdk/mcp`, url => approve(url, { project_id: projectId })))
 
   await t.test('what is refused: other redirects, a wrong verifier, a code used twice, a refusal', async () => {
     const register = body => fetch(`${app.base}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

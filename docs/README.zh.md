@@ -2,6 +2,14 @@
 
 <h1 align="center">Miraleaf</h1>
 
+<p align="center">
+<a href="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/miraleaf/miraleaf/releases"><img alt="Community release" src="https://img.shields.io/github/v/release/miraleaf/miraleaf?filter=v%2A"></a>
+<a href="https://github.com/miraleaf/miraleaf/blob/main/LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-3B3FA6"></a>
+<a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf"><img alt="Official MCP Registry" src="https://img.shields.io/badge/MCP-Registry-3b3fa6?logo=modelcontextprotocol"></a>
+<a href="https://mcptry.com/servers/io.github.miraleaf/miraleaf"><img alt="mcptry" src="https://mcptry.com/badge/io.github.miraleaf/miraleaf"></a>
+</p>
+
 <p align="center"><b>在排版好的页面上，一起把论文写完。</b></p>
 
 <p align="center">Miraleaf 是可自托管的开源 LaTeX 编辑器。和合作者直接在页面上实时修改正文、公式和表格，保留标准 LaTeX 源码。</p>
@@ -35,6 +43,8 @@ docker compose up -d --build
 
 通过 MCP [接入 Claude Code 或 Codex](SDK.md#connecting-an-agent)，让它精简一段文字。在论文页面上对照原文，逐条决定是否采纳。
 
+[MCP 接入指南](https://miraleaf.lunemira.com/help/agents) · [Gemini CLI](SDK.md#gemini-cli)
+
 [![AI 协作：选中交给 Agent、评论交给 AI、接入你自己的 Agent、投稿前先审一轮](images/demo/ai.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-ai-zh#ai)
 
 ## 从阅读到引用
@@ -61,6 +71,21 @@ docker compose up -d --build
 欢迎[反馈排版问题](https://github.com/miraleaf/miraleaf/issues/new?template=bug.yml)、[制作模板](TEMPLATES.md)或[扩展 Agent](SDK.md#agent-plugins)。请用虚构示例复现问题，保护未发表的研究。
 
 [贡献指南与 CLA](../.github/CONTRIBUTING.md) · [路线图](ROADMAP.md) · [架构](ARCHITECTURE.md)
+
+<details>
+<summary>引用 Miraleaf 或在论文仓库中添加徽章</summary>
+
+在 GitHub 仓库首页点击 **Cite this repository** 可复制 BibTeX 或 APA 格式的[软件引用信息](../CITATION.cff)。
+
+用 Miraleaf 写了论文？如果愿意，可以把下面这行 Markdown 复制到论文仓库的 README 中。
+
+[![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
+
+```markdown
+[![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
+```
+
+</details>
 
 ## 许可证
 

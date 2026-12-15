@@ -31,6 +31,15 @@ A token never has more than its owner's role: a viewer's token reads and comment
 
 In the app: the plug at the top of a project's Agent panel opens *Connect an agent* (`web/src/components/ConnectAgent.jsx`). It makes an `agent` token bound to that project, gives what to paste for Claude Code, Codex or any MCP client (and, with *PDFs on this computer* ticked, the form that runs the one-file client), and shows the token as connected once the agent has called with it. The page people are sent to is `/help/agents` (`web/src/pages/Help.jsx`, text in `web/src/help/agents.js`, both languages, readable signed out): how to connect, what to say, where the results are, what to do when something fails. Its *Community* links come from `MIRALEAF_WEBSITE_URL` and `MIRALEAF_DISCORD_URL` (an empty value hides one).
 
+### Check the hosted MCP connection
+
+1. Create an empty project with a dedicated test account. Keep real manuscripts and shared collections out of that account.
+2. In an OAuth-capable MCP client, add `https://miraleaf.lunemira.com/api/sdk/mcp` using Streamable HTTP. An initial `401` with a `WWW-Authenticate` header starts sign-in.
+3. Sign in, select the test project and grant `agent` access. Run `tools/list`. You should see `propose_edit` but no `accept_proposal`. If you only see library tools, reconnect and choose a project.
+4. For a one-time check, revoke the client under **Account → Access tokens** when finished. The old token will return `401`.
+
+To reproduce this locally after installing dependencies, run `node --test test/oauth.test.mjs`. The test uses a temporary server and checks discovery, consent, tool access and revocation without a hosted account.
+
 ### Without a token: OAuth
 
 An agent can also connect by the address alone (`lib/oauth.mjs`). The MCP endpoint answers an unauthenticated call with 401 and `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/api/sdk/projects/<id>/mcp"` (RFC 9728); the client reads the metadata there and at `/.well-known/oauth-authorization-server`, registers itself (`POST /oauth/register`, RFC 7591; public clients only, redirects to `http://localhost`, `127.0.0.1`, `[::1]` or `https`), and sends the person to `/oauth/authorize`, the consent page of the app (`web/src/pages/OAuthConsent.jsx`): who asks, what it may do (`agent` by default, or `full`), for which project (the one the address names, else one they choose or all). Allowing sends the browser back to the client with a code, which it exchanges at `POST /oauth/token` with its PKCE verifier (S256; a code works once, for ten minutes). What the client gets is an ordinary access token of the person's, named after the client, listed under Account → Access tokens and revoked there; it does not expire, so there is no refresh token.

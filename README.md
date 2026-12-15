@@ -2,6 +2,14 @@
 
 <h1 align="center">Miraleaf</h1>
 
+<p align="center">
+<a href="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/miraleaf/miraleaf/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/miraleaf/miraleaf/releases"><img alt="Community release" src="https://img.shields.io/github/v/release/miraleaf/miraleaf?filter=v%2A"></a>
+<a href="https://github.com/miraleaf/miraleaf/blob/main/LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-3B3FA6"></a>
+<a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf"><img alt="Official MCP Registry" src="https://img.shields.io/badge/MCP-Registry-3b3fa6?logo=modelcontextprotocol"></a>
+<a href="https://mcptry.com/servers/io.github.miraleaf/miraleaf"><img alt="mcptry" src="https://mcptry.com/badge/io.github.miraleaf/miraleaf"></a>
+</p>
+
 <p align="center"><b>Write on the laid-out page. Together.</b></p>
 
 <p align="center">Miraleaf is an open-source LaTeX editor you can host yourself. Write with co-authors in real time. Edit text, equations and tables directly on the page and keep standard LaTeX source.</p>
@@ -35,7 +43,7 @@ Open the [local demo](http://localhost:3000/demo) or [create the first account](
 
 [Connect Claude Code or Codex](docs/SDK.md#connecting-an-agent) over MCP. Ask for a shorter paragraph, compare the proposed edits with your draft and accept only the changes you want.
 
-[Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf) · [MCP setup guide](https://miraleaf.lunemira.com/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
+[MCP setup guide](https://miraleaf.lunemira.com/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
 
 [![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-ai#ai)
 
@@ -63,6 +71,21 @@ Highlight a passage in a PDF, save a note and [cite the paper](docs/LIBRARY.md#c
 [Report a layout issue](https://github.com/miraleaf/miraleaf/issues/new?template=bug.yml), [build a template](docs/TEMPLATES.md) or [extend an agent](docs/SDK.md#agent-plugins). Please use invented examples to keep unpublished research private.
 
 [Contributing and CLA](.github/CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
+
+<details>
+<summary>Cite Miraleaf or add a badge to your paper’s repository</summary>
+
+Choose **Cite this repository** on GitHub to copy the [software citation](CITATION.cff) in BibTeX or APA format.
+
+Wrote your paper in Miraleaf? You can add this optional badge to your paper’s README.
+
+[![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
+
+```markdown
+[![Written with Miraleaf](https://img.shields.io/badge/Written_with-Miraleaf-3B3FA6)](https://github.com/miraleaf/miraleaf)
+```
+
+</details>
 
 ## License
 
