@@ -1,5 +1,19 @@
 # Miraleaf release notes
 
+## Community edition v0.2.0 · 2026-12-16
+
+### From a research question to a citation
+
+- **Set up a private research feed.** Describe your interests in one sentence, refine the schedule in conversation, then confirm. Check source update times, your time zone and estimated model usage before the first scan.
+- **Read the shortlist.** Compare recommendations with their sources and available figures. The first scan screens up to 60 papers. Later scans skip previously screened versions, including rejected papers, unless a substantive change warrants another look.
+- **Build a shared reading list.** Star privately or save selected papers to a collection. Preview folders and filenames before importing a batch. Return to the collection from a writing project to cite a paper with co-authors.
+
+[Research feed setup guide (中文)](docs/SUBSCRIPTIONS.zh.md) · [Library and citations](docs/LIBRARY.md)
+
+### Upgrading
+
+[Back up your data](docs/SELF_HOSTING.md#backups-and-upgrades) before rebuilding the web application and server. The database adds tables for private feeds, scan history and figures. Model-assisted planning and screening use the server's configured AI provider. The desktop app and browser extension keep their own versions.
+
 ## Community edition v0.1.0 · 2026-12-14
 
 ### Try it

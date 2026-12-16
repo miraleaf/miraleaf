@@ -77,7 +77,7 @@ test('site identity is escaped in HTML and JSON-LD, downloads and IndexNow requi
 
 test('workspace links still boot without reflecting secrets. Unknown routes and missing assets return 404', async t => {
   const get = await serve(t)
-  for (const route of ['/login', '/signup', '/project/hidden-id', '/invite/hidden-id', '/library', '/library/connect',
+  for (const route of ['/login', '/signup', '/project/hidden-id', '/invite/hidden-id', '/library', '/library/connect', '/subscriptions?feed=hidden-id',
     '/library/read/hidden-id', '/account', '/oauth/authorize?state=hidden-id']) {
     const response = await get(route)
     assert.equal(response.status, 200, route)

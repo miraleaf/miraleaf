@@ -20,6 +20,7 @@ import { Account } from './pages/Account.jsx'
 import { Project } from './pages/Project.jsx'
 import { ConnectClipper, Library } from './pages/Library.jsx'
 import { Reader } from './pages/Reader.jsx'
+import { Subscriptions } from './pages/Subscriptions.jsx'
 import { Help } from './pages/Help.jsx'
 import { OAuthConsent } from './pages/OAuthConsent.jsx'
 import './interface.css'
@@ -131,6 +132,7 @@ function App() {
   else if (path === '/library/connect') page = <ConnectClipper me={me} config={config} />
   else if (path.startsWith('/library/read/')) page = <Reader key={path.split('/')[3]} itemId={path.split('/')[3]} me={me} config={config} />
   else if (path.startsWith('/library')) page = <Library me={me} config={config} drafts={libraryDrafts} setDrafts={setLibraryDrafts} libraryView={libraryView} />
+  else if (path === '/subscriptions' || path === '/subscriptions/') page = <Subscriptions me={me} config={config} />
   else if (path.startsWith('/account')) page = <Account me={me} config={config} onSignOut={signOut} onChange={refresh} />
   else page = <Dashboard draft={demoDraft} me={me} config={config} onSignOut={signOut} />
 

@@ -11,7 +11,13 @@ export function Modal({ label, onClose, children }) {
   }, [])
   return (
     <dialog ref={ref} aria-label={label} className="modal-backdrop"
-      onCancel={event => { event.stopPropagation(); event.preventDefault(); onClose() }}
+      onCancel={event => {
+        // 文件选择器也会发出冒泡的 cancel，不能因此关闭外层对话框。
+        if (event.target !== event.currentTarget) return
+        event.stopPropagation()
+        event.preventDefault()
+        onClose()
+      }}
       onClick={event => { if (event.target === event.currentTarget) onClose() }}>
       {children}
     </dialog>

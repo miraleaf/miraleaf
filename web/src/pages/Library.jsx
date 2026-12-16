@@ -21,6 +21,7 @@ import { LibraryTable } from '../components/library/LibraryTable.jsx'
 import { SideFilters } from '../components/library/SideFilters.jsx'
 import { CiteCard } from '../components/library/CiteCard.jsx'
 import { BulkBar } from '../components/library/BulkBar.jsx'
+import { BatchCollect } from '../components/library/BatchCollect.jsx'
 import { SMART, SORTS, searchText } from '../components/library/status.js'
 import './library-import.css'
 import './library.css'
@@ -118,11 +119,13 @@ export function Library({ me, config, drafts, setDrafts, libraryView }) {
   }
   const [smart, setSmart] = useState(saved.smart ?? '') // one of the sidebar's ready-made filters: recent, preprint, incomplete, untagged
   const [tag, setTag] = useState(saved.tag ?? '')
+  const [folder, setFolder] = useState(saved.folder ?? '')
   const [checked, setChecked] = useState(() => new Set())
   const importInput = useRef(null)
   const addInput = useRef(null)
-  const filtered = Boolean(query || smart || tag || kind)
+  const filtered = Boolean(query || smart || tag || kind || folder)
   function resetFilters() {
+    setFolder('')
     setQuery('')
     setSmart('')
     setTag('')
@@ -174,11 +177,11 @@ export function Library({ me, config, drafts, setDrafts, libraryView }) {
   const visible = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
     const compare = SORTS[sort] ?? SORTS.added
-    return items.filter((item, i) => (!kind || item.kind === kind) && (!smart || SMART[smart](item)) && (!tag || item.tags?.includes(tag)) && terms.every(term => index[i].includes(term)))
+    return items.filter((item, i) => (!folder || item.folder === folder) && (!kind || item.kind === kind) && (!smart || SMART[smart](item)) && (!tag || item.tags?.includes(tag)) && terms.every(term => index[i].includes(term)))
       .sort(reversed ? (a, b) => compare(b, a) : compare)
-  }, [items, query, kind, smart, tag, sort, reversed, index])
+  }, [items, query, kind, smart, tag, folder, sort, reversed, index])
   function read(id) {
-    libraryView.current = { user: me.user.id, collection: current, id, query, kind, smart, tag, reversed, view, top: window.scrollY }
+    libraryView.current = { user: me.user.id, collection: current, id, query, kind, smart, tag, folder, reversed, view, top: window.scrollY }
     navigate(`/library/read/${id}`, { fromLibrary: true })
   }
   useEffect(() => {
@@ -298,6 +301,14 @@ export function Library({ me, config, drafts, setDrafts, libraryView }) {
   return (
     <div className="page library-page">
       <Header me={me} config={config} />
+      {collectionDialog === 'batch' && collection && <BatchCollect collection={collection} items={items} onClose={() => setCollectionDialog(null)}
+        onSaved={async results => {
+          setCollectionDialog(null)
+          resetFilters()
+          const added = results.filter(r => r.created).length
+          setNotice(t('batchNew') + ' ' + added + ' · ' + t('batchMerged') + ' ' + (results.length - added))
+          await Promise.all([loadItems(), loadCollections()]).catch(e => setError(e.message))
+        }} />}
       {collectionDialog === 'rename' && collection && <NameDialog label={t('rename')} action={t('libSave')} initial={collection.name}
         onClose={() => setCollectionDialog(null)} onSave={async name => { await patch(`/api/library/collections/${current}`, { name }); await loadCollections() }} />}
       {collectionDialog === 'delete' && collection && <ConfirmAction title={t('libDeleteCollection').replace('{name}', collection.name)}
@@ -335,7 +346,7 @@ export function Library({ me, config, drafts, setDrafts, libraryView }) {
                 <div className="row gap-s"><button className="primary small">{t('create')}</button><button type="button" className="ghost small" onClick={() => setNewCollection(null)}>{t('cancel')}</button></div>
               </form>
             )}
-          {collection && <SideFilters items={items} smart={smart} tag={tag} onSmart={setSmart} onTag={setTag} />}
+          {collection && <SideFilters items={items} smart={smart} tag={tag} folder={folder} onFolder={setFolder} onSmart={setSmart} onTag={setTag} />}
           <span className="grow" />
           {bridge?.library && <DesktopStore onChange={loadItems} />}
           {bridge?.library?.zoteroOpen && collection && <ZoteroImport collection={collection} canEdit={canEdit} onChange={async () => { await Promise.all([loadItems(), loadCollections()]) }} />}
@@ -355,6 +366,7 @@ export function Library({ me, config, drafts, setDrafts, libraryView }) {
                 {!collection.personal && <button className="small" title={t('libShareHint')} onClick={() => setShowMembers(value => !value)}><Users size={14} />{t('share')}</button>}
                 {canEdit && (
                   <>
+                    <button className="small" disabled={busy} onClick={() => setCollectionDialog('batch')}><Folder size={14}/>{t('libBatch')}</button>
                     <button className="small" disabled={busy} title="RIS · EndNote · PubMed (.nbib) · BibTeX" onClick={() => importInput.current?.click()}><FileUp size={14} />{t('libImport')}</button>
                     <input ref={importInput} className="library-import-file" type="file" accept={IMPORT_TYPES} hidden onChange={event => { const [file] = event.target.files; event.target.value = ''; importFile(file) }} />
                   </>
@@ -401,6 +413,7 @@ export function Library({ me, config, drafts, setDrafts, libraryView }) {
                 {t(value ? `libKind_${value}` : 'libAll')}
               </button>
             ))}
+            {folder && <button className="chip accent lib-active-filter" onClick={() => setFolder('')}>{folder} <X size={11}/></button>}
             {(smart || tag) && <button className="chip accent lib-active-filter" onClick={() => { setSmart(''); setTag('') }}>{tag || t(`libFilter${smart[0].toUpperCase()}${smart.slice(1)}`)} <X size={11} /></button>}
             {filtered && <button className="ghost small" onClick={resetFilters}>{t('uxReset')}</button>}
           </div>
@@ -438,7 +451,7 @@ function ItemDetail({ onRead, compact, onClose, draft, updateDraft, item, items,
   const { t } = useI18n()
   const initial = {
     kind: item.kind, title: item.title, authors: (item.authors ?? []).join('; '), date: item.date ?? '', venue: item.venue ?? '',
-    url: item.url ?? '', tags: (item.tags ?? []).join(', '), note: item.note ?? '',
+    url: item.url ?? '', tags: (item.tags ?? []).join(', '), note: item.note ?? '', folder: item.folder ?? '',
     type: item.type ?? '', publisher: item.publisher ?? '', volume: item.volume ?? '', issue: item.issue ?? '', pages: item.pages ?? '', place: item.place ?? '', edition: item.edition ?? '',
   }
   const form = { ...initial, ...draft }
@@ -467,6 +480,7 @@ function ItemDetail({ onRead, compact, onClose, draft, updateDraft, item, items,
       await followIdentity(await patch(`/api/library/items/${item.id}`, {
         kind: form.kind, title: form.title.trim(), authors: form.authors.split(/[;；\n]/).map(name => name.trim()).filter(Boolean),
         date: form.date.trim(), venue: form.venue.trim(), url: form.url.trim(),
+        folder: form.folder.trim(),
         tags: form.tags.split(/[,，\n]/).map(tag => tag.trim().replace(/^#/, '')).filter(Boolean), note: form.note,
         // Only a paper has a type and what goes with it; an empty value clears the field.
         ...(form.kind === 'paper' ? { type: form.type, publisher: form.publisher.trim(), volume: form.volume.trim(), issue: form.issue.trim(), pages: form.pages.trim(), place: form.place.trim(), edition: form.edition.trim() } : {}),
@@ -565,6 +579,8 @@ function ItemDetail({ onRead, compact, onClose, draft, updateDraft, item, items,
       )}
       <ClippedContent item={item} />
       <label>{t('libTags')}<input value={form.tags} readOnly={readOnly} placeholder="nlp, agents" onChange={event => set('tags', event.target.value)} /></label>
+      <label>{t('libFolder')}<input list="library-folders" value={form.folder} maxLength={80} readOnly={readOnly} onChange={event => set('folder', event.target.value)} /></label>
+      <datalist id="library-folders">{[...new Set(items.map(i => i.folder).filter(Boolean))].map(name => <option key={name} value={name}/>)}</datalist>
       <label>{t('libNote')}<textarea rows={4} value={form.note} readOnly={readOnly} onChange={event => set('note', event.target.value)} /></label>
       {canEdit && (
         <div className="library-save">

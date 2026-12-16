@@ -231,3 +231,18 @@ button.lib-th:hover { color: var(--ink); background: none; }
 .clip-guide code { overflow-wrap: anywhere; color: var(--leaf); font-size: 12px; }
 .library-detail .library-quote, .reader-clip .library-quote { white-space: pre-line; overflow-wrap: anywhere; }
 .clip-links a { overflow-wrap: anywhere; display: block; padding-top: 6px; }
+
+.batch-collect.modal { width: min(740px,96vw); max-height: 92dvh; overflow-y: auto; }
+.batch-collect textarea { line-height: 1.65; resize: vertical; min-height: 120px; }
+.batch-preview { min-height: min(230px,35dvh); max-height: 52dvh; min-width: 0; overflow: auto; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 10px; }
+.batch-preview section > div:first-child { position: sticky; top: 0; background: var(--leaf-soft); color: var(--leaf); padding: 8px 12px; }
+.batch-preview section > div:first-child input.grow { background: #ffffffbb; color: var(--leaf); font-weight: 550; }
+.batch-entry { padding: 9px 12px 9px 20px; border-top: 1px solid var(--line); }
+.batch-entry input.batch-title { border: 0; padding: 4px 0; width: 100%; text-overflow: ellipsis; font-weight: 550; }
+.batch-entry small { color: var(--ink-3); display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.batch-entry small a { color: inherit; }
+.batch-collect small { font-size: 12px; line-height: 1.6; }
+@media (max-width: 600px) {
+  .batch-collect.modal { padding: 15px; }
+  .batch-collect button { padding-inline: 8px; }
+}

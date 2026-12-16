@@ -295,8 +295,16 @@ test('import and compare references, switch items without losing notes, save on 
   await page.goto('/')
   await sample(page)
   await tool(page, 'refs')
-  await paper(page).click()
-  await page.keyboard.press('End')
+  // Use the paragraph boundary on every platform. End scrolls the page on macOS.
+  const atEnd = async () => {
+    await paper(page).click({ position: { x: 12, y: 8 } })
+    await paper(page).evaluate(node => {
+      node.focus()
+      getSelection().selectAllChildren(node)
+      getSelection().collapseToEnd()
+    })
+  }
+  await atEnd()
   const entry = page.locator('.refs-item').filter({ hasText: 'Card wing designs' })
   const before = await paper(page).innerText()
   await page.route('**/bibliography/import', route => route.fulfill({ status: 503, json: { error: 'Import failed' } }), { times: 1 })
@@ -310,20 +318,21 @@ test('import and compare references, switch items without losing notes, save on 
   const key = (await entry.locator('.refs-tag.ok').innerText()).split('×')[0].trim()
   // A slow lookup should not type into a different spot if the author kept working.
   const second = page.locator('.refs-item').filter({ hasText: 'Wind tunnel fin shapes' })
-  await paper(page).click()
-  await page.keyboard.press('End')
+  await atEnd()
   let release
   const gate = new Promise(resolve => { release = resolve })
   await page.route('**/bibliography/import', async route => { await gate; await route.continue() }, { times: 1 })
   const request = page.waitForRequest('**/bibliography/import')
   await button(second, 'Cite').click()
   await request
-  await page.keyboard.press('Home')
+  await paper(page).evaluate(node => {
+    getSelection().selectAllChildren(node)
+    getSelection().collapseToStart()
+  })
   release()
   await expect(second.locator('.refs-note')).toContainText('cursor moved')
   await expect(second.locator('.refs-tag.ok')).toHaveText('flock')
-  await paper(page).click()
-  await page.keyboard.press('End')
+  await atEnd()
   await page.keyboard.type(' \\cite{flock')
   await expect(page.locator('.vx-suggest .on')).toContainText('Wind tunnel fin shapes')
   // A second client changes another section while the completion menu is open.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Rss } from 'lucide-react'
 import { zipSync } from 'fflate'
 import { CircleHelp, FolderKanban, Library, Settings2, Star, Users, LayoutTemplate, FileText, Search, X, ChevronDown, ChevronUp, ArrowRight, BookOpen, Briefcase, Copy, FileUp, FlaskConical, GraduationCap, LogOut, Plus, Trash2, Trophy } from 'lucide-react'
 import { api, connectPersonEvents, del, get, post, relativeTime } from '../api.js'
@@ -20,7 +21,8 @@ const GROUPS = {
 
 export function Header({ me, config, children, title }) {
   const { t } = useI18n()
-  const section = location.pathname.startsWith('/account') ? 'account' : location.pathname.startsWith('/library') ? 'library' : 'projects'
+  const section = location.pathname.startsWith('/account') ? 'account' : location.pathname.startsWith('/library') ? 'library'
+    : location.pathname.startsWith('/subscriptions') ? 'subscriptions' : 'projects'
   const pageTitle = title || t(section)
   useEffect(() => {
     document.title = `${pageTitle} · ${config.siteName}`
@@ -32,8 +34,8 @@ export function Header({ me, config, children, title }) {
         <span className="brand-mark" /><span className="brand-name serif">{config.siteName}</span>
       </a>
       <nav className="topnav">
-        <button aria-current={location.pathname === '/' ? 'page' : undefined} className={`ghost small ${location.pathname === '/' ? 'active' : ''}`} onClick={() => navigate('/')}><FolderKanban size={16} />{t('projects')}</button>
-        <button aria-current={location.pathname.startsWith('/library') ? 'page' : undefined} className={`ghost small ${location.pathname.startsWith('/library') ? 'active' : ''}`} onClick={() => navigate('/library')}><Library size={16} />{t('library')}</button>
+        {[['projects', '/', FolderKanban, 'navWrite'], ['library', '/library', Library, 'navLibrary'], ['subscriptions', '/subscriptions', Rss, 'subscriptions']].map(([key, path, Icon, label]) =>
+          <button key={key} aria-current={section === key ? 'page' : undefined} className={`ghost small ${section === key ? 'active' : ''}`} onClick={() => navigate(path)}><Icon size={16} />{t(label)}</button>)}
       </nav>
       <div className="grow">{children}</div>
       <a className="button ghost help-trigger" title={t('agentHelpTitle')} aria-label={t('agentHelpTitle')} href="/help/agents" target="_blank" rel="noreferrer"><CircleHelp size={18} /></a>
