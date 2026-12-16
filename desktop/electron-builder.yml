@@ -16,7 +16,7 @@ mac:
       arch: [arm64, x64]
   sign:
     hardenedRuntime: true
-  # Signing and notarization run when CSC_LINK / APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID are set.
+  # Xcode handles Developer ID distribution and notarization separately.
   notarize: false
 dmg:
   artifactName: Miraleaf-${version}-mac-${arch}.${ext}

@@ -1,5 +1,10 @@
 # Miraleaf release notes
 
+## Desktop v0.1.5 · 2026-12-16
+
+- Local figure previews now work in papers that load `fontspec` or `unicode-math`. The preview renderer omits incompatible font setup while keeping TikZ and drawing commands. Full-paper compilation still uses the original document and engine.
+- The desktop app refreshes cached figure previews after the update. Existing server and TeX settings stay in place.
+
 ## Community edition v0.2.0 · 2026-12-16
 
 ### From a research question to a citation

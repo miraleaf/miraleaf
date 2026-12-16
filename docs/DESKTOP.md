@@ -21,7 +21,7 @@ Get the macOS or Windows installer from the [Miraleaf download page](https://mir
 | Windows, x64 | `Miraleaf-<version>-win-x64.exe` |
 | Windows, ARM | `Miraleaf-<version>-win-arm64.exe` |
 
-The builds are not signed by a publisher. On macOS, open the app the first time from Finder with right-click → *Open* (or *System Settings → Privacy & Security → Open Anyway*); on Windows, SmartScreen asks once: *More info → Run anyway*. To build them yourself, see *Develop and package* below.
+Check the release notes for signing details. On macOS, open the disk image and drag Miraleaf to Applications. On Windows, run the installer for your processor. Verify the SHA-256 on the download page before installing. To build locally, see *Develop and package* below.
 
 On first start the app asks for the server's address (*Server and TeX settings…*, ⌘, or Ctrl+,): your own instance's, or the hosted service's, which it offers. It then finds the TeX on the computer, or installs TinyTeX for you (below).
 
@@ -87,7 +87,7 @@ The app is built on Electron 45: macOS 13 or newer, 64-bit Windows 10 or newer. 
 
 The app icon is in `desktop/resources`: `icon.svg` (the site's logo), `icon.png` (1024 px, used for Windows and Linux; `rsvg-convert -w 1024 -h 1024 icon.svg -o icon.png`) and `icon.icns` (macOS, the same artwork on an 824 px tile).
 
-Releases: push a tag `desktop-v<version>`; `.github/workflows/desktop.yml` builds both platforms and attaches the installers to the release. Signing/notarization run when the `MAC_CERT_*`, `APPLE_*` and `WIN_CERT_*` secrets are set; without them the installers are unsigned (macOS Gatekeeper and Windows SmartScreen will warn). Point `MIRALEAF_DESKTOP_DOWNLOAD_URL` on the server at wherever you publish them.
+Push a tag named `desktop-v<version>` to stage the Windows installers in a draft release. Windows signing uses `WIN_CERT_P12_BASE64` and `WIN_CERT_PASSWORD` when configured. For macOS, distribute the matching archives through Xcode with Developer ID signing and notarization. Validate the stapled apps and attach both disk images to the draft. Verify the version, architecture and checksums of all four installers before publishing. Manual workflow artifacts are for testing only.
 
 ## Upgrading from Superleaf
 

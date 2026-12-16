@@ -1,9 +1,7 @@
 name: Desktop app
-# Builds the Miraleaf desktop installers (.dmg for macOS, .exe for Windows).
-# Push a tag like desktop-v0.1.0 to publish them on a GitHub release; run it
-# manually to get the installers as workflow artifacts (kept 3 days).
-# Tag builds skip the artifact upload: the release already holds the same
-# files, and duplicating them used up the org's Actions storage quota.
+# A tag stages Windows installers in a draft. Attach the Developer ID signed,
+# notarized macOS builds from Xcode before publishing. Manual runs build both
+# platforms for testing and only upload temporary workflow artifacts.
 on:
   push: { tags: ['desktop-v*'] }
   workflow_dispatch:
@@ -12,7 +10,7 @@ permissions:
 jobs:
   build:
     if: ${{ !startsWith(github.ref, 'refs/tags/desktop-v') }}
-    strategy: &platforms
+    strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
@@ -30,11 +28,8 @@ jobs:
           # Optional code signing. An empty CSC_LINK must not reach electron-builder (it is read as a path),
           # so the certificate is only exported when there is one; otherwise macOS gets an ad-hoc signature,
           # without which Apple Silicon refuses to start the app.
-          CERT: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_P12_BASE64 || secrets.WIN_CERT_P12_BASE64 }}
-          CERT_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_PASSWORD || secrets.WIN_CERT_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CERT: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_P12_BASE64 || matrix.os == 'windows-latest' && secrets.WIN_CERT_P12_BASE64 || '' }}
+          CERT_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_PASSWORD || matrix.os == 'windows-latest' && secrets.WIN_CERT_PASSWORD || '' }}
         run: |
           args=()
           if [ -n "$CERT" ]; then
@@ -54,21 +49,22 @@ jobs:
             desktop/dist/*.zip
             desktop/dist/*.exe
           if-no-files-found: error
-      - name: Attach to release
+      - name: Stage Windows installers in a draft
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          files: |
-            desktop/dist/*.dmg
-            desktop/dist/*.zip
-            desktop/dist/*.exe
+          draft: true
+          fail_on_unmatched_files: true
+          files: desktop/dist/*-win-*.exe
 
   # Only desktop release tags need permission to attach installers to a release.
   publish:
     if: startsWith(github.ref, 'refs/tags/desktop-v')
     permissions:
       contents: write
-    strategy: *platforms
+    strategy:
+      matrix:
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     defaults: { run: { working-directory: desktop } }
     steps: *installers
