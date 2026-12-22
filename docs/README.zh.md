@@ -20,6 +20,7 @@
 
 <p align="center">
 <a href="https://miraleaf.lunemira.com/?lang=zh&amp;ref=github-home-zh"><b>官网</b></a> ·
+<a href="https://discord.gg/v3PNeea8Uh"><b>Discord 社区</b></a> ·
 <a href="#快速开始"><b>用 Docker 部署</b></a> ·
 <a href="https://miraleaf.lunemira.com/download/">桌面端与插件</a> ·
 <a href="#引用与分享">引用与分享</a> ·

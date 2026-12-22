@@ -20,6 +20,7 @@
 
 <p align="center">
 <a href="https://miraleaf.lunemira.com/?lang=en&amp;ref=github-home"><b>Website</b></a> ·
+<a href="https://discord.gg/v3PNeea8Uh"><b>Discord</b></a> ·
 <a href="#quick-start"><b>Self-host with Docker</b></a> ·
 <a href="https://miraleaf.lunemira.com/download/">Desktop &amp; Clipper</a> ·
 <a href="#cite-and-share">Cite &amp; share</a> ·
