@@ -44,6 +44,18 @@ jobs:
             if [ "$RUNNER_OS" = macOS ]; then args+=(-c.mac.sign.identity=- -c.mac.sign.hardenedRuntime=false); fi
           fi
           npm run dist -- --publish never ${{ matrix.os == 'macos-latest' && '--mac' || '--win' }} "${args[@]}"
+      - name: Run the packaged desktop app
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            app=dist/win-unpacked/Miraleaf.exe
+          elif [ "$(uname -m)" = arm64 ]; then
+            app=dist/mac-arm64/Miraleaf.app/Contents/MacOS/Miraleaf
+          else
+            app=dist/mac/Miraleaf.app/Contents/MacOS/Miraleaf
+          fi
+          test -f "$app"
+          node scripts/ci-packaged-smoke.mjs "$app" startup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !startsWith(github.ref, 'refs/tags/desktop-v') }}
         with:
