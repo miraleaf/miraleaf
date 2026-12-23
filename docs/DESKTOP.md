@@ -2,7 +2,7 @@
 
 Miraleaf splits the work in two:
 
-| On the server (miraleaf.lunemira.com or self-hosted) | In the desktop app (macOS / Windows) |
+| On the server (miraleaf.org or self-hosted) | In the desktop app (macOS / Windows) |
 |---|---|
 | accounts, projects, files, Yjs collaboration | `latexmk` / pdfLaTeX / XeLaTeX / LuaLaTeX |
 | comments, proposals, history, ontology | the PDF you look at, with SyncTeX data |
@@ -12,7 +12,7 @@ Miraleaf splits the work in two:
 
 ## Download
 
-Get the macOS or Windows installer from the [Miraleaf download page](https://miraleaf.lunemira.com/download/). It lists the version and SHA-256 for each build. On [GitHub Releases](https://github.com/miraleaf/miraleaf/releases), look for a tag starting with `desktop-v`. Self-hosters can set `MIRALEAF_DESKTOP_DOWNLOAD_URL` to choose where the download button leads.
+Get the macOS or Windows installer from the [Miraleaf download page](https://miraleaf.org/download/). It lists the version and SHA-256 for each build. On [GitHub Releases](https://github.com/miraleaf/miraleaf/releases), look for a tag starting with `desktop-v`. Self-hosters can set `MIRALEAF_DESKTOP_DOWNLOAD_URL` to choose where the download button leads.
 
 | | File |
 |---|---|

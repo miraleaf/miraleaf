@@ -11,7 +11,7 @@ abstract: >-
   on passages and review proposed edits while keeping standard LaTeX
   source and BibTeX references.
 repository-code: "https://github.com/miraleaf/miraleaf"
-url: "https://miraleaf.lunemira.com"
+url: "https://miraleaf.org"
 license: AGPL-3.0-only
 version: "0.2.0"
 date-released: 2026-12-16

@@ -19,16 +19,16 @@
 <p align="center">Miraleaf is an open-source LaTeX editor you can host yourself. Write with co-authors in real time. Edit text, equations and tables directly on the page and keep standard LaTeX source.</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com/?lang=en&amp;ref=github-home"><b>Website</b></a> ·
+<a href="https://miraleaf.org/?lang=en&amp;ref=github-home"><b>Website</b></a> ·
 <a href="https://discord.gg/v3PNeea8Uh"><b>Discord</b></a> ·
 <a href="#quick-start"><b>Self-host with Docker</b></a> ·
-<a href="https://miraleaf.lunemira.com/download/">Desktop &amp; Clipper</a> ·
+<a href="https://miraleaf.org/download/">Desktop &amp; Clipper</a> ·
 <a href="#cite-and-share">Cite &amp; share</a> ·
 <a href="#contribute">Contribute</a> ·
 <a href="docs/README.zh.md">中文</a>
 </p>
 
-[![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-write#write)
+[![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.org/?lang=en&ref=github-write#write)
 
 ## Quick start
 
@@ -49,26 +49,26 @@ Open the [local demo](http://localhost:3000/demo) or [create the first account](
 
 [Connect Claude Code or Codex](docs/SDK.md#connecting-an-agent) over MCP. Ask for a shorter paragraph, compare the proposed edits with your draft and accept only the changes you want.
 
-[MCP setup guide](https://miraleaf.lunemira.com/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
+[MCP setup guide](https://miraleaf.org/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
 
-[![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-ai#ai)
+[![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)](https://miraleaf.org/?lang=en&ref=github-ai#ai)
 
 ## Cite as you write
 
 Highlight a passage in a PDF, save a note and [cite the paper](docs/LIBRARY.md#citing-a-projects-bibliography) from the editor. The reference goes into your project’s BibTeX file.
 
-[![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-library#library)
+[![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)](https://miraleaf.org/?lang=en&ref=github-library#library)
 
 <details>
 <summary>More demos · Experiments, verification, submission and local compilation</summary>
 
-[![Experiments: log runs from code, link claims to results, mismatches are flagged](docs/images/demo/evidence.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-evidence#evidence)
+[![Experiments: log runs from code, link claims to results, mismatches are flagged](docs/images/demo/evidence.en.gif)](https://miraleaf.org/?lang=en&ref=github-evidence#evidence)
 
-[![Verify: audit the references, citations against sources, numbers confirmed by you, AI use on the record](docs/images/demo/verify.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-verify#verify)
+[![Verify: audit the references, citations against sources, numbers confirmed by you, AI use on the record](docs/images/demo/verify.en.gif)](https://miraleaf.org/?lang=en&ref=github-verify#verify)
 
-[![Submission: checks against the journal, answers to reviewers, marked manuscript, Word export](docs/images/demo/submit.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-submit#submit)
+[![Submission: checks against the journal, answers to reviewers, marked manuscript, Word export](docs/images/demo/submit.en.gif)](https://miraleaf.org/?lang=en&ref=github-submit#submit)
 
-[![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)](https://miraleaf.lunemira.com/?lang=en&ref=github-local#local)
+[![Local and open: compile on your machine, share the PDF, host it yourself](docs/images/demo/local.en.gif)](https://miraleaf.org/?lang=en&ref=github-local#local)
 
 </details>
 

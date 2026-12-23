@@ -87,7 +87,7 @@ For earlier subscriptions and local rules the 100 points cover topic match (25),
 
 A Manifest V3 extension for Chromium browsers and Safari on macOS. Safari loads the same extension files from a native Mac app.
 
-The [Miraleaf download page](https://miraleaf.lunemira.com/download/#clipper) lists the current package, installation steps, corresponding source and checksums. People who run their own server can enter its address in the toolbar popup.
+The [Miraleaf download page](https://miraleaf.org/download/#clipper) lists the current package, installation steps, corresponding source and checksums. People who run their own server can enter its address in the toolbar popup.
 
 In the Library sidebar, choose *Browser clipper*, download the ZIP and extract it. In Chrome, open `chrome://extensions`, enable Developer mode and choose *Load unpacked*. Select the folder containing `manifest.json`. Pin Miraleaf Clipper, open it and connect to the same server you use for the Library.
 
@@ -112,7 +112,7 @@ The clipper reads the active page on request. It uses page metadata (Highwire, D
 | GitHub and Hugging Face | `web` with an excerpt from the README, model card or dataset description when available |
 | Anything else | `web` with title, description and an excerpt |
 
-**Connecting.** The popup asks for the server address (default `https://miraleaf.lunemira.com`) and access to that one origin (optional host permission, asked at that moment), then opens `/library/connect` on the server with a random `state` it keeps. The signed-in user clicks *Allow*; the server issues a token with scope `library` and hands it to the extension's own page (`connected.html`, in the URL fragment, which is never sent over the network), with the `state` unchanged. The connect page only returns to `chrome-extension://`, `safari-web-extension://` or `moz-extension://` pages, and `connected.html` takes a token only with the `state` and server of a connection the popup started (within 30 minutes, once), so a web page that opens it cannot point the clipper at another server or account. A `library` token can list collections, read items, save and edit items, and nothing else — no projects, no account, no ontology; it is listed and revocable under Account → Access tokens.
+**Connecting.** The popup asks for the server address (default `https://miraleaf.org`) and access to that one origin (optional host permission, asked at that moment), then opens `/library/connect` on the server with a random `state` it keeps. The signed-in user clicks *Allow*; the server issues a token with scope `library` and hands it to the extension's own page (`connected.html`, in the URL fragment, which is never sent over the network), with the `state` unchanged. The connect page only returns to `chrome-extension://`, `safari-web-extension://` or `moz-extension://` pages, and `connected.html` takes a token only with the `state` and server of a connection the popup started (within 30 minutes, once), so a web page that opens it cannot point the clipper at another server or account. A `library` token can list collections, read items, save and edit items, and nothing else — no projects, no account, no ontology; it is listed and revocable under Account → Access tokens.
 
 Build and load:
 
@@ -129,7 +129,7 @@ The web build serves the same package at `/miraleaf-clipper.zip`. The toolbar an
 
 ### Safari on macOS
 
-On macOS 13 or later, look for **Notarized by Apple** under [Safari on the download page](https://miraleaf.lunemira.com/download/#safari). When available, extract the Mac ZIP, move **Miraleaf Clipper.app** to Applications and open it once. Choose **Open Safari Extension Settings**, enable Miraleaf Clipper for the active profile and click its toolbar icon on a webpage. Connect to your Miraleaf server and allow access to that server when prompted. The same steps apply to a signed development build on a developer Mac.
+On macOS 13 or later, look for **Notarized by Apple** under [Safari on the download page](https://miraleaf.org/download/#safari). When available, extract the Mac ZIP, move **Miraleaf Clipper.app** to Applications and open it once. Choose **Open Safari Extension Settings**, enable Miraleaf Clipper for the active profile and click its toolbar icon on a webpage. Connect to your Miraleaf server and allow access to that server when prompted. The same steps apply to a signed development build on a developer Mac.
 
 For a quick test, Safari also allows a temporary installation. In Safari → Settings → Advanced, show features for web developers. In the Developer tab, choose **Add Temporary Extension** and select the web ZIP containing `manifest.json`. Safari removes this temporary installation on quit or after 24 hours. See [Apple’s installation guide](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension).
 

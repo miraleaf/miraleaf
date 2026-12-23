@@ -1,13 +1,13 @@
 # miraleaf-sdk
 
-Work on a [Miraleaf](https://miraleaf.lunemira.com) project from outside: read the paper, search it, comment, propose edits and look at what is pending — and on the library of saved papers: search it (also inside the PDFs on this computer), cite, tag, link, read the citation network. One file, no dependencies, Node 18.3 or newer: a library, a command line and a stdio MCP server. Reading PDFs uses `pdfjs-dist` if it is installed beside the file, else `pdftotext`.
+Work on a [Miraleaf](https://miraleaf.org) project from outside: read the paper, search it, comment, propose edits and look at what is pending — and on the library of saved papers: search it (also inside the PDFs on this computer), cite, tag, link, read the citation network. One file, no dependencies, Node 18.3 or newer: a library, a command line and a stdio MCP server. Reading PDFs uses `pdfjs-dist` if it is installed beside the file, else `pdftotext`.
 
 An edit is a proposal that a person accepts or rejects in Miraleaf; the call answers with the change as a git diff.
 
 ```js
 import { Miraleaf } from './miraleaf.mjs'
 
-const paper = new Miraleaf({ url: 'https://miraleaf.lunemira.com', token: process.env.MIRALEAF_TOKEN }).project('<project-id>')
+const paper = new Miraleaf({ url: 'https://miraleaf.org', token: process.env.MIRALEAF_TOKEN }).project('<project-id>')
 const edit = await paper.edit('sections/method.tex', {
   edits: [{ oldText: 'the decoder is discarded', newText: 'we discard the decoder' }],
   rationale: 'Active voice.',
@@ -16,7 +16,7 @@ console.log(edit.diff)        // diff --git a/sections/method.tex b/sections/met
 ```
 
 ```bash
-export MIRALEAF_URL=https://miraleaf.lunemira.com MIRALEAF_TOKEN=ml_… MIRALEAF_PROJECT=<project-id>
+export MIRALEAF_URL=https://miraleaf.org MIRALEAF_TOKEN=ml_… MIRALEAF_PROJECT=<project-id>
 node miraleaf.mjs --help
 node miraleaf.mjs read sections/method.tex
 node miraleaf.mjs diff                # everything proposed and not yet accepted

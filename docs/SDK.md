@@ -46,7 +46,7 @@ Once connected, clients can use `resources/list` and `resources/read` to read th
 ### Check the hosted MCP connection
 
 1. Create an empty project with a dedicated test account. Keep real manuscripts and shared collections out of that account.
-2. In an OAuth-capable MCP client, add `https://miraleaf.lunemira.com/api/sdk/mcp` using Streamable HTTP. An initial `401` with a `WWW-Authenticate` header starts sign-in.
+2. In an OAuth-capable MCP client, add `https://miraleaf.org/api/sdk/mcp` using Streamable HTTP. An initial `401` with a `WWW-Authenticate` header starts sign-in.
 3. Sign in, select the test project and grant `agent` access. Run `tools/list`. You should see `propose_edit` but no `accept_proposal`. If you only see library tools, reconnect and choose a project.
 4. For a one-time check, revoke the client under **Account → Access tokens** when finished. The old token will return `401`.
 
@@ -57,9 +57,9 @@ To reproduce this locally after installing dependencies, run `node --test test/o
 An agent can also connect by the address alone (`lib/oauth.mjs`). The MCP endpoint answers an unauthenticated call with 401 and `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/api/sdk/projects/<id>/mcp"` (RFC 9728); the client reads the metadata there and at `/.well-known/oauth-authorization-server`, registers itself (`POST /oauth/register`, RFC 7591; public clients only, redirects to `http://localhost`, `127.0.0.1`, `[::1]` or `https`), and sends the person to `/oauth/authorize`, the consent page of the app (`web/src/pages/OAuthConsent.jsx`): who asks, what it may do (`agent` by default, or `full`), for which project (the one the address names, else one they choose or all). Allowing sends the browser back to the client with a code, which it exchanges at `POST /oauth/token` with its PKCE verifier (S256; a code works once, for ten minutes). What the client gets is an ordinary access token of the person's, named after the client, listed under Account → Access tokens and revoked there; it does not expire, so there is no refresh token.
 
 ```bash
-claude mcp add --transport http miraleaf https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp
+claude mcp add --transport http miraleaf https://miraleaf.org/api/sdk/projects/<project-id>/mcp
 # then /mcp in Claude Code → miraleaf → Authenticate
-codex mcp add miraleaf --url https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp
+codex mcp add miraleaf --url https://miraleaf.org/api/sdk/projects/<project-id>/mcp
 codex mcp login miraleaf
 ```
 
@@ -67,21 +67,21 @@ Anyone can register a client under any name and send a signed-in person a link t
 
 The *Connect an agent* dialog shows these before a token is made. Tested with the MCP SDK's own client (what MCP clients such as Claude Code build on): discovery, registration, consent, exchange, the tools listed with the token (`test/oauth.test.mjs`). Not run: the browser step inside Claude Code's and Codex's own `/mcp` and `login` commands.
 
-For scripts and agents started from a terminal, the one-file client does the same and keeps the result: `node miraleaf.mjs connect https://miraleaf.lunemira.com [--project <id>] [--full] [--agent claude|codex]` opens the consent page in the browser, waits for the answer on `127.0.0.1`, and saves address, token and project in `~/.miraleaf/config.json` (mode 600; `MIRALEAF_CONFIG` names another file), which the client reads when `MIRALEAF_URL` and `MIRALEAF_TOKEN` are not set; `--agent` then installs the plugin for that agent. The saved token goes to the address it was saved for and to no other: with `--url` or `MIRALEAF_URL` naming another server (another scheme, host or port), the client and `doctor` behave as if no token were saved, and say so. What the server's metadata names is not trusted either: the authorisation, token and registration endpoints must be http(s) addresses on the address given, and the browser is only ever opened with an http(s) address, by a command that no shell reads (`open`, `xdg-open`, on Windows `rundll32 url.dll,FileProtocolHandler`). A server that gives another address as its own (`issuer`, from `MIRALEAF_PUBLIC_URL`: a server behind a proxy asked at `http://127.0.0.1:…`, an https site asked over http) is connected to at that address instead, once and with a line saying so, and the token is saved for that address; this is refused from a public address to one of this computer (the sign of `MIRALEAF_PUBLIC_URL` left unset) and from https to http. `node miraleaf.mjs doctor` checks what stands between the computer and the server — Node, the address, OAuth offered, the token (wrong or revoked), the project, the MCP endpoint (tools listed), the PDF folder and reader, and whether `claude mcp list` / `codex mcp list` have the server — and prints the fix for each failure.
+For scripts and agents started from a terminal, the one-file client does the same and keeps the result: `node miraleaf.mjs connect https://miraleaf.org [--project <id>] [--full] [--agent claude|codex]` opens the consent page in the browser, waits for the answer on `127.0.0.1`, and saves address, token and project in `~/.miraleaf/config.json` (mode 600; `MIRALEAF_CONFIG` names another file), which the client reads when `MIRALEAF_URL` and `MIRALEAF_TOKEN` are not set; `--agent` then installs the plugin for that agent. The saved token goes to the address it was saved for and to no other: with `--url` or `MIRALEAF_URL` naming another server (another scheme, host or port), the client and `doctor` behave as if no token were saved, and say so. What the server's metadata names is not trusted either: the authorisation, token and registration endpoints must be http(s) addresses on the address given, and the browser is only ever opened with an http(s) address, by a command that no shell reads (`open`, `xdg-open`, on Windows `rundll32 url.dll,FileProtocolHandler`). A server that gives another address as its own (`issuer`, from `MIRALEAF_PUBLIC_URL`: a server behind a proxy asked at `http://127.0.0.1:…`, an https site asked over http) is connected to at that address instead, once and with a line saying so, and the token is saved for that address; this is refused from a public address to one of this computer (the sign of `MIRALEAF_PUBLIC_URL` left unset) and from https to http. `node miraleaf.mjs doctor` checks what stands between the computer and the server — Node, the address, OAuth offered, the token (wrong or revoked), the project, the MCP endpoint (tools listed), the PDF folder and reader, and whether `claude mcp list` / `codex mcp list` have the server — and prints the fix for each failure.
 
 ### By hand, with a token
 
 Claude Code (checked with 2.1.316: `claude mcp list` reports the server connected):
 
 ```bash
-claude mcp add --transport http miraleaf https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
+claude mcp add --transport http miraleaf https://miraleaf.org/api/sdk/projects/<project-id>/mcp --header "Authorization: Bearer ml_…"
 ```
 
 Codex, in `~/.codex/config.toml` (run with Codex CLI 0.167):
 
 ```toml
 [mcp_servers.miraleaf]
-url = "https://miraleaf.lunemira.com/api/sdk/projects/<project-id>/mcp"
+url = "https://miraleaf.org/api/sdk/projects/<project-id>/mcp"
 bearer_token_env_var = "MIRALEAF_TOKEN"
 default_tools_approval_mode = "approve"    # for runs without a person at the prompt
 ```
@@ -95,8 +95,8 @@ Any MCP client that speaks Streamable HTTP works the same way: the address above
 The one-file client is also a stdio MCP server. It forwards to the same endpoint and adds the tools that need the PDFs on your computer (searching inside them, reading one, importing files: [below](#pdfs-on-this-computer)), so this is the form to use when the library's PDFs matter:
 
 ```bash
-curl -fsSLO https://miraleaf.lunemira.com/sdk/miraleaf.mjs
-claude mcp add miraleaf -e MIRALEAF_URL=https://miraleaf.lunemira.com -e MIRALEAF_TOKEN=ml_… -- node /path/to/miraleaf.mjs mcp
+curl -fsSLO https://miraleaf.org/sdk/miraleaf.mjs
+claude mcp add miraleaf -e MIRALEAF_URL=https://miraleaf.org -e MIRALEAF_TOKEN=ml_… -- node /path/to/miraleaf.mjs mcp
 ```
 
 ```toml
@@ -105,7 +105,7 @@ command = "node"
 args = ["/path/to/miraleaf.mjs", "mcp"]
 
 [mcp_servers.miraleaf.env]
-MIRALEAF_URL = "https://miraleaf.lunemira.com"
+MIRALEAF_URL = "https://miraleaf.org"
 MIRALEAF_TOKEN = "ml_…"
 ```
 
@@ -427,7 +427,7 @@ An agent that is not running does not see requests: nothing wakes Claude Code or
 ```js
 import { Miraleaf } from './miraleaf.mjs'
 
-const miraleaf = new Miraleaf({ url: 'https://miraleaf.lunemira.com', token: process.env.MIRALEAF_TOKEN })
+const miraleaf = new Miraleaf({ url: 'https://miraleaf.org', token: process.env.MIRALEAF_TOKEN })
 const paper = miraleaf.project('<project-id>')        // or .project() with a token bound to one
 
 const { content } = await paper.read('sections/method.tex', { startLine: 1, endLine: 60 })   // numbered lines
@@ -473,7 +473,7 @@ For the references, the numbers and the record: `bibAudit({ keys, again })`, `ci
 The same file is the command line, for agents that work through a shell (`node miraleaf.mjs --help`; in a checkout also `miraleaf <command>` through `bin/miraleaf.mjs`):
 
 ```bash
-export MIRALEAF_URL=https://miraleaf.lunemira.com MIRALEAF_TOKEN=ml_… MIRALEAF_PROJECT=<project-id>
+export MIRALEAF_URL=https://miraleaf.org MIRALEAF_TOKEN=ml_… MIRALEAF_PROJECT=<project-id>
 node miraleaf.mjs overview
 node miraleaf.mjs read sections/method.tex --lines 1:60
 node miraleaf.mjs read sections/method.tex --raw > method.tex                             # the file as it is
@@ -496,7 +496,7 @@ node miraleaf.mjs library published <item-id> --apply       # a preprint becomes
 node miraleaf.mjs cite <item-id> --in sections/intro.tex --after "as shown" --pages 33-35
 node miraleaf.mjs library tag <item-id> --add few-shot
 
-node miraleaf.mjs connect https://miraleaf.lunemira.com      # approve in the browser; saved in ~/.miraleaf/config.json
+node miraleaf.mjs connect https://miraleaf.org      # approve in the browser; saved in ~/.miraleaf/config.json
 node miraleaf.mjs doctor                                     # what is wrong, with the fix
 node miraleaf.mjs audit                                      # every .bib entry against its record
 node miraleaf.mjs citations --unchecked                      # citations and their sentences, not checked yet
@@ -523,7 +523,7 @@ Every call carries `Authorization: Bearer ml_…`.
 | `POST /api/sdk/projects/:id/mcp`, `POST /api/sdk/mcp` | MCP, Streamable HTTP |
 
 ```bash
-curl -s https://miraleaf.lunemira.com/api/sdk/projects/$MIRALEAF_PROJECT/tools/propose_edit \
+curl -s https://miraleaf.org/api/sdk/projects/$MIRALEAF_PROJECT/tools/propose_edit \
   -H "Authorization: Bearer $MIRALEAF_TOKEN" -H 'content-type: application/json' \
   -d '{"path":"main.tex","rationale":"Typo.","edits":[{"old_text":"teh","new_text":"the"}]}'
 ```

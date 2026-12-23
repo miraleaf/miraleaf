@@ -19,16 +19,16 @@
 <p align="center">Miraleaf 是可自托管的开源 LaTeX 编辑器。和合作者直接在页面上实时修改正文、公式和表格，保留标准 LaTeX 源码。</p>
 
 <p align="center">
-<a href="https://miraleaf.lunemira.com/?lang=zh&amp;ref=github-home-zh"><b>官网</b></a> ·
+<a href="https://miraleaf.org/?lang=zh&amp;ref=github-home-zh"><b>官网</b></a> ·
 <a href="https://discord.gg/v3PNeea8Uh"><b>Discord 社区</b></a> ·
 <a href="#快速开始"><b>用 Docker 部署</b></a> ·
-<a href="https://miraleaf.lunemira.com/download/">桌面端与插件</a> ·
+<a href="https://miraleaf.org/download/">桌面端与插件</a> ·
 <a href="#引用与分享">引用与分享</a> ·
 <a href="#参与贡献">参与贡献</a> ·
 <a href="../README.md">English</a>
 </p>
 
-[![写作：实时协作、公式和表格就地改、建议模式](images/demo/write.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-write-zh#write)
+[![写作：实时协作、公式和表格就地改、建议模式](images/demo/write.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-write-zh#write)
 
 ## 快速开始
 
@@ -49,26 +49,26 @@ docker compose up -d --build
 
 通过 MCP [接入 Claude Code 或 Codex](SDK.md#connecting-an-agent)，让它精简一段文字。在论文页面上对照原文，逐条决定是否采纳。
 
-[MCP 接入指南](https://miraleaf.lunemira.com/help/agents) · [Gemini CLI](SDK.md#gemini-cli)
+[MCP 接入指南](https://miraleaf.org/help/agents) · [Gemini CLI](SDK.md#gemini-cli)
 
-[![AI 协作：选中交给 Agent、评论交给 AI、接入你自己的 Agent、投稿前先审一轮](images/demo/ai.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-ai-zh#ai)
+[![AI 协作：选中交给 Agent、评论交给 AI、接入你自己的 Agent、投稿前先审一轮](images/demo/ai.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-ai-zh#ai)
 
 ## 从阅读到引用
 
 在 PDF 里高亮原文、记下笔记，回到编辑器就能[插入引用](LIBRARY.md#citing-a-projects-bibliography)。文献信息会写入项目的 BibTeX 文件。
 
-[![文献：一贴就收藏、边读边问、一张表横向比较、边写边引用](images/demo/library.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-library-zh#library)
+[![文献：一贴就收藏、边读边问、一张表横向比较、边写边引用](images/demo/library.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-library-zh#library)
 
 <details>
 <summary>更多演示 · 实验追溯、引用核查、投稿与本地编译</summary>
 
-[![实验：训练代码里记一笔、声明连到结果、数字对不上会提醒](images/demo/evidence.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-evidence-zh#evidence)
+[![实验：训练代码里记一笔、声明连到结果、数字对不上会提醒](images/demo/evidence.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-evidence-zh#evidence)
 
-[![核查：核对参考文献、引用对照原文、数字由你确认、AI 使用留痕](images/demo/verify.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-verify-zh#verify)
+[![核查：核对参考文献、引用对照原文、数字由你确认、AI 使用留痕](images/demo/verify.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-verify-zh#verify)
 
-[![投稿：按期刊要求检查、逐条回复审稿意见、标记稿和回复信、导出 Word](images/demo/submit.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-submit-zh#submit)
+[![投稿：按期刊要求检查、逐条回复审稿意见、标记稿和回复信、导出 Word](images/demo/submit.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-submit-zh#submit)
 
-[![本地与开源：在本机编译、PDF 共享给成员、自己部署](images/demo/local.zh.gif)](https://miraleaf.lunemira.com/?lang=zh&ref=github-local-zh#local)
+[![本地与开源：在本机编译、PDF 共享给成员、自己部署](images/demo/local.zh.gif)](https://miraleaf.org/?lang=zh&ref=github-local-zh#local)
 
 </details>
 

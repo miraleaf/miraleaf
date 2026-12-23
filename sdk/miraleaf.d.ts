@@ -10,7 +10,7 @@ export class MiraleafError extends Error {
 }
 
 export interface MiraleafOptions {
-  /** Server address, e.g. https://miraleaf.lunemira.com. Default: MIRALEAF_URL. */
+  /** Server address, e.g. https://miraleaf.org. Default: MIRALEAF_URL. */
   url?: string
   /** Access token of scope `agent` or `full`. Default: MIRALEAF_TOKEN, else the one `connect` saved — for the address it was saved with only. */
   token?: string
