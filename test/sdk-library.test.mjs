@@ -66,7 +66,8 @@ test('one tool layer: what an outside agent, a full token and the built-in agent
     'library_compare', 'library_list_requests', 'library_take_request', 'library_reply_request', 'library_finish_request',
     'subscription_plan', 'subscription_confirm', 'subscription_list', 'subscription_run', 'subscription_issue', 'subscription_inbox',
     'subscription_article', 'subscription_figure', 'subscription_seen', 'subscription_star', 'subscription_save', 'subscription_follow', 'build_status', 'export_project'])
-  assert.deepEqual(builtin.filter(name => !outside.includes(name)), [])
+  // Only the built-in chat can inspect a rendered page from the active editor.
+  assert.deepEqual(builtin.filter(name => !outside.includes(name)), ['inspect_page'])
   // A simulated reviewer keeps its own set.
   assert.ok(builtinSchemas({ review: {} }).some(tool => tool.name === 'review_comment'))
   // Without a project: the library, and nothing that writes into a paper.
