@@ -16,6 +16,9 @@ on:
         default: false
 permissions:
   contents: read
+# The release operator can sign the staged manifests locally. CI only needs the public PEM.
+env:
+  MIRALEAF_UPDATE_PUBLIC_KEY: ${{ vars.MIRALEAF_UPDATE_PUBLIC_KEY }}
 jobs:
   build:
     if: ${{ !inputs.linux_only && !startsWith(github.ref, 'refs/tags/desktop-v') }}
@@ -49,7 +52,7 @@ jobs:
             if [ "$RUNNER_OS" = macOS ]; then args+=(-c.mac.sign.identity=- -c.mac.sign.hardenedRuntime=false); fi
           fi
           npm run dist -- --publish never ${{ matrix.os == 'macos-latest' && '--mac' || '--win' }} "${args[@]}"
-          if [ -n "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ] && [ "$RUNNER_OS" = Windows ]; then test -s dist/latest.yml; fi
+          if [ -n "$ELECTRON_BUILDER_UPDATE_SIGN_KEY$MIRALEAF_UPDATE_PUBLIC_KEY" ] && [ "$RUNNER_OS" = Windows ]; then test -s dist/latest.yml; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !startsWith(github.ref, 'refs/tags/desktop-v') }}
         with:
@@ -69,7 +72,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             desktop/dist/*-win-*.exe
-            ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY != '' && 'desktop/dist/latest.yml' || '' }}
+            ${{ (secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY != '' || vars.MIRALEAF_UPDATE_PUBLIC_KEY != '') && 'desktop/dist/latest.yml' || '' }}
 
   # Only desktop release tags need permission to attach installers to a release.
   publish:
@@ -114,7 +117,7 @@ jobs:
         run: |
           test "$(node -p process.arch)" = "$TARGET_ARCH"
           npm run dist -- --linux AppImage "--$TARGET_ARCH" --publish never
-          if [ -n "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then test -s dist/latest-linux*.yml; fi
+          if [ -n "$ELECTRON_BUILDER_UPDATE_SIGN_KEY$MIRALEAF_UPDATE_PUBLIC_KEY" ]; then test -s dist/latest-linux*.yml; fi
       - name: Test the packaged desktop app
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
