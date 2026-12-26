@@ -29,8 +29,8 @@ export const LINK_KINDS = ['cites', 'extends', 'discusses', 'contradicts', 'rela
 export const CONCEPT_RELATIONS = ['proposes', 'uses', 'builds_on', 'trained_on', 'evaluated_on', 'about']
 
 /**
- * Aspects: the questions a collection asks of every source — the columns of
- * its comparison table. Each answer is a short summary, the concepts it names
+ * Default collection questions and the starting point for model papers.
+ * Each answer is a short summary, the concepts it names
  * (linked to the source with the aspect's relation) and page-cited evidence.
  * A collection can replace these with its own.
  */

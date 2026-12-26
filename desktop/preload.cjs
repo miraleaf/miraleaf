@@ -5,7 +5,34 @@ const { contextBridge, ipcRenderer } = require('electron')
 const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args)
 
 const desktop = {
+  // 当前版本能将工作区链接打开为独立的桌面窗口。
+  multiWindow: true,
+  updates: {
+    status: () => call('miraleaf:update-status'),
+    onChange: listener => {
+      const heard = (_event, state) => listener(state)
+      ipcRenderer.on('miraleaf:update-state', heard)
+      return () => ipcRenderer.removeListener('miraleaf:update-state', heard)
+    },
+    restart: () => {
+      if (!navigator.userActivation.isActive) throw new Error('user action required')
+      return call('miraleaf:restart-update')
+    },
+  },
+  writing: {
+    request: (project, user, action, data) => call('miraleaf:writing', project, user, action, data),
+    onEvent: listener => {
+      const heard = (_event, update) => listener(update)
+      ipcRenderer.on('miraleaf:writing-event', heard)
+      return () => ipcRenderer.removeListener('miraleaf:writing-event', heard)
+    },
+  },
+  checkCaptures: () => call('miraleaf:captures'),
   info: () => call('miraleaf:info'),
+  prepareTex: projectId => {
+    if (!navigator.userActivation.isActive) throw new Error('user action required')
+    return call('miraleaf:prepare-tex', projectId)
+  },
   stale: (projectId, manifest) => call('miraleaf:stale', projectId, manifest),
   apply: (projectId, manifest, contents) => call('miraleaf:apply', projectId, manifest, contents),
   compile: (projectId, options) => call('miraleaf:compile', projectId, options),
@@ -43,16 +70,6 @@ const desktop = {
     sync: () => call('miraleaf:library-sync'),
     settings: () => call('miraleaf:library-settings'),
     configure: next => call('miraleaf:library-configure', next),
-    attach: (key, hash, source) => call('miraleaf:library-attach', key, hash, source),
-    // Import from a Zotero WebDAV folder: read-only; the password stays in the desktop app.
-    zoteroOpen: config => call('miraleaf:zotero-open', config),
-    zoteroFetch: key => call('miraleaf:zotero-fetch', key),
-    zoteroDone: (key, hash, name) => call('miraleaf:zotero-done', key, hash, name),
-    // Import from Zotero's data folder on this computer (read-only).
-    zoteroLocalOpen: options => call('miraleaf:zotero-local-open', options),
-    zoteroLocalItem: key => call('miraleaf:zotero-local-item', key),
-    zoteroLocalPut: key => call('miraleaf:zotero-local-put', key),
-    zoteroLocalAttach: (key, itemKey) => call('miraleaf:zotero-local-attach', key, itemKey),
   },
 }
 

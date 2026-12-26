@@ -1,4 +1,52 @@
 import Foundation
+import Observation
+
+/// 每个登录会话共用一条个人事件流。只传失效信号，重新连接或返回前台时补读。
+@MainActor @Observable
+final class AccountEvents {
+    private(set) var projects = 0
+    private(set) var library = 0
+    private(set) var libraryChat = 0
+    private(set) var subscriptions = 0
+    private var socket: EventSocket?
+    private var pending = Set<String>()
+    private var delivery: Task<Void, Never>?
+
+    func start(_ api: API) {
+        guard socket == nil else { return }
+        socket = EventSocket(api: api, path: "/events/me", onOpen: { [weak self] in self?.catchUp() }) { [weak self] event in
+            if let topic = event["type"] as? String { self?.enqueue(topic) }
+        }
+        socket?.start()
+    }
+
+    func catchUp() {
+        for topic in ["projects", "library", "library-chat", "subscriptions"] { enqueue(topic) }
+    }
+
+    private func enqueue(_ topic: String) {
+        pending.insert(topic)
+        guard delivery == nil else { return }
+        delivery = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard let self, !Task.isCancelled else { return }
+            if pending.contains("projects") { projects += 1 }
+            if pending.contains("library") { library += 1 }
+            if pending.contains("library-chat") { libraryChat += 1 }
+            if pending.contains("subscriptions") { subscriptions += 1 }
+            pending.removeAll()
+            delivery = nil
+        }
+    }
+
+    func stop() {
+        socket?.stop()
+        socket = nil
+        delivery?.cancel()
+        delivery = nil
+        pending.removeAll()
+    }
+}
 
 /// One of the server's event sockets (`/events/me`, `/events/<project>`): JSON messages in, nothing out.
 /// It opens again by itself; `onOpen` runs every time it does, so whoever listens reads its data again
@@ -32,7 +80,7 @@ final class EventSocket {
                 // The socket is open once a ping is answered or a message arrives, whichever is first. Reading starts at
                 // once: a pong behind a message nobody reads is never reported (a project's socket opens with who is online).
                 let markOpen = { @MainActor [weak self] in
-                    guard !opened, let self else { return }
+                    guard !opened, let self, self.task === task else { return }
                     opened = true
                     wait = 1
                     #if DEBUG
@@ -46,6 +94,7 @@ final class EventSocket {
                 do {
                     while !Task.isCancelled {
                         let message = try await task.receive()
+                        guard self.task === task, !Task.isCancelled else { break }
                         markOpen()
                         let data: Data
                         switch message {

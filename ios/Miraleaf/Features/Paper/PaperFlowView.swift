@@ -10,6 +10,7 @@ struct PaperFlowView: View {
     @Binding var jump: String?
     @Binding var chromeHidden: Bool
     @AppStorage("paper.scale") private var scale = 1.0
+    @Environment(\.horizontalSizeClass) private var widthClass
     @State private var pinch: CGFloat = 1
     @State private var pinching = false
     @State private var showScale = false
@@ -31,9 +32,9 @@ struct PaperFlowView: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 140)
+                .padding(.horizontal, widthClass == .compact ? 18 : 32)
+                .padding(.top, widthClass == .compact ? 14 : 32)
+                .padding(.bottom, store.editing == nil ? 44 : 96)
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
                 .scaleEffect(pinching ? pinch : 1, anchor: .top)
@@ -49,7 +50,13 @@ struct PaperFlowView: View {
                     withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo("\(picked)/actions") }
                 }
             }
-            .background(Theme.paper)
+            .background {
+                ZStack {
+                    widthClass == .compact ? Theme.sheet : Theme.canvas
+                    Theme.sheet.frame(maxWidth: 760)
+                        .shadow(color: Theme.shadow.opacity(widthClass == .regular ? 0.07 : 0), radius: 9, y: 4)
+                }
+            }
             // The bars step aside while one reads on, and come back when one turns back.
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
                 guard store.editing == nil, !pinching else { return }
@@ -85,7 +92,7 @@ struct PaperFlowView: View {
                         .transition(.opacity)
                 }
             }
-            .onChange(of: jump) { _, target in
+            .onChange(of: jump, initial: true) { _, target in
                 guard let target else { return }
                 withAnimation { proxy.scrollTo(target, anchor: .top) }
                 jump = nil
@@ -103,6 +110,7 @@ struct BlockView: View {
     var onComments: () -> Void
     var onAgent: () -> Void
     var onZoom: () -> Void
+    @State private var suggestion: EditTarget?
     @State private var commenting = false
 
     private var isSelected: Bool { store.selected == block.id }
@@ -145,6 +153,9 @@ struct BlockView: View {
         }
         .padding(.vertical, spacing * scale)
         .animation(.snappy(duration: 0.18), value: isSelected)
+        .sheet(item: $suggestion) { target in
+            SuggestionSheet(target: target, store: store)
+        }
         .sheet(isPresented: $commenting) {
             ComposeSheet(title: "Comment", quote: InlineText.plain(block.runs ?? block.caption ?? []), action: "Post") { text in
                 try await store.comment(path: block.file, start: block.start, end: block.end, quote: quoteSource, content: text)
@@ -179,6 +190,7 @@ struct BlockView: View {
     @ViewBuilder private var menu: some View {
         if let target = editTarget {
             Button { store.selected = nil; store.begin(target) } label: { Label("Edit", systemImage: "pencil") }
+            Button("Suggest", systemImage: "pencil.line") { suggestion = target }
         }
         if zoomable { Button(action: onZoom) { Label("Zoom", systemImage: "arrow.up.left.and.arrow.down.right") } }
         Button { commenting = true } label: { Label("Comment", systemImage: "text.bubble") }
@@ -192,6 +204,7 @@ struct BlockView: View {
             HStack(spacing: 8) {
                 if let target = editTarget {
                     Button { store.begin(target) } label: { Label { Text("Edit") } icon: { Image(systemName: "pencil") } }
+                    Button("Suggest", systemImage: "pencil.line") { suggestion = target }
                 }
                 if zoomable { Button(action: onZoom) { Label { Text("Zoom") } icon: { ClientIcon("zoom", size: 14) } } }
                 Button { commenting = true } label: { Label { Text("Comment") } icon: { ClientIcon("comments", size: 14) } }

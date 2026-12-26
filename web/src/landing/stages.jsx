@@ -1,6 +1,8 @@
 import { useMemo, useRef } from 'react'
 import katex from 'katex'
-import { ArrowLeft, BadgeCheck, Bold, BookOpen, Bot, Check, ChevronDown, CircleAlert, Copy, Database, Download, FileDiff, FileText, FolderArchive, GitCommitHorizontal, Globe, Italic, Link2, List, Lock, Mail, Play, Plug, Plus, Puzzle, Quote, Rss, ShieldCheck, Sparkles, StickyNote, Table2, TriangleAlert, Users, Wrench } from 'lucide-react'
+import { LibraryStage } from './LibraryStage.jsx'
+import { ResearchStage } from './ResearchStage.jsx'
+import { BadgeCheck, Bold, Bot, Check, ChevronDown, CircleAlert, Copy, Database, Download, FileDiff, FileText, FolderArchive, GitCommitHorizontal, Globe, Italic, Link2, Mail, Play, Plug, Quote, ShieldCheck, Sparkles, Table2, TriangleAlert, Wrench } from 'lucide-react'
 import { CELL_TO, CITE_ITEMS, EQ_ADD, EQ_BASE, MAYA_FROM, REVIEW_RATINGS, SUG_FROM, WINDOWS } from './scenes.js'
 
 /**
@@ -43,12 +45,12 @@ function Toast({ s }) {
   return s.toast ? <div className="lp-toast" key={s.toast}><Check size={13} />{s.toast}</div> : null
 }
 
-function Bar({ s, text, t, view = 'visual', mode = false, desktop = false, children }) {
+function Bar({ s, text, t, view = 'visual', mode = false, desktop = false, project = 'few-shot-transfer', children }) {
   return (
     <div className="lp-bar">
       {desktop && <span className="lp-lights"><i /><i /><i /></span>}
       <span className="brand-mark small" />
-      <span className="lp-project">few-shot-transfer</span>
+      <span className="lp-project">{project}</span>
       <span className="lp-tabs">
         <i className={view === 'source' ? 'on' : ''}>{t('source')}</i>
         <i className={view === 'visual' ? 'on' : ''}>{t('visual')}</i>
@@ -68,13 +70,13 @@ function Bar({ s, text, t, view = 'visual', mode = false, desktop = false, child
   )
 }
 
-function SiteBar({ text, t }) {
+function SiteBar({ text, t, active = 'library', example }) {
   return (
     <div className="lp-bar">
       <span className="brand-mark small" />
       <span className="lp-project serif">Miraleaf</span>
-      <span className="lp-tabs lp-sitenav"><i>{t('projects')}</i><i className="on">{t('library')}</i></span>
-      <span className="lp-people"><b className="you">{text.ui.you}</b></span>
+      <span className="lp-tabs lp-sitenav"><i className={active === 'subscriptions' ? 'on' : ''}>{t('subscriptions')}</i><i className={active === 'library' ? 'on' : ''}>{t('library')}</i><i>{t('projects')}</i></span>
+      <span className="lp-people lp-site-people">{example && <small>{example}</small>}<b className="you">{text.ui.you}</b></span>
     </div>
   )
 }
@@ -515,142 +517,6 @@ function ClaimsBody({ s, text, t }) {
   )
 }
 
-/* ---------- the library and its reader ---------- */
-
-const PAPERS = [
-  ['Masked Patch Recovery Scales Visual Pretraining', 'Hanae Ito, Corin Albers, Sunniva Dahl et al.', '2022 · CVPR'],
-  ['BareMask: A Minimal Recipe for Masked Image Pretraining', 'Ruolan Qiu, Jinhe Shao, Meilin Fang et al.', '2022 · CVPR'],
-  ['Codebook Targets for Masked Image Pretraining', 'Anouk Bree, Emre Aksoy, Dalia Said, Jun Mori', '2022 · ICLR'],
-  ['Class-Mean Embeddings for Few-shot Learning', 'Nora Feld, Kwame Sarpong, Ruben Zeller', '2017 · NeurIPS'],
-]
-/** One row per paper above: how it masks, what it reconstructs, which backbone it trains. */
-const ASPECTS = [
-  ['75% random', 'raw pixels, ℓ2', 'plain S/B/L'],
-  ['50% random, 16 px', 'downsampled image', 'pyramid'],
-  ['35% blockwise', 'codebook indices', 'plain B/L'],
-]
-const QUOTE = 'we hide most patches of an image and train an encoder to restore the pixels'
-
-function LibraryView({ s, text, t }) {
-  const ui = text.ui
-  return (
-    <>
-      <SiteBar text={text} t={t} />
-      <div className="lp-body lp-lib">
-        <aside className="lp-rail">
-          <p>{t('library')}</p>
-          <span>{t('libPersonal')}<small>12</small></span>
-          <span className="sub on">{ui.collection}<small>{4 + s.added + s.clipped}</small></span>
-          <span className="add"><Plus size={12} />{ui.newCollection}</span>
-          <div className="lp-clipper"><b><Puzzle size={12} />{t('libClipper')}</b>Chrome · Safari</div>
-        </aside>
-        <div className="lp-lib-main">
-          <p className="lp-lib-head"><b className="serif">{ui.collection}</b><small>{ui.members}</small><i><Users size={12} />{t('share')}</i><i><Download size={12} />BibTeX</i></p>
-          <p className="lp-lib-add">
-            <span data-t="lib-paste">{s.paste ? <>{s.paste}<span className="lp-caret you" /></> : <em>{ui.pastePlaceholder}</em>}</span>
-            <i data-t="lib-add">{s.adding ? <Dots /> : <><Plus size={13} />{t('libAdd')}</>}</i>
-          </p>
-          <p className="lp-lib-tools">
-            <span className="lp-kinds">{ui.kinds.map((kind, index) => <i key={kind} className={index === 0 ? 'on' : ''}>{kind}</i>)}</span>
-            {s.table && <i className="lp-extract" data-t="lib-extract"><Sparkles size={12} />{ui.extract}</i>}
-            <span className="lp-tabs lp-views"><i className={s.table ? '' : 'on'}><List size={13} /></i><i className={s.table ? 'on' : ''} data-t="lib-table"><Table2 size={13} /></i></span>
-          </p>
-          {s.table ? (
-            <table className="lp-aspects">
-              <thead><tr>{ui.columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
-              <tbody>
-                {ASPECTS.map((row, r) => (
-                  <tr key={PAPERS[r][0]}>
-                    <td><b>{PAPERS[r][0]}</b><small>{PAPERS[r][1]}</small></td>
-                    {row.map((value, c) => <td key={value}>{r * 3 + c < s.cells ? <code>{value}</code> : <em>—</em>}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="lp-lib-split">
-              <div className="lp-items">
-                {s.clipped && <p className="fresh"><Rss size={14} /><span><b>Patch Masking, Step by Step</b><small>patchnotes.example · {ui.kindBlog}</small></span></p>}
-                {s.added && <p className={`fresh${s.clipped ? '' : ' on'}`}><FileText size={14} /><span><b>Translation Without Recurrence</b><small>Mateus Brandão, Ingrid Solheim, Kofi Antwi et al. · 2017 · arXiv</small></span></p>}
-                {PAPERS.map(([title, authors, venue]) => <p key={title}><FileText size={14} /><span><b>{title}</b><small>{authors} · {venue}</small></span></p>)}
-              </div>
-              {s.added && (
-                <aside className="lp-detail">
-                  <p><i>{ui.kindPaper}</i><code>arXiv</code><i className="read"><BookOpen size={12} />{t('libRead')}</i></p>
-                  <b className="serif">Translation Without Recurrence</b>
-                  <small>Mateus Brandão; Ingrid Solheim; Kofi Antwi; Jana Urbanek; …</small>
-                  <code>{'\\cite{brandao2017translation}'}</code>
-                  <code>arXiv:1706.90417</code>
-                  <span><Lock size={11} />{ui.pdfFetched}</span>
-                </aside>
-              )}
-            </div>
-          )}
-        </div>
-        {s.clip && (
-          <div className="lp-clip">
-            <p><Puzzle size={12} />{t('libClipper')}</p>
-            <b>Patch Masking, Step by Step</b>
-            <small>patchnotes.example</small>
-            <span><Check size={12} />{ui.clipped} {ui.collection}</span>
-          </div>
-        )}
-        <Toast s={s} />
-      </div>
-    </>
-  )
-}
-
-function ReaderView({ s, text, t }) {
-  const ui = text.ui
-  const notes = Number(s.hl) + Number(s.kept)
-  return (
-    <>
-      <SiteBar text={text} t={t} />
-      <p className="lp-reader-head">
-        <i><ArrowLeft size={13} />{ui.backToLibrary}</i>
-        <span><b className="serif">{PAPERS[0][0]}</b><small>{PAPERS[0][1]} · 2022</small></span>
-        <em>{t('libSelectHint')}</em>
-      </p>
-      <div className="lp-body lp-reader">
-        <div className="lp-desk">
-          <div className="lp-page lp-pdf">
-            <h3>{PAPERS[0][0]}</h3>
-            <p className="lp-authors">Hanae Ito &nbsp; Corin Albers &nbsp; Sunniva Dahl &nbsp; Tarik Yildiz &nbsp; Ilona Hrubá &nbsp; Rhys Calder</p>
-            <div className="lp-abstract">
-              <b>Abstract</b>
-              <Lines n={2} last={100} />
-              <p>
-                {'MPR takes two plain steps: '}
-                <span className="lp-pick-at">
-                  <span data-t="pdf-sent" className={`${s.hl ? 'lp-hl' : ''}${s.psel ? ' lp-sel you' : ''}`}>{QUOTE}</span>
-                  {s.psel && <span className="lp-tools lp-pick"><i data-t="pdf-explain"><Sparkles size={12} />{t('libExplain')}</i><i data-t="pdf-hl" className={s.hl ? 'on' : ''}>{t('libHighlight')}</i></span>}
-                </span>
-                .
-              </p>
-              <Lines n={5} />
-            </div>
-            <h4>1&nbsp;&nbsp;Introduction</h4>
-            <Lines n={7} />
-          </div>
-          <Toast s={s} />
-        </div>
-        <aside className="lp-panel float">
-          <p className="lp-panel-tabs"><i className="on"><Sparkles size={13} />{t('libAskTab')}</i><i>{t('libNotesTab')}{notes > 0 && <small key={notes}>{notes}</small>}</i><i>{t('libFacetsTab')}</i></p>
-          <div className="lp-chat">
-            {s.ask !== 'idle' && <blockquote><span>p. 1 · {QUOTE}</span></blockquote>}
-            {s.ask !== 'idle' && <div className="lp-msg">{ui.explainAsk}</div>}
-            {s.ask === 'thinking' && <Dots />}
-            {s.ask === 'answered' && <div className="lp-reply">{ui.explainAnswer}</div>}
-            {s.ask === 'answered' && <span className={`lp-keep${s.kept ? ' done' : ''}`} data-t="keep">{s.kept ? <Check size={12} /> : <StickyNote size={12} />}{t('libKeepNote')}</span>}
-          </div>
-          <div className="lp-compose"><em>{ui.askPlaceholder}</em></div>
-        </aside>
-      </div>
-    </>
-  )
-}
-
 /* ---------- the desktop app and a server ---------- */
 
 const SOURCE = [
@@ -759,16 +625,18 @@ const CODE = [
 export function Stage({ id, s, at, text, t }) {
   const ui = text.ui
   const shared = { s, text, t, at }
+  if (id === 'research-flow') {
+    const toolbar = at === 'coauthor'
+      ? <Bar s={{ ...s, mayaOn: !!s.addition }} text={text} t={t} project={text.research.draft} mode />
+      : <SiteBar text={text} t={t} active="subscriptions" example={text.research.example} />
+    return <ResearchStage {...shared} toolbar={toolbar} />
+  }
   if (id === 'write') return <Workspace {...shared} mode />
   if (id === 'ai') {
     const calls = [['dim', `miraleaf · MCP · ${ui.connected}`], ['', <>● take_request <em>“{ui.prompt2}”</em></>], ['', '● read_file main.tex'], ['', '● propose_edit main.tex +1'], ['ok', '● finish_request']]
     return <Workspace {...shared} float over={s.termN > 0 && <Term title="Claude Code" className="over" lines={calls.slice(0, 1 + s.termN)} />} />
   }
-  if (id === 'library') {
-    if (s.view === 'reader') return <ReaderView {...shared} />
-    if (s.view === 'cite') return <Workspace {...shared} />
-    return <LibraryView {...shared} />
-  }
+  if (id === 'library') return <LibraryStage {...shared} toolbar={<SiteBar text={text} t={t} example={text.research.example} />} />
   if (id === 'evidence') {
     const code = [...CODE.map(line => ['', line]), ['ok', `✓ ${ui.logged} run-0412 · a3f9c1e`]]
     return <Workspace {...shared} page="results" tabs={['graph', 'agent', 'comments']} float over={at === 'log' && s.codeN > 0 && <Term title="train.py" className="over" lines={code.slice(0, s.codeN)} />} />

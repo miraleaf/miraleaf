@@ -1,7 +1,7 @@
 name: Desktop app
 # A tag stages Windows installers in a draft. Attach the Developer ID signed,
-# notarized macOS builds from Xcode before publishing. Manual runs build both
-# platforms for testing and only upload temporary workflow artifacts.
+# notarized macOS builds, update ZIPs and signed latest-mac.yml before publishing. Linux AppImages are
+# uploaded as workflow artifacts after testing on their target architectures.
 on:
   push: { tags: ['desktop-v*'] }
   workflow_dispatch:
@@ -10,11 +10,15 @@ on:
         description: Build only Windows installers
         type: boolean
         default: false
+      linux_only:
+        description: Build and test only Linux AppImages
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   build:
-    if: ${{ !startsWith(github.ref, 'refs/tags/desktop-v') }}
+    if: ${{ !inputs.linux_only && !startsWith(github.ref, 'refs/tags/desktop-v') }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +39,7 @@ jobs:
           # without which Apple Silicon refuses to start the app.
           CERT: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_P12_BASE64 || matrix.os == 'windows-latest' && secrets.WIN_CERT_P12_BASE64 || '' }}
           CERT_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_PASSWORD || matrix.os == 'windows-latest' && secrets.WIN_CERT_PASSWORD || '' }}
+          ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
         run: |
           args=()
           if [ -n "$CERT" ]; then
@@ -44,6 +49,7 @@ jobs:
             if [ "$RUNNER_OS" = macOS ]; then args+=(-c.mac.sign.identity=- -c.mac.sign.hardenedRuntime=false); fi
           fi
           npm run dist -- --publish never ${{ matrix.os == 'macos-latest' && '--mac' || '--win' }} "${args[@]}"
+          if [ -n "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ] && [ "$RUNNER_OS" = Windows ]; then test -s dist/latest.yml; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !startsWith(github.ref, 'refs/tags/desktop-v') }}
         with:
@@ -53,6 +59,7 @@ jobs:
             desktop/dist/*.dmg
             desktop/dist/*.zip
             desktop/dist/*.exe
+            desktop/dist/latest*.yml
           if-no-files-found: error
       - name: Stage Windows installers in a draft
         if: startsWith(github.ref, 'refs/tags/desktop-v')
@@ -60,7 +67,9 @@ jobs:
         with:
           draft: true
           fail_on_unmatched_files: true
-          files: desktop/dist/*-win-*.exe
+          files: |
+            desktop/dist/*-win-*.exe
+            ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY != '' && 'desktop/dist/latest.yml' || '' }}
 
   # Only desktop release tags need permission to attach installers to a release.
   publish:
@@ -73,3 +82,54 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults: { run: { working-directory: desktop } }
     steps: *installers
+
+  linux:
+    name: Linux AppImage (${{ matrix.arch }})
+    if: ${{ !inputs.windows_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - name: Install Linux desktop and TeX dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libfuse3-3 latexmk texlive-latex-extra texlive-fonts-recommended ghostscript fonts-liberation
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - name: Build AppImage
+        working-directory: desktop
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
+        run: |
+          test "$(node -p process.arch)" = "$TARGET_ARCH"
+          npm run dist -- --linux AppImage "--$TARGET_ARCH" --publish never
+          if [ -n "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then test -s dist/latest-linux*.yml; fi
+      - name: Test the packaged desktop app
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          installers=(desktop/dist/*.AppImage)
+          test "${#installers[@]}" = 1
+          app="$(realpath "${installers[0]}")"
+          file "$app"
+          xvfb-run -a node test/desktop-smoke.mjs "$app"
+          sha256sum "$app"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: miraleaf-linux-${{ matrix.arch }}
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/latest-linux*.yml
+          if-no-files-found: error
+          retention-days: 7

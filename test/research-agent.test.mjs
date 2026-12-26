@@ -149,7 +149,7 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
 
     const { data: venue } = await alice.get(`/api/projects/${projectId}/ai-use/statement?style=venue&language=en`)
     assert.match(venue.text, /^The authors used Claude Code 2\.1\.316 \(claude-opus-5-5\) while preparing this paper \(\d{4}-\d\d-\d\d\), for editing and polishing the text \(section “Discussion”\) and commenting on the draft\. Every suggestion was reviewed by an author and accepted or rejected \(1 accepted, about 3 words\); the authors take full responsibility for the content\.$/)
-    assert.ok(venue.notes.some(note => /Only AI use inside Miraleaf/.test(note)))
+    assert.ok(venue.notes.some(note => /Import missing external messages from JSON/.test(note)))
     const { data: guide } = await alice.get(`/api/projects/${projectId}/ai-use/statement?style=guide`)
     assert.match(guide.text, /^AI 使用声明：本文在写作过程中使用了Claude Code 2\.1\.316 \(claude-opus-5-5\)（使用时间：[\d-]+），用于文字修改与润色（涉及：Discussion）和对草稿提出意见。作者审阅了全部 AI 修改建议，接受其中 1 条（约 3 字）/)
 

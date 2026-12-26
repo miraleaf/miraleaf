@@ -38,7 +38,7 @@ test('robots and sitemap list the site’s real public pages, with reciprocal la
   const titles = new Set()
   for (const url of urls) {
     const { pathname, search } = new URL(url)
-    const en = search === '?lang=en'
+    const en = search !== '?lang=zh'
     const response = await get(pathname + (search || '?ref=discard'), { 'accept-language': en ? 'zh' : 'en' })
     assert.equal(response.status, 200)
     const html = await response.text()
@@ -47,6 +47,15 @@ test('robots and sitemap list the site’s real public pages, with reciprocal la
     assert.ok(html.includes(`hreflang="en" href="${origin}${pathname}?lang=en"`))
     assert.ok(html.includes(`hreflang="x-default" href="${origin}${pathname}"`))
     assert.ok(html.includes(search === '?lang=zh' ? 'lang="zh-CN"' : 'lang="en"'))
+    if (en) assert.doesNotMatch(html, /\p{Script=Han}/u)
+    if (pathname === '/') {
+      assert.ok(html.includes(`class="button lp-cta" href="/login?lang=${en ? 'en' : 'zh'}"`))
+      assert.doesNotMatch(html, /访客记录|Continue as a visitor|href="\/activities/)
+      assert.match(html, /<section id="research-flow">[\s\S]*?PDF[\s\S]*?<section id="write">/)
+      assert.doesNotMatch(html, /<video|\.mp4|80-second demo|80 秒演示/)
+      assert.ok(html.includes('href="#about"') && html.includes('href="#join-us"'))
+      assert.ok(html.includes('https://github.com/miraleaf/miraleaf/blob/main/.github/CONTRIBUTING.md'))
+    }
     assert.doesNotMatch(html, /noindex|discard|127\.0\.0\.1/)
     assert.match(html, /<div id="root">[\s\S]*<h1[^>]*>.+?<\/h1>[\s\S]*<p[^>]*>.+?<\/p>/)
     assert.match(html, /<a href="\/help\/agents\?lang=/)
@@ -78,7 +87,7 @@ test('site identity is escaped in HTML and JSON-LD, downloads and IndexNow requi
 test('workspace links still boot without reflecting secrets. Unknown routes and missing assets return 404', async t => {
   const get = await serve(t)
   for (const route of ['/login', '/signup', '/project/hidden-id', '/invite/hidden-id', '/library', '/library/connect', '/subscriptions?feed=hidden-id',
-    '/library/read/hidden-id', '/account', '/oauth/authorize?state=hidden-id']) {
+    '/library/read/hidden-id', '/library/item/hidden-id', '/account', '/account/billing?return=hidden-id', '/account/tokens', '/account/admin', '/reset-password', '/oauth/authorize?state=hidden-id']) {
     const response = await get(route)
     assert.equal(response.status, 200, route)
     assert.match(response.headers.get('x-robots-tag'), /noindex/)
@@ -87,7 +96,7 @@ test('workspace links still boot without reflecting secrets. Unknown routes and 
     assert.match(html, /<script type="module"/)
     assert.doesNotMatch(html, /hidden-id|rel="canonical"|<h1|application\/ld\+json/)
   }
-  for (const route of ['/missing-page', '/help/unknown', '/assets/absent.js', '/unconfigured.txt']) {
+  for (const route of ['/missing-page', '/account/unknown', '/help/unknown', '/assets/absent.js', '/unconfigured.txt']) {
     assert.equal((await get(route)).status, 404)
   }
   for (const [route, dest] of [['/index.html', '/'], ['/help', '/help/agents'], ['/help/agents/', '/help/agents']]) {
@@ -95,4 +104,9 @@ test('workspace links still boot without reflecting secrets. Unknown routes and 
     assert.equal(response.status, 301)
     assert.equal(response.headers.get('location'), dest + '?lang=en')
   }
+})
+
+test('self-hosted servers do not publish a cloud privacy policy', async t => {
+  const self = await serve(t, { mode: 'selfhost' })
+  assert.equal((await self('/privacy')).status, 404)
 })

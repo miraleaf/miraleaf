@@ -12,6 +12,8 @@ struct MiraleafApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .font(.ui(.body))
+                .tint(Color.accentColor)
                 .environment(session)
                 .task { await session.start() }
         }
@@ -32,7 +34,10 @@ struct RootView: View {
             case .signedOut:
                 SignInView()
             case .signedIn:
-                MainTabs()
+                if let user = session.user {
+                    MainTabs(server: session.api.base, user: user.id)
+                        .id(session.server + "/" + user.id)
+                }
             }
         }
         .animation(.default, value: session.phase == .signedIn)
@@ -40,11 +45,26 @@ struct RootView: View {
 }
 
 struct MainTabs: View {
+    @Environment(Session.self) private var session
+    @State private var localPDFs: LibraryPDFs
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(server: URL, user: String) {
+        _localPDFs = State(initialValue: LibraryPDFs(server: server, user: user))
+    }
+
     var body: some View {
         TabView {
-            Tab { ProjectListView() } label: { Label { Text("Projects") } icon: { ClientIcon("projects", size: 24) } }
+            Tab { NavigationStack { SubscriptionInbox() } } label: { Label("Subscriptions", systemImage: "newspaper") }
             Tab { LibraryView() } label: { Label { Text("Library") } icon: { ClientIcon("library", size: 24) } }
+            Tab { ProjectListView() } label: { Label { Text("Projects") } icon: { ClientIcon("projects", size: 24) } }
             Tab { AccountView() } label: { Label { Text("Account") } icon: { ClientIcon("account", size: 24) } }
         }
+        .task { await localPDFs.loadLinkedPDFs() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session.events.start(session.api); session.events.catchUp() }
+            else if phase == .background { session.events.stop() }
+        }
+        .environment(localPDFs)
     }
 }

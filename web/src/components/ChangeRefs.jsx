@@ -3,6 +3,7 @@ import { AlertTriangle, Check, FilePen, X } from 'lucide-react'
 import { post } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { headingBefore } from '@shared/revision.js'
+import { AiReply } from './AiReply.jsx'
 
 const plain = text => text.replace(/%.*$/gm, '').replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?|[{}$~]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -45,13 +46,15 @@ export function ChangeRefs({ projectId, proposals, canEdit, onJump, onOpenReview
       <div className="change-refs-head small muted"><FilePen size={12} />{t('refChanges')} · {rows.length}</div>
       {rows.slice(0, limit).map(row => (
         <div key={row.key} className="change-ref small" data-hunk={row.key}>
-          <button className="link change-ref-link" style={{ display: 'block' }} title={`${row.proposal.path}:${row.hunk.oldStart + 1}${row.proposal.rationale ? `\n${row.proposal.rationale}` : ''}`}
-            onClick={() => onJump?.(row.proposal.path, row.hunk.oldStart + 1, row.proposal, row.hunk.index)}>
-            <span className="strong">{row.proposal.agentLabel && row.proposal.agentLabel + ' · '}{row.place || row.proposal.path.split('/').pop()}</span>
-            <span className="muted"> · L{row.hunk.oldStart + 1}</span>
-            {row.proposal.rationale && row.hunk.index === 0 && <span style={{ display: 'block', whiteSpace: 'normal', lineHeight: 1.45 }}>{row.proposal.rationale.slice(0, 130)}{row.proposal.rationale.length > 130 ? '…' : ''}</span>}
-            {row.words && <span className="change-ref-words"> {row.words}</span>}
-          </button>
+          <div className="change-ref-detail">
+            <button className="link change-ref-link" title={`${row.proposal.path}:${row.hunk.oldStart + 1}`}
+              onClick={() => onJump?.(row.proposal.path, row.hunk.oldStart + 1, row.proposal, row.hunk.index)}>
+              <span className="strong">{row.proposal.agentLabel && row.proposal.agentLabel + ' · '}{row.place || row.proposal.path.split('/').pop()}</span>
+              <span className="muted"> · L{row.hunk.oldStart + 1}</span>
+              {row.words && <span className="change-ref-words"> {row.words}</span>}
+            </button>
+            {row.proposal.rationale && row.hunk.index === 0 && <AiReply className="change-reason">{row.proposal.rationale}</AiReply>}
+          </div>
           {failed[row.key] && <span className="conflict" title={failed[row.key]}><AlertTriangle size={12} /></span>}
           {canEdit && (
             <>

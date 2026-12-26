@@ -195,6 +195,8 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
     }
     if (apiRef) apiRef.current = {
       jump: flash,
+      hasPendingEdits: () => !provider.synced || !!provider.ws?.bufferedAmount ||
+        Boolean(draft.current && draft.current.text() !== draft.current.base),
       select(start, end) {
         const max = view.state.doc.length
         view.dispatch({ selection: { anchor: Math.min(start, max), head: Math.min(end, max) }, effects: EditorView.scrollIntoView(Math.min(start, max), { y: 'center' }) })

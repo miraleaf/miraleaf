@@ -1,17 +1,18 @@
-import * as pdfjs from 'pdfjs-dist'
+import { openPdf } from '../../pdf.js'
 import { strToU8, zipSync } from 'fflate'
 import { citeKey, fromText, itemKey, paperIdsInText, titleOverlap, toBibtex } from '@shared/capture.js'
 import { articleAliases, collectSources } from '@shared/discovery.js'
-import { post } from '../../api.js'
+import { api } from '../../api.js'
 
 const lineText = items => items.map(i => (i.str ?? '') + (i.hasEOL ? '\n' : '')).join('')
 
-async function fromPdf(file, papers) {
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) })
+async function fromPdf(file, papers, signal) {
+  const task = openPdf({ data: new Uint8Array(await file.arrayBuffer()) })
   try {
     const doc = await task.promise
     const pages = []
     for (let number = 1; number <= doc.numPages; number++) {
+      signal?.throwIfAborted()
       const page = await doc.getPage(number)
       const items = (await page.getTextContent()).items.filter(i => i.str?.trim())
       const text = lineText(items)
@@ -59,11 +60,12 @@ export function uniqueRows(rows) {
   return results
 }
 
-export async function prepareBatch({ text, files, papers, t, progress }) {
+export async function prepareBatch({ text, files, papers, t, progress, signal }) {
   const sources = collectSources([{ text }])
   for (const [i,file] of files.entries()) {
     progress((i+1) + ' / ' + files.length)
-    sources.push(...await fromPdf(file, papers))
+    sources.push(...await fromPdf(file, papers, signal))
+    signal?.throwIfAborted()
   }
   const rows = uniqueRows(sources)
   if (!rows.length) throw new Error(t('batchNoMatches'))
@@ -83,10 +85,13 @@ export async function prepareBatch({ text, files, papers, t, progress }) {
     progress(++done + ' / ' + count)
   }
   async function lookup(path, data) {
-    try { return await post(path, data) } catch (error) {
+    const request = () => api('POST', path, data, { signal })
+    try { return await request() } catch (error) {
+      signal?.throwIfAborted()
       if (error.status && error.status < 500) return null
       await new Promise(resolve => setTimeout(resolve, 1200))
-      return post(path, data).catch(() => null)
+      signal?.throwIfAborted()
+      return request().catch(() => { signal?.throwIfAborted(); return null })
     }
   }
   async function lookupArxiv() {

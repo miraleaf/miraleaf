@@ -1,5 +1,6 @@
 import { Modal } from './Modal.jsx'
 import { useEffect, useRef, useState } from 'react'
+import { localizedPath } from '@shared/public-pages.js'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { BookOpen, ChevronDown, ChevronRight, Download, Puzzle, Trash2, Upload, X } from 'lucide-react'
 import { del, get, patch, post } from '../api.js'
@@ -29,7 +30,7 @@ const counts = (plugin, t) => [
  * shows the composition, each part with the plugin it came from.
  */
 export function AgentPlugins({ projectId = null, onClose }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [state, setState] = useState(null)
   const [view, setView] = useState('list')       // 'list' or 'resolved'
   const [resolved, setResolved] = useState(null)
@@ -98,7 +99,7 @@ export function AgentPlugins({ projectId = null, onClose }) {
       <div className="modal agent-plugins" onClick={event => event.stopPropagation()}>
         <div className="row gap-s">
           <Puzzle size={16} /><span className="strong grow">{t('agentPlugins')}</span>
-          <a className="ghost-link small" href="/help/agents#plugins" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentGuide')}</a>
+          <a className="ghost-link small" href={localizedPath('/help/agents', lang) + '#plugins'} target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentGuide')}</a>
           <button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button>
         </div>
         <div className="row gap-s wrap">

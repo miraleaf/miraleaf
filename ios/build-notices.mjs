@@ -35,6 +35,7 @@ SOFTWARE.`
 
 // What it is, where it is in the app, and its licence as its package ships it.
 const parts = [
+  ['Marked', 'Markdown parser in Resources/core.js (marked ' + version('marked') + ').', licence('marked')],
   ['Instrument Sans', 'Resources/Fonts/InstrumentSans-*.ttf: static cuts of the variable font, converted to TrueType.', licence('@fontsource-variable/instrument-sans')],
   ['Instrument Serif', 'Resources/Fonts/InstrumentSerif-*.ttf, converted to TrueType.', licence('@fontsource/instrument-serif')],
   ['KaTeX fonts', `Resources/Fonts/KaTeX_Main-*.ttf and KaTeX_Typewriter-Regular.ttf, from KaTeX ${version('katex')}. The fonts are under the SIL Open Font License 1.1, whose text stands under Instrument Sans above; KaTeX itself is under:`, licence('katex')],

@@ -120,15 +120,21 @@ export function editDraft(current, message) {
     patch.time = String(hour).padStart(2,'0') + ':' + String(clock[3] ?? (clock[4] === '半' ? 30 : clock[4] || 0)).padStart(2,'0')
   }
   const days = words.match(/(\d+)\s*(?:天|days?)/i)
-  const count = words.match(/(\d+)\s*(?:篇|条|papers?)|top\s*(\d+)/i)
+  const opening = words.match(/(?:首[期轮次]|第一[期轮次]|first (?:issue|run))[^，。；,;0-9]{0,16}(\d+)\s*(?:篇|条|papers?)/i)
+  if (opening) patch.firstLimit = +opening[1]
+  const count = words.replace(opening?.[0] || '', '').match(/(\d+)\s*(?:篇|条|papers?)|top\s*(\d+)/i)
   if (days) patch.days = +days[1]
   const months = words.match(/(\d+)\s*(?:个?月|months?)/i)
-  if (months) patch.months = +months[1]
+  if (/(?:近|过去|回顾|首期|最近)\s*(?:一|1)?年|past year|last year/i.test(words)) patch.months = 12
+  else if (months) patch.months = +months[1]
   else if (/(?:初期|首期|起步|回顾|近|最近)\s*半年/.test(words)) patch.months = 6
   if (/不(?:要)?(?:再)?(?:扩展|延伸|扩大|扩至|扩到)|no extension/i.test(words)) patch.extend = false
   else if (/扩展|延伸|扩大|扩至|扩到|extend/i.test(words)) patch.extend = true
   if (/只(?:推|看|追|要)(?:送)?(?:近期|最近|近\s*\d+\s*天|新(?:论文|文献|文章|$)|最新)|仅(?:推|追)新|不(?:要)?补(?:推|旧)|recent only/i.test(words)) patch.mode = 'recent'
   else if (patch.months || patch.extend || /自适应|自动收敛|自动追新|逐步追新|允许补推|adaptive/i.test(words)) patch.mode = 'auto'
+  if (/(?:成倍|翻倍|加倍|倍增|doubl(?:e|ing) the window)/i.test(words)) patch.doubleWindow = !/(?:不再|不要|取消|关闭|停止)(?:按需)?(?:成倍|翻倍|加倍|倍增)/.test(words)
+  if (/(?:优先|尤其关注|重点关注)[^，,；。;]{0,6}(?:综述|survey)|(?:综述|survey)[^，,；。;]{0,7}(?:优先|尤其关注|重点关注)|surveys? first/i.test(words)) patch.surveyFirst = !/取消.{0,4}(?:综述|survey)/i.test(words)
+  if (/外部\s*agent|external agent/i.test(words)) Object.assign(patch,{external:true,ai:false,semantic:false})
   if (count) patch.limit = +(count[1] || count[2])
   // 支持组合调整，保留模板中没有被提及的部分。
   const available = Object.keys(sourceNames)

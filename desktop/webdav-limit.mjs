@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 /**
- * Every WebDAV request the desktop app makes (the library's own sync, the
- * Zotero import) goes through one limiter per server, so that together they
- * stay inside what the provider allows.
+ * The desktop sync and Zotero MCP import use the same pacing rules for
+ * each WebDAV provider.
  *
  * 坚果云 (jianguoyun.com) answers `503 BlockedTemporarily — Too many requests
  * are received recently` and refuses the account for a while — users report
@@ -43,7 +43,7 @@ export class WebdavBusyError extends Error {
   }
 }
 
-export function createWebdavLimiter({ file = null, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), rules = ruleFor } = {}) {
+export function createWebdavLimiter({ file = null, now = Date.now, sleep = (ms, signal) => delay(ms, undefined, { signal }), rules = ruleFor } = {}) {
   const hosts = new Map() // host → { recent: [times], blockedUntil, strikes, active, queue: [], last }
   let loaded = null
   let saveTimer = null
@@ -74,12 +74,13 @@ export function createWebdavLimiter({ file = null, now = Date.now, sleep = ms =>
   }
 
   /** Wait for a free slot, then for the pacing and the window budget; throws while the server is blocking us. */
-  async function acquire(host, rule) {
+  async function acquire(host, rule, signal) {
     const entry = state(host)
     if (entry.active >= rule.concurrency) await new Promise(resolve => entry.queue.push(resolve))
     entry.active += 1
     try {
       for (;;) {
+        signal?.throwIfAborted()
         const time = now()
         if (entry.blockedUntil > time) throw new WebdavBusyError(host, entry.blockedUntil, entry.reason)
         if (rule.window) entry.recent = entry.recent.filter(at => at > time - rule.window)
@@ -87,7 +88,7 @@ export function createWebdavLimiter({ file = null, now = Date.now, sleep = ms =>
         const overBudget = rule.window && entry.recent.length >= rule.budget ? entry.recent[0] + rule.window - time : 0
         const delay = Math.max(paced, overBudget, 0)
         if (!delay) break
-        await sleep(delay)
+        await sleep(delay, signal)
       }
       entry.last = now()
       if (rule.window) entry.recent.push(entry.last)
@@ -107,7 +108,7 @@ export function createWebdavLimiter({ file = null, now = Date.now, sleep = ms =>
     const host = new URL(url).host
     const rule = rules(new URL(url).hostname)
     for (let attempt = 0; ; attempt += 1) {
-      await acquire(host, rule)
+      await acquire(host, rule, init.signal)
       let response
       try { response = await fetchImpl(url, init) } finally { release(host) }
       const entry = state(host)
@@ -132,7 +133,7 @@ export function createWebdavLimiter({ file = null, now = Date.now, sleep = ms =>
       if (!rule.retryOn?.includes(response.status) || attempt >= rule.retries) return response
       await response.arrayBuffer().catch(() => {})
       const after = Number(response.headers.get('retry-after'))
-      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 120) * 1000 : rule.backoff * 3 ** attempt)
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 120) * 1000 : rule.backoff * 3 ** attempt, init.signal)
     }
   }
 

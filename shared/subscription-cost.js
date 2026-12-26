@@ -1,5 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill'
 
+export const publicSubscriptionCharge = (cost, rate) => Math.ceil(cost * rate)
+
 // 用订阅所在时区的完整日历月比较方案，跨夏令时仍按日期计次。
 export function monthlyRuns(config,now) {
   const today = Temporal.Instant.fromEpochMilliseconds(Math.trunc(now)).toZonedDateTimeISO(config.timeZone).toPlainDate()
@@ -30,11 +32,12 @@ export function issueCost(config,n,picks,weight=4) {
   const screened = config.semantic ? n : 0
   const batches = Math.ceil(screened/(full ? 30 : 48))
   const read = config.ai ? Math.min(config.limit,picks) : 0
+  const reads = Math.ceil(read/20)
   const low = (base,input,output) => batches*base+screened*(input+weight*output)
   const modules = {
     screening:full ? [low(1400,210,25),low(2200,420,65)] : [low(400,110,15),low(700,260,65)],
     facts:moduleEnabled(config,'facts') ? [30,75].map(x=>weight*x*screened) : [0,0],
-    reading:read ? [250+read*(250+weight*130),450+read*(550+weight*350)] : [0,0],
+    reading:read ? [250*reads+read*(250+weight*130),450*reads+read*(550+weight*350)] : [0,0],
     paper:[0,0],company:[0,0],people:[0,0],venue:[0,0],repository:[0,0],figure:[0,0],
   }
   const total = [0,1].map(i=>moduleKeys.reduce((sum,key)=>sum+modules[key][i],0))
@@ -45,7 +48,9 @@ export function subscriptionCost(config,now,outputWeight=4,scenario={}) {
   const cap = config.semantic ? Math.min(config.candidateLimit ?? 60,config.research ? 60 : 48) : config.limit
   const n = Math.max(0,Math.min(cap,Math.trunc(scenario.candidates ?? 5)))
   const picks = Math.max(0,Math.min(n,config.limit,Math.trunc(scenario.picks ?? 1)))
-  const first = issueCost(config,cap,cap,outputWeight)
+  const opening = config.mode==='auto' ? config.firstLimit ?? config.limit : config.limit
+  const firstCap = config.semantic ? cap : opening
+  const first = issueCost({...config,limit:opening},firstCap,firstCap,outputWeight)
   const delta = issueCost(config,n,picks,outputWeight)
   const runs = monthlyRuns(config,now)
   const monthly = delta.total.map(value=>value*runs)

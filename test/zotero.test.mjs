@@ -5,10 +5,14 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { crc32, deflateRawSync } from 'node:zlib'
+import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { createPdfStore } from '../desktop/library.mjs'
 import { createZoteroReader, parseZoteroName, unzip } from '../desktop/zotero.mjs'
 import { RULES, createWebdavLimiter } from '../desktop/webdav-limit.mjs'
 import { fromPage, metaTags, paperIdsInText, snapshotPaper, titleOverlap } from '../shared/capture.js'
+import { boot, client } from './helpers.mjs'
 
 const pdf = text => Buffer.from(`%PDF-1.4\n% ${text}\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n`)
 
@@ -69,6 +73,48 @@ test('zotero: file names → title, authors, year', () => {
   assert.deepEqual(parseZoteroName('Some Title - with a dash.pdf'), { title: 'Some Title - with a dash', authors: [] })
   assert.deepEqual(parseZoteroName('Iwata et al. - A wearable posture tracking dataset for work-.pdf'), { title: 'A wearable posture tracking dataset for work-', authors: ['Iwata'], partialAuthors: true })
   assert.deepEqual(parseZoteroName('9904.08821.pdf'), { title: '9904.08821', authors: [] })
+})
+
+test('Zotero WebDAV through stdio MCP reads attachments and checkpoints a completed import', async t => {
+  const fixture = pdf('synthetic webdav test')
+  const { base, methods, close } = await davServer({
+    'AAAA1111.zip': zip([{ name: 'Cedar - 2024 - Synthetic coastal maps.pdf', bytes: fixture }]),
+    'AAAA1111.prop': prop,
+    'BBBB2222.zip': zip([{ name: 'draft.html', bytes: Buffer.from('<meta name="citation_title" content="Synthetic drift model"><meta name="og:url" content="https://example.test/drift">') }]),
+    'BBBB2222.prop': prop,
+    'CCCC3333.zip': zip([{ name: 'notes.txt', bytes: Buffer.from('Synthetic note') }]),
+    'CCCC3333.prop': prop,
+  })
+  t.after(close)
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-dav-mcp-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const app = await boot()
+  t.after(() => app.stop())
+  const user = client(app.base)
+  await user.register('webdav-mcp@example.test', 'WebDAV importer')
+  const { data: { token } } = await user.post('/api/tokens', { name: 'WebDAV MCP', scope: 'agent' })
+  const mcp = new Client({ name: 'test-webdav-import', version: '0' })
+  t.after(() => mcp.close())
+  await mcp.connect(new StdioClientTransport({
+    command: process.execPath, args: [fileURLToPath(new URL('../bin/miraleaf-library-mcp.mjs', import.meta.url))],
+    env: { MIRALEAF_URL: app.base, MIRALEAF_TOKEN: token, MIRALEAF_LIBRARY_DIR: root,
+      MIRALEAF_ZOTERO_WEBDAV_URL: `${base}/zotero/`, MIRALEAF_ZOTERO_WEBDAV_USER: 'me', MIRALEAF_ZOTERO_WEBDAV_PASSWORD: 'secret' },
+  }))
+  async function run(args) {
+    const response = await mcp.callTool({ name: 'library_import_zotero', arguments: { source: 'webdav', ...args } })
+    assert.equal(response.isError, false, response.content[0].text)
+    return JSON.parse(response.content[0].text)
+  }
+  assert.equal((await run({ preview: true })).pending, 3)
+  assert.ok(methods.every(line => line.startsWith('PROPFIND')))
+  const result = await run({})
+  assert.deepEqual([result.imported.length, result.skipped, result.remaining, result.failed.length], [2, 1, 0, 0])
+  assert.deepEqual(result.imported.map(entry => entry.pdf), [true, false])
+  const { data: items } = await user.get(`/api/library/collections/${result.collectionId}/items`)
+  assert.deepEqual(items.map(item => item.title).sort(), ['Synthetic coastal maps', 'Synthetic drift model'])
+  assert.equal((await run({})).pending, 0)
+  assert.equal(methods.filter(line => line.startsWith('GET')).length, 3)
+  assert.ok(methods.every(line => /^(PROPFIND|GET) /.test(line)))
 })
 
 test('zotero: unzip stored and deflated entries', () => {
@@ -148,7 +194,7 @@ test('zotero: Miraleaf sync refuses a Zotero folder as its own WebDAV folder', a
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sl-zotero-'))
   try {
     const store = createPdfStore({ root: () => root, webdav: () => ({ url: `${base}/zotero/`, username: 'me', password: 'secret' }) })
-    await assert.rejects(store.testWebdav(), /this is a Zotero folder/)
+    await assert.rejects(store.testWebdav(), /library_import_zotero/)
     assert.ok(!methods.some(line => line.startsWith('MKCOL')), 'nothing created in the Zotero folder')
   } finally {
     await close()

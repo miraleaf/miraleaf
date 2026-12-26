@@ -1,6 +1,6 @@
 # miraleaf-sdk
 
-Work on a [Miraleaf](https://miraleaf.org) project from outside: read the paper, search it, comment, propose edits and look at what is pending — and on the library of saved papers: search it (also inside the PDFs on this computer), cite, tag, link, read the citation network. One file, no dependencies, Node 18.3 or newer: a library, a command line and a stdio MCP server. Reading PDFs uses `pdfjs-dist` if it is installed beside the file, else `pdftotext`.
+Work across [Miraleaf](https://miraleaf.org) from your agent or script. Manage research subscriptions and read their issues, search and organize saved papers, and propose citations and edits in LaTeX projects. The SDK is a one-file JavaScript library, CLI, and stdio MCP server for Node 18.3 or newer. Reading local PDFs uses `pdfjs-dist` if it is installed beside the file, otherwise `pdftotext`.
 
 An edit is a proposal that a person accepts or rejects in Miraleaf; the call answers with the change as a git diff.
 

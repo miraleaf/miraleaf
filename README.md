@@ -7,20 +7,16 @@
 <a href="https://github.com/miraleaf/miraleaf/releases"><img alt="Community release" src="https://img.shields.io/github/v/release/miraleaf/miraleaf?filter=v%2A"></a>
 <a href="https://github.com/miraleaf/miraleaf/blob/main/LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-3B3FA6"></a>
 <a href="https://scorecard.dev/viewer/?uri=github.com/miraleaf/miraleaf"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/miraleaf/miraleaf/badge"></a>
-<br>
-<a href="https://deepwiki.com/miraleaf/miraleaf"><img alt="Ask DeepWiki" src="https://img.shields.io/badge/Ask-DeepWiki-3B3FA6"></a>
-<a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf"><img alt="Official MCP Registry" src="https://img.shields.io/badge/MCP-Registry-3b3fa6?logo=modelcontextprotocol"></a>
-<a href="https://glama.ai/mcp/connectors/io.github.miraleaf/miraleaf"><img alt="Glama Connector" src="https://img.shields.io/badge/Glama-Connector-3B3FA6"></a>
-<a href="https://mcptry.com/servers/io.github.miraleaf/miraleaf"><img alt="mcptry" src="https://mcptry.com/badge/io.github.miraleaf/miraleaf"></a>
 </p>
 
-<p align="center"><b>Write on the laid-out page. Together.</b></p>
+<p align="center"><b>Follow new papers. Cite them as you write.</b></p>
 
-<p align="center">Miraleaf is an open-source LaTeX editor you can host yourself. Write with co-authors in real time. Edit text, equations and tables directly on the page and keep standard LaTeX source.</p>
+<p align="center">Miraleaf is an open-source, self-hostable, AI-native platform for paper subscriptions, reference management, and collaborative LaTeX writing. Create topic subscriptions to follow new papers, read and organize them in your library, and insert citations directly as you write together in LaTeX. Connect your own AI agent over MCP to work across subscriptions, your library, and LaTeX projects.</p>
 
 <p align="center">
 <a href="https://miraleaf.org/?lang=en&amp;ref=github-home"><b>Website</b></a> ·
 <a href="https://discord.gg/v3PNeea8Uh"><b>Discord</b></a> ·
+<a href="docs/SDK.md#research-subscriptions-and-delivery"><b>Research through MCP</b></a> ·
 <a href="#quick-start"><b>Self-host with Docker</b></a> ·
 <a href="https://miraleaf.org/download/">Desktop &amp; Clipper</a> ·
 <a href="#cite-and-share">Cite &amp; share</a> ·
@@ -28,7 +24,15 @@
 <a href="docs/README.zh.md">中文</a>
 </p>
 
-[![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.org/?lang=en&ref=github-write#write)
+## From new papers to citations
+
+1. **Subscribe** to a research topic, choose your sources, and set a delivery schedule for new papers.
+2. **Read and organize** papers from your briefs. Read the abstract or open the full text when available, then save, tag, and annotate papers in [your library](docs/LIBRARY.md).
+3. **Write and cite** in LaTeX. [Insert a citation from the library](docs/LIBRARY.md#citing-a-projects-bibliography) as you write. Miraleaf adds the reference to your project’s BibTeX file.
+
+[![Miraleaf demo: set up a topic subscription, read and save a paper, then cite it in a LaTeX draft](docs/images/demo/research-flow.en.gif)](https://miraleaf.org/?lang=en&ref=github-research-flow#research-flow)
+
+*Scripted UI demo with invented examples.*
 
 ## Quick start
 
@@ -45,22 +49,24 @@ Open the [local demo](http://localhost:3000/demo) or [create the first account](
 
 [Self-hosting guide](docs/SELF_HOSTING.md) · [Release notes](CHANGELOG.md)
 
-## Review AI edits on the page
+## Write together on the page
 
-[Connect Claude Code or Codex](docs/SDK.md#connecting-an-agent) over MCP. Ask for a shorter paragraph, compare the proposed edits with your draft and accept only the changes you want.
+Edit text, equations and table cells in place, with your co-authors' cursors visible as they write. Changes are saved as standard LaTeX source.
 
-[MCP setup guide](https://miraleaf.org/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
+[![Writing: live collaboration, formulas and tables edited in place, suggesting mode](docs/images/demo/write.en.gif)](https://miraleaf.org/?lang=en&ref=github-write#write)
+
+## Work across Miraleaf through MCP
+
+[Connect Claude Code, Codex, or another MCP client](docs/SDK.md#connecting-an-agent). Ask it to set up or update subscriptions, read new issues, save and organize references, then propose LaTeX edits and citations. Project editors can review each proposed change on the paper and choose which ones to accept.
+
+[End-to-end MCP workflow](docs/SDK.md#research-subscriptions-and-delivery) · [MCP setup guide](https://miraleaf.org/help/agents) · [Gemini CLI](docs/SDK.md#gemini-cli)
 
 [![AI: select and ask, let AI handle a comment, bring your own agent, a review before you submit](docs/images/demo/ai.en.gif)](https://miraleaf.org/?lang=en&ref=github-ai#ai)
 
-## Cite as you write
-
-Highlight a passage in a PDF, save a note and [cite the paper](docs/LIBRARY.md#citing-a-projects-bibliography) from the editor. The reference goes into your project’s BibTeX file.
-
-[![Library: paste to save, read and ask, compare in one table, cite as you write](docs/images/demo/library.en.gif)](https://miraleaf.org/?lang=en&ref=github-library#library)
-
 <details>
-<summary>More demos · Experiments, verification, submission and local compilation</summary>
+<summary>More demos · Library, experiments, verification, submission and local compilation</summary>
+
+[Library demo · Organize saved papers, trace PDF evidence, compare papers with an agent, and add project references](https://miraleaf.org/?lang=en&ref=github-library#library)
 
 [![Experiments: log runs from code, link claims to results, mismatches are flagged](docs/images/demo/evidence.en.gif)](https://miraleaf.org/?lang=en&ref=github-evidence#evidence)
 
@@ -77,6 +83,13 @@ Highlight a passage in a PDF, save a note and [cite the paper](docs/LIBRARY.md#c
 [Report a layout issue](https://github.com/miraleaf/miraleaf/issues/new?template=bug.yml), [build a template](docs/TEMPLATES.md) or [extend an agent](docs/SDK.md#agent-plugins). Please use invented examples to keep unpublished research private.
 
 [Contributing and CLA](.github/CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
+
+<details>
+<summary>MCP directories and documentation</summary>
+
+[DeepWiki](https://deepwiki.com/miraleaf/miraleaf) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.miraleaf%2Fmiraleaf) · [Glama](https://glama.ai/mcp/connectors/io.github.miraleaf/miraleaf) · [mcptry](https://mcptry.com/servers/io.github.miraleaf/miraleaf)
+
+</details>
 
 ## Cite and share
 

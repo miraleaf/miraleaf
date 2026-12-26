@@ -1,4 +1,13 @@
-import { test, expect } from '@playwright/test'
+import { test as base, expect } from '@playwright/test'
+import { boot } from '../test/helpers.mjs'
+
+// 各场景都需要注册新账号。独立服务保留正常的注册限流，避免复用其他用例的配额。
+const test = base.extend({
+  baseURL: async ({}, use) => {
+    const app = await boot()
+    try { await use(app.base) } finally { await app.stop() }
+  },
+})
 
 const phone = { width: 375, height: 812 }
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -57,6 +66,10 @@ test('a local edit survives sign-up and is imported only on explicit save', asyn
 test('navigate a paper by keyboard, keep a question across tools and reopen files on mobile', async ({ page }) => {
   await page.goto('/signup')
   await register(page, 'Glider')
+  await expect(page.locator('.topnav button')).toHaveText(['Subscriptions', 'Library', 'Projects'])
+  await expect(page.locator('.app-header')).not.toContainText('MCP')
+  await expect(page.locator('.app-header a[href^="/help/agents"]')).toHaveCount(0)
+  await expect(page.locator('.template-shelf')).toHaveCount(0)
   const blank = button(page, 'Blank paper')
   await blank.click()
   await expect(field(page, 'Project name')).toBeFocused()
@@ -64,6 +77,7 @@ test('navigate a paper by keyboard, keep a question across tools and reopen file
   await expect(blank).toBeFocused()
   await button(page, 'Open sample paper').click()
   await expect(page.locator('.vx-page').first()).toBeVisible()
+  await expect(page.locator('.rail button[data-tool]').first()).toHaveAttribute('data-tool', 'refs')
   await page.keyboard.press('ControlOrMeta+k')
   const find = page.getByRole('combobox', { name: 'Find an action or file' })
   await expect(find).toBeFocused()

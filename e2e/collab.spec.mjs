@@ -39,9 +39,7 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await alice.locator('.lp-nav').getByRole('link', { name: 'Sign in' }).click()
   await snap(alice, '01-login')
   await register(alice, { name: 'Alice', email: `alice-${stamp}@example.com` })
-  await alice.getByRole('button', { name: /Sample paper/ }).click()
-  await alice.getByPlaceholder('Project name').fill('Masked pretraining')
-  await alice.getByRole('button', { name: 'Create' }).click()
+  await alice.getByRole('button', { name: 'Open sample paper', exact: true }).click()
   await alice.waitForSelector('.cm-editor')
   await expect.poll(() => editorText(alice)).toContain('\\documentclass')
 

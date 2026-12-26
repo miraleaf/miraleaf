@@ -1,5 +1,6 @@
 import PDFKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The library's PDFs on this device. As on the desktop, PDFs never go to the server: each device
 /// fetches its own copy from where the paper is published and keeps it by the item's key.
@@ -43,19 +44,30 @@ enum PdfShelf {
 @Observable
 final class LibraryStore {
     var collections: [LibraryCollection] = []
-    var selected: String?
+    var selected: String? {
+        didSet { if oldValue != selected { items = []; loaded = false } }
+    }
+    private var request: UUID?
     var items: [LibraryItem] = []
     var loaded = false
     var error: String?
 
     func load(_ api: API) async {
+        let id = UUID()
+        request = id
         do {
             let home: LibraryHome = try await api.get("/api/library")
+            guard request == id, !Task.isCancelled else { return }
             collections = home.collections
             if selected == nil || !collections.contains(where: { $0.id == selected }) { selected = home.personal }
-            if let selected { items = try await api.get("/api/library/collections/\(selected)/items") }
+            if let selected {
+                let results: [LibraryItem] = try await api.get("/api/library/collections/\(selected)/items")
+                guard request == id, selected == self.selected, !Task.isCancelled else { return }
+                items = results
+            }
             error = nil
         } catch {
+            guard request == id, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
         loaded = true
@@ -78,46 +90,106 @@ final class LibraryStore {
 
 struct LibraryView: View {
     @Environment(Session.self) private var session
-    @Environment(\.scenePhase) private var scenePhase
     @State private var store = LibraryStore()
+    @Environment(LibraryPDFs.self) private var localPDFs
     @State private var search = ""
+    @State private var kind = ""
+    @State private var tag = ""
+    @State private var sort = "default"
+    @State private var offline = false
+    @State private var actions = false
+    @State private var manage = false
+    @State private var network: LibraryCollection?
+    @State private var deleting: LibraryItem?
+    private var collection: LibraryCollection? { store.collections.first { $0.id == store.selected } }
     @State private var adding = false
+    @State private var creating = false
+    @State private var newName = ""
     @State private var pasted = ""
     @State private var error: String?
 
     private var shown: [LibraryItem] {
-        guard !search.isEmpty else { return store.items }
-        return store.items.filter { "\($0.title) \(($0.authors ?? []).joined(separator: " ")) \($0.venue ?? "")".localizedCaseInsensitiveContains(search) }
+        let selected = store.items.filter { item in
+            guard kind.isEmpty || item.kind == kind, tag.isEmpty || item.tags?.contains(tag) == true else { return false }
+            if offline && !PdfShelf.has(item) && localPDFs.attachedPDF(item) == nil && localPDFs.linkedPDFs[item.id] == nil { return false }
+            if search.isEmpty { return true }
+            let fields = [item.title, item.authors?.joined(separator: " "), item.venue, item.note, item.abstract,
+                          item.tags?.joined(separator: " "), item.ids?.arxiv, item.ids?.doi, item.citeKey, item.date]
+            return fields.compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(search)
+        }
+        switch sort {
+        case "title": return selected.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case "year": return selected.sorted { ($0.date ?? "") > ($1.date ?? "") }
+        default: return selected
+        }
     }
+
+    private var filters: some View {
+        Menu {
+            Picker("Sort", selection: $sort) {
+                Text("Last updated").tag("default")
+                Text("Title").tag("title")
+                Text("Publication date").tag("year")
+            }
+            Picker("Type", selection: $kind) {
+                Text("All").tag("")
+                Text("Paper").tag("paper")
+                Text("Blog").tag("blog")
+                Text("Post").tag("post")
+                Text("Web page").tag("web")
+                Text("Note").tag("note")
+                Text("Concept").tag("concept")
+            }
+            Picker("Tags", selection: $tag) {
+                Text("All").tag("")
+                ForEach(Set(store.items.flatMap { $0.tags ?? [] }).sorted(), id: \.self) { Text($0).tag($0) }
+            }
+            Toggle("PDF on device", isOn: $offline)
+            Button("Reset filters") { resetFilters() }
+        } label: {
+            Label("Filter", systemImage: kind.isEmpty && tag.isEmpty && !offline ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+    }
+
+    private func resetFilters() { kind = ""; tag = ""; sort = "default"; offline = false; search = "" }
 
     var body: some View {
         NavigationStack {
             Group {
                 if !store.loaded {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if store.items.isEmpty {
-                    ContentUnavailableView {
-                        Label("Nothing saved", systemImage: "books.vertical")
-                    } description: {
-                        if let error = store.error { Text(error) }
-                    } actions: {
-                        Button("Add") { adding = true }.buttonStyle(.clientPrimary)
-                    }
                 } else {
                     List {
-                        ForEach(shown) { item in
-                            NavigationLink(value: item) { ItemRow(item: item) }
-                                .listRowBackground(Theme.card)
-                                .swipeActions {
-                                    Button("Delete", systemImage: "trash", role: .destructive) {
-                                        Task { do { try await store.remove(session.api, item) } catch { self.error = error.localizedDescription } }
+                        let results = shown
+                        if store.items.isEmpty {
+                            WorkspaceEmpty(title: "Nothing saved", detail: store.error ?? String(localized: "Add a link, arXiv ID or DOI to start your library."), icon: "books.vertical") {
+                                if collection?.role != "viewer" { Button("Add") { adding = true }.buttonStyle(.clientPrimary) }
+                                if store.error != nil { Button("Retry") { Task { await store.load(session.api) } } }
+                            }.listRowBackground(Color.clear).buttonStyle(.borderless)
+                        } else if results.isEmpty {
+                            Button("Reset filters") { resetFilters() }
+                        }
+                        Section {
+                            ForEach(results) { item in
+                                NavigationLink(value: item) { ItemRow(item: item) }
+                                    .listRowBackground(Theme.card)
+                                    .swipeActions(allowsFullSwipe: false) {
+                                        if store.collections.first(where: { $0.id == item.collectionId })?.role != "viewer" {
+                                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                                deleting = item
+                                            }
+                                        }
                                     }
-                                }
+                            }
+                        } header: {
+                            if !results.isEmpty {
+                                SectionLabel(title: search.isEmpty ? "Saved items" : "Search results", count: results.count)
+                            }
                         }
                     }
                     .listStyle(.insetGrouped)
-                    .scrollContentBackground(.hidden)
-                    .searchable(text: $search)
+                    .workspaceList()
+                    .searchable(text: $search, prompt: "Search library")
                     .refreshable { await store.load(session.api) }
                 }
             }
@@ -125,8 +197,10 @@ struct LibraryView: View {
             .navigationTitle(store.collections.first { $0.id == store.selected }.map { $0.personal ? String(localized: "Library") : $0.name } ?? String(localized: "Library"))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if store.collections.count > 1 {
+                    if store.loaded {
                         Menu {
+                            Button("Manage collections", systemImage: "person.2") { manage = true }
+                            Button("New collection", systemImage: "folder.badge.plus") { newName = ""; creating = true }
                             Picker("Collection", selection: Binding(get: { store.selected }, set: { id in store.selected = id; Task { await store.load(session.api) } })) {
                                 ForEach(store.collections) { collection in
                                     Label(collection.personal ? String(localized: "My library") : collection.name, systemImage: collection.personal ? "person" : "person.2").tag(Optional(collection.id))
@@ -135,11 +209,59 @@ struct LibraryView: View {
                         } label: { Image(systemName: "folder") }
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) { filters }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { pasted = UIPasteboard.general.hasURLs ? (UIPasteboard.general.url?.absoluteString ?? "") : ""; adding = true } label: { Image(systemName: "plus") }
+                    Menu {
+                        if let collection, collection.role != "viewer" {
+                            Button("Add to library", systemImage: "link") { pasted = ""; adding = true }
+                        }
+                        Button("Export and copy", systemImage: "square.and.arrow.up") { actions = true }.disabled(store.items.isEmpty)
+                        if let collection {
+                            Button("Literature network", systemImage: "point.3.connected.trianglepath.dotted") { network = collection }
+                        }
+                        Link(destination: session.api.url("/library")) {
+                            Label("Open library in browser", systemImage: "safari")
+                        }
+                    } label: { Label("Library tools", systemImage: "ellipsis") }
                 }
             }
-            .navigationDestination(for: LibraryItem.self) { item in ItemView(item: item) }
+            .navigationDestination(for: LibraryItem.self) { item in
+                ItemView(item: item, canEdit: store.collections.first(where: { $0.id == item.collectionId })?.role != "viewer", collections: store.collections)
+            }
+            .onChange(of: store.selected) { resetFilters() }
+            .sheet(isPresented: $manage, onDismiss: { Task { await store.load(session.api) } }) {
+                CollectionManager(store: store)
+            }
+            .sheet(isPresented: $actions) {
+                if let collection { LibraryActions(collection: collection.id, items: shown, collections: store.collections, whole: true) }
+            }
+            .sheet(item: $network) { collection in
+                CollectionNetwork(collection: collection, collections: store.collections)
+            }
+            .confirmationDialog("Delete from collection?", isPresented: Binding(get: { deleting != nil },
+                set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { item in
+                Button("Delete", role: .destructive) {
+                    Task {
+                        do {
+                            try await store.remove(session.api, item)
+                            try? FileManager.default.removeItem(at: localPDFs.attachment(item))
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+            } message: { item in Text(item.title) }
+            .alert("New collection", isPresented: $creating) {
+                TextField("Collection name", text: $newName)
+                Button("Create") {
+                    Task {
+                        do {
+                            let result: Created = try await session.api.send("POST", "/api/library/collections", ["name": newName])
+                            store.selected = result.id
+                            await store.load(session.api)
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }.disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {}
+            }
             .alert("Add to library", isPresented: $adding) {
                 TextField("Link, arXiv id or DOI", text: $pasted).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Add") {
@@ -151,31 +273,82 @@ struct LibraryView: View {
             }
             .errorAlert($error)
         }
-        // The library has no event socket: it is read when the page comes up and when the app comes back.
-        .onAppear { Task { await store.load(session.api) } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await store.load(session.api) } } }
+        .task(id: session.events.library) { await store.load(session.api) }
+    }
+}
+
+private extension LibraryItem {
+    var appearance: (icon: String, color: Color, name: LocalizedStringKey) {
+        switch kind {
+        case "web": ("globe", Theme.blue, "Web page")
+        case "post": ("text.bubble", Theme.teal, "Post")
+        case "blog": ("newspaper", Theme.teal, "Blog")
+        case "note": ("note.text", Theme.amber, "Note")
+        case "concept": ("lightbulb", Theme.violet, "Concept")
+        default: ("doc.richtext", .accentColor, "Paper")
+        }
     }
 }
 
 struct ItemRow: View {
     let item: LibraryItem
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.title.isEmpty ? (item.url ?? "") : item.title).font(Theme.display(20)).foregroundStyle(Theme.ink).lineLimit(3)
-            HStack(spacing: 6) {
-                if PdfShelf.has(item) { Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.green) }
-                Text(item.byline).lineLimit(1)
+        HStack(alignment: .top, spacing: 12) {
+            if !type.isAccessibilitySize {
+                SymbolTile(icon: item.appearance.icon, color: item.appearance.color)
             }
-            .font(.ui(.caption)).foregroundStyle(Theme.ink3)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.title.isEmpty ? (item.url ?? "") : item.title)
+                    .font(.ui(.body, .semibold)).foregroundStyle(Theme.ink).lineLimit(type.isAccessibilitySize ? nil : 3)
+                if !item.byline.isEmpty {
+                    Text(item.byline).font(.ui(.footnote)).foregroundStyle(Theme.ink2).lineLimit(2)
+                }
+                if PdfShelf.has(item) || item.tags?.isEmpty == false {
+                    HStack(spacing: 6) {
+                        if PdfShelf.has(item) {
+                            Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.green).accessibilityLabel("PDF on device")
+                        }
+                        ForEach((item.tags ?? []).prefix(2), id: \.self) { Chip(text: $0, tint: item.appearance.color) }
+                    }.lineLimit(1)
+                }
+            }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 7)
     }
 }
 
 /// One saved paper: what it is, its abstract and notes, and its PDF to read.
-struct ItemView: View {
+/// 订阅收藏后可以继续查看和编辑文献条目。
+struct SavedItemSheet: View {
     let item: LibraryItem
+    let collections: [LibraryCollection]
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ItemView(item: item, canEdit: collections.contains { $0.id == item.collectionId && $0.role != "viewer" },
+                     collections: collections)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+struct ItemView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State var item: LibraryItem
+    let canEdit: Bool
+    let collections: [LibraryCollection]
+    @Environment(LibraryPDFs.self) private var localPDFs
+    @State private var editing = false
+    @State private var notebook = false
+    @State private var attaching = false
+    @State private var attached = false
+    @State private var actions = false
+    @State private var published = false
+    @State private var confirmRemoval = false
+    private var linkedPDF: URL? { localPDFs.linkedPDFs[item.id] }
     @State private var reading: URL?
     @State private var fetching = false
     @State private var error: String?
@@ -184,74 +357,119 @@ struct ItemView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(item.title).font(Theme.display(30)).foregroundStyle(Theme.ink)
+                Label(item.appearance.name, systemImage: item.appearance.icon)
+                    .font(.ui(.subheadline, .semibold)).foregroundStyle(item.appearance.color)
+                Text(item.title).font(.ui(.title, .bold)).lineSpacing(2).foregroundStyle(Theme.ink).textSelection(.enabled)
                 if let authors = item.authors, !authors.isEmpty { Text(authors.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(Theme.ink2) }
-                HStack(spacing: 6) {
-                    if let venue = item.venue, !venue.isEmpty { Chip(text: venue, tint: .accentColor) }
-                    if !item.year.isEmpty { Chip(text: item.year) }
-                    ForEach(item.tags ?? [], id: \.self) { Chip(text: $0, tint: Theme.amber) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if let venue = item.venue, !venue.isEmpty { Chip(text: venue, tint: .accentColor) }
+                        if !item.year.isEmpty { Chip(text: item.year) }
+                        ForEach(item.tags ?? [], id: \.self) { Chip(text: $0, tint: Theme.amber) }
+                    }
                 }
                 HStack(spacing: 10) {
-                    if PdfShelf.source(item) != nil || PdfShelf.has(item) {
+                    if PdfShelf.source(item) != nil || PdfShelf.has(item) || linkedPDF != nil || attached {
                         Button(action: read) {
                             HStack { if fetching { ProgressView().controlSize(.small).tint(.white) }; Label("Read", systemImage: "book") }.frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.clientPrimary).disabled(fetching)
                     }
-                    if let link = item.url, let url = URL(string: link) {
+                    if let link = item.url, let url = URL(string: link), ["https", "http"].contains(url.scheme?.lowercased()) {
                         Button { openURL(url) } label: { Label("Open", systemImage: "safari").frame(maxWidth: .infinity) }.buttonStyle(.client)
                     }
                 }
-                
+
+                VStack(spacing: 0) {
+                    Button { notebook = true } label: {
+                        HStack {
+                            Label("Notes and AI", systemImage: "text.bubble")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.ui(.caption))
+                        }.frame(minHeight: 44)
+                    }
+                    if let key = item.citeKey, !key.isEmpty {
+                        Divider()
+                        Button { UIPasteboard.general.string = "\\cite{\(key)}" } label: {
+                            HStack {
+                                Text(key).font(.system(.footnote, design: .monospaced)).lineLimit(1)
+                                Spacer()
+                                Image(systemName: "doc.on.doc")
+                            }.frame(minHeight: 44)
+                        }
+                    }
+                }
+                .font(.ui(.callout, .medium)).padding(.horizontal, 14).padding(.vertical, 4)
+                .background(Theme.paper2, in: RoundedRectangle(cornerRadius: 14))
                 if let abstract = item.abstract, !abstract.isEmpty {
-                    Text(abstract).font(.ui(.callout)).lineSpacing(4).foregroundStyle(Theme.ink).textSelection(.enabled)
+                    SectionLabel(title: "Abstract")
+                    Text(abstract).font(.ui(.body)).lineSpacing(6).foregroundStyle(Theme.ink).textSelection(.enabled)
                 }
                 if let note = item.note, !note.isEmpty {
-                    Text(note).font(.ui(.subheadline)).foregroundStyle(Theme.ink2).frame(maxWidth: .infinity, alignment: .leading).card()
+                    Text(note).textSelection(.enabled).font(.ui(.subheadline)).foregroundStyle(Theme.ink2).frame(maxWidth: .infinity, alignment: .leading).card()
                 }
             }
             .padding(20)
             .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
-        .background(Theme.paper.ignoresSafeArea())
+        .background(Theme.sheet.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .navigationDestination(item: $reading) { url in ReaderView(url: url, title: item.title) }
+        .navigationDestination(item: $reading) { url in ReaderView(url: url, item: item, canEdit: canEdit) }
+        .toolbar {
+            if canEdit { Button("Edit", systemImage: "pencil") { editing = true } }
+            Menu {
+                Button("Export and copy", systemImage: "square.and.arrow.up") { actions = true }
+                if item.kind == "paper" { Button("Published version", systemImage: "checkmark.seal") { published = true } }
+                if attached {
+                    Button("Remove local attachment", systemImage: "trash", role: .destructive) { confirmRemoval = true }
+                } else if linkedPDF == nil {
+                    Button("Attach PDF on this device", systemImage: "paperclip") { attaching = true }
+                }
+            } label: { Label("Library tools", systemImage: "ellipsis") }
+        }
+        .task(id: "\(session.events.library)/\(editing)") {
+            guard !editing else { return }
+            do {
+                let latest: LibraryItem = try await session.api.get("/api/library/items/\(item.id)")
+                if !Task.isCancelled && !editing { item = latest }
+            } catch let error as APIError where error.status == 404 || error.status == 403 {
+                if !Task.isCancelled { dismiss() }
+            } catch { /* 离线时仍可阅读已打开的条目。 */ }
+        }
+        .onAppear { attached = localPDFs.attachedPDF(item) != nil }
+        .sheet(isPresented: $actions) {
+            LibraryActions(collection: item.collectionId, items: [item], collections: collections, whole: false)
+        }
+        .sheet(isPresented: $published) { PublishedRecord(item: $item, canEdit: canEdit) }
+        .fileImporter(isPresented: $attaching, allowedContentTypes: [.pdf]) { selection in
+            Task {
+                do {
+                    let bytes = try await readPickedFile(selection.get(), limit: Int(Download.maxPDF))
+                    try await localPDFs.attach(bytes, to: item)
+                    attached = true
+                } catch { self.error = error.localizedDescription }
+            }
+        }
+        .confirmationDialog("Remove local attachment?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                do { try FileManager.default.removeItem(at: localPDFs.attachment(item)); attached = false }
+                catch { self.error = error.localizedDescription }
+            }
+        }
+        .sheet(isPresented: $editing) { EditItem(item: $item) }
+        .sheet(isPresented: $notebook) { ReadingNotes(item: item, canEdit: canEdit) }
         .errorAlert($error)
     }
 
     private func read() {
+        if let attachment = localPDFs.attachedPDF(item) { reading = attachment; return }
+        if let linkedPDF { reading = linkedPDF; return }
         if PdfShelf.has(item) { reading = PdfShelf.file(item); return }
         fetching = true
         Task {
             do { reading = try await PdfShelf.fetch(item) } catch { self.error = error.localizedDescription }
             fetching = false
         }
-    }
-}
-
-struct ReaderView: View {
-    let url: URL
-    let title: String
-    @State private var chromeHidden = false
-    @State private var page = 0
-    @State private var count = 0
-
-    var body: some View {
-        Group {
-            if let document = PDFDocument(url: url) {
-                PDFKitView(document: document, onTap: { withAnimation(.snappy(duration: 0.22)) { chromeHidden.toggle() } }, onPage: { page = $0; count = $1 })
-                    .ignoresSafeArea(edges: chromeHidden ? .all : .bottom)
-                    .overlay(alignment: .bottom) { if count > 0 { PageBadge(page: page, count: count).padding(.bottom, 10) } }
-            } else {
-                ContentUnavailableView("Could not open", systemImage: "doc.richtext")
-            }
-        }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar(chromeHidden ? .hidden : .visible, for: .navigationBar)
-        .statusBarHidden(chromeHidden)
-        .toolbar { ToolbarItem(placement: .primaryAction) { ShareLink(item: url) } }
     }
 }

@@ -1,6 +1,7 @@
+import { AiReply } from './AiReply.jsx'
 import { ConfirmAction } from './ConfirmAction.jsx'
 import { Modal } from './Modal.jsx'
-import { TaskCard, ReadingRoom, conversations } from './Collaboration.jsx'
+import { AgentWaitNotice, TaskCard, ReadingRoom, conversations } from './Collaboration.jsx'
 import { MessagesSquare, ArrowDown } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Bot, CornerDownLeft, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
@@ -11,9 +12,10 @@ import { AgentPlugins } from './AgentPlugins.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
 import { FileOfferCard } from './FileOfferCard.jsx'
 import { ChangeRefs } from './ChangeRefs.jsx'
+import { WritingCli, WritingSelector } from './WritingCli.jsx'
 import { slot } from '../plugins.js'
 
-function renderText(text) {
+function renderPrompt(text) {
   // Minimal markdown: code spans, bold, and line breaks.
   return String(text).split('\n').map((line, index) => (
     <p key={index}>
@@ -41,7 +43,11 @@ const toolLabel = (name, input) => {
  * taken by that agent, whose replies arrive like the built-in agent's.
  */
 
-export function AgentPanel({ assignment, setAssignment, comments, onShowComment, refresh, text, setText, projectId, state, context, onClearSelection, proposals, canEdit, onJump, onOpenReview, presetRef }) {
+export function AgentPanel(props) {
+  return props.cli?.name ? <WritingCli key={props.cli.name} {...props}/> : <ProjectAgent {...props}/>
+}
+
+function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comments, onShowComment, refresh, text, setText, projectId, state, context, onClearSelection, proposals, canEdit, onJump, onOpenReview, presetRef, reminder, checkTex, fixBuild, fixBusy }) {
   const AgentFunding = slot('AgentFunding')
   const { t, lang } = useI18n()
   const [error, setError] = useState('')
@@ -53,18 +59,25 @@ export function AgentPanel({ assignment, setAssignment, comments, onShowComment,
   const change = fields => setAssignment(current => ({ ...current, ...fields }))
   const [sending, setSending] = useState(false)
   const [connecting, setConnecting] = useState(false)
+  const [queueOnce, setQueueOnce] = useState(false)
   const [plugins, setPlugins] = useState(false)
   const [, tick] = useState(0)
   const scroller = useRef(null)
   const input = useRef(null)
   const { status, messages = [], busy, results = {}, requests = [], outside = null } = state
   // Requests go to an agent outside the server; `seen` is when one last asked for work.
-  const listening = Boolean(outside?.seen) && Date.now() - Date.parse(outside.seen) < 90_000
-  const canAsk = Boolean(status?.ready || outside)
+  const listening = Boolean(outside?.seen)
+  const agents = state.participants ?? []
+  // Keep a draft addressed to its original recipient even if the connection goes away.
+  const unavailable = Boolean(assignee && !agents.some(a => a.id === assignee))
+  const withoutListener = Boolean(outside && !agents.length && !assignee && !handoff)
+  useEffect(() => { if (!withoutListener) setQueueOnce(false) }, [withoutListener])
+  const canAsk = Boolean(status?.ready || (outside && (agents.length || queueOnce))) && !unavailable && (!handoff || !!assignee)
+  const showRecipients = Boolean(agents.length || assignee || handoff)
+  const backend = status?.backend === 'dsh' ? 'DeepSeek Harness' : status?.backend === 'direct' ? 'DeepSeek API' : t('aiUnavailable')
 
   const rows = conversations(messages, requests)
   const tasks = rows.filter(row => !row.message)
-  const agents = state.participants ?? []
   const load = useCallback(id => get('/api/projects/' + projectId + '/agent/changes/' + id), [projectId])
   const decide = async (id, action) => {
     const result = await post('/api/projects/' + projectId + '/proposals/' + id + '/' + action, { hunk: 'all' })
@@ -108,53 +121,92 @@ export function AgentPanel({ assignment, setAssignment, comments, onShowComment,
     try { await del(`/api/projects/${projectId}/agent/requests/${request.id}`) } catch (problem) { setError(problem.message) }
   }
 
-  async function send(message = text) {
-    if ((handoff && !assignee) || !message.trim() || busy || sending || !canEdit || !canAsk) return
+  async function send(message = text, preflight) {
+    if (!message.trim() || busy || sending || !canEdit || !canAsk) return
     setSending(true)
     setError('')
     try {
+      if (preflight && !await preflight()) return
       await post(`/api/projects/${projectId}/agent/messages`, { text: message.trim(), assignee: assignee || undefined, subject: subject || undefined, handoff })
       follow.current = true
       setAssignment({})
+      setQueueOnce(false)
       latest()
       setText(current => current === message ? '' : current)
-    } catch (problem) { setError(problem.message) }
-    finally { setSending(false) }
+    } catch (problem) {
+      setError(problem.message)
+      if (problem.code === 'agent_unavailable') refresh?.().catch(() => {})
+    } finally { setSending(false) }
   }
 
   const [confirmReset, setConfirmReset] = useState(false)
+  const [transfer, setTransfer] = useState(null)
+  const canTransfer = canEdit && status?.ready && !busy && !sending
+  // 外部助手可能在确认框打开期间领取消息。此时立即撤掉改发入口。
+  useEffect(() => {
+    if (transfer && !requests.some(r => r.id === transfer.id && r.status === 'waiting')) setTransfer(null)
+  }, [requests, transfer])
+  async function useBuiltin() {
+    try {
+      await post(`/api/projects/${projectId}/agent/requests/${transfer.id}/use-builtin`, {})
+      follow.current = true
+    } catch (problem) {
+      throw new Error(localize(problem.message, lang))
+    } finally {
+      refresh?.().catch(() => {})
+    }
+  }
   const quick = [
     { label: t('quickPolish'), text: '请润色我选中的段落：保持原意、术语、公式、数值与引用不变，只提出最小修改。', needs: 'selection' },
-    { label: t('quickExplain'), text: '请编译项目，解释每个错误的原因，并为能修复的错误提出修改。' },
+    { label: t('quickExplain'), text: '请编译项目，解释首个错误的原因，并为能修复的错误提出修改。', preflight: checkTex,
+      action: fixBuild && (async () => { if (await fixBuild()) { setQueueOnce(false); latest() } }) },
     { label: t('quickReview'), text: '请以审稿人的角度审阅我当前打开的这一节，用 add_comment 留下 3–5 条具体、可执行的评论。' },
     { label: t('quickEvidence'), text: '请检查图谱：哪些声明缺少实验证据、哪些数值与记录的指标不一致？给出需要补充的运行或链接建议。' },
     { label: t('quickClaims'), text: '请通读论文，找出带有具体数值或结论的主要声明，用 ontology_add_claim 登记，并把已有的实验结果关联上。' },
   ]
   const english = ['Polish the selection with minimal edits. Preserve the meaning, terms, formulas, values and citations.',
-    'Explain the compile errors and suggest fixes for each one.', 'Review this section and leave specific comments on the relevant passages.',
+    'Compile the project, explain the first error and propose a fix if possible.', 'Review this section and leave specific comments on the relevant passages.',
     'Which claims lack experimental evidence or disagree with the recorded metrics?', 'Identify the main claims and link them to the experimental results.']
   const linked = new Set(tasks.flatMap(t => t.links.map(link => link.id)))
   const agentProposals = proposals.filter(p => p.status === 'open' && p.source === 'agent' && !linked.has(p.id))
 
   return (
     <div className="panel agent-panel">
-      {connecting && <ConnectAgent projectId={projectId} onClose={() => { setConnecting(false); refresh?.() }} />}
+      {connecting && <ConnectAgent projectId={projectId} desktopDownload={desktopDownload} builtinReady={status?.ready} participants={agents} onClose={() => { setConnecting(false); refresh?.() }} />}
       {confirmReset && <ConfirmAction title={L('Clear this conversation and withdraw open requests?', '清空此对话并撤回未完成的任务？')}
         action={t('resetChat')} onClose={() => setConfirmReset(false)} onConfirm={() => del('/api/projects/' + projectId + '/agent')} />}
       {plugins && <AgentPlugins projectId={projectId} onClose={() => setPlugins(false)} />}
+      {transfer && <ConfirmAction title={L('Send this request to Miraleaf AI?', '将这条请求改发给 Miraleaf AI？')}
+        detail={L('Miraleaf AI will receive the original message and selection and use your project or personal AI allowance. If it accepts the request, the external agent can no longer claim it.',
+          '将原消息和当时的选区交给内置助手，使用项目或个人 AI 额度。内置助手接收后，外部 Agent 将无法再领取这条请求。')}
+        action={L('Send to Miraleaf AI', '确认改发')} onClose={() => setTransfer(null)} onConfirm={useBuiltin} />}
       <div className="panel-head">
-        <Bot size={16} /><span className="strong">{t('agent')}</span>
-        <span className={`status-dot ${status?.ready || listening ? 'ok' : outside ? 'wait' : 'off'}`} title={localize(status?.reason ?? '', lang)} />
-        {outside && !status?.ready
-          ? <span className="muted small agent-outside">{t('outsideAgent')}{outside.seen ? ` · ${relativeTime(outside.seen, lang)}` : ''}</span>
-          : <span className="muted small">{status?.backend === 'dsh' ? 'DeepSeek Harness' : status?.backend === 'direct' ? 'DeepSeek API' : t('aiUnavailable')} · {status?.model}</span>}
-        {AgentFunding && status?.ready && <AgentFunding projectId={projectId} busy={busy} />}
+        <Bot size={16} />{cli ? <WritingSelector cli={cli}/> : <span className="strong">{status?.ready && !assignee && !handoff ? 'Miraleaf AI' : t('agent')}</span>}
+        {assignee ? <>
+          <span className={`status-dot ${unavailable ? 'wait' : 'ok'}`} />
+          <span className="muted small">{unavailable ? L('Offline', '离线') : t('agentReadyForTasks')}</span>
+        </> : outside ? <>
+          <span className={`status-dot ${listening ? 'ok' : 'wait'}`} />
+          <span className="muted small agent-outside">{t('outsideAgent')}{outside.seen ? ` · ${relativeTime(outside.seen, lang)}` : ''}</span>
+        </> : <>
+          <span className={`status-dot ${status?.ready ? 'ok' : 'off'}`} title={localize(status?.reason ?? '', lang)} />
+          <span className="muted small" title={backend}>{status?.model || backend}</span>
+          {AgentFunding && status?.ready && <AgentFunding projectId={projectId} busy={busy} />}
+        </>}
         <span className="grow" />
         <button className="ghost tiny" title={t('agentPlugins')} onClick={() => setPlugins(true)}><Puzzle size={13} /></button>
-        <button className="ghost tiny" title={t('connectAgent')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
+        <button className="ghost tiny" title={t('connectAgent')} aria-label={t('agentAdvanced')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
         <button className="ghost tiny" title={t('resetChat')} onClick={() => setConfirmReset(true)}><RotateCcw size={13} /></button>
       </div>
       {!status?.ready && !outside && status?.reason && <div className="warn-box small">{status.reason}</div>}
+      {withoutListener && <div role="status" className="warn-box small">
+        {L('No agent is accepting tasks. ', '暂时没有助手接收任务。')}
+        <button className="link" onClick={() => setConnecting(true)}>{t('connectAgent')}</button>
+        <label className="row gap-s">
+          <input type="checkbox" checked={queueOnce} onChange={event => setQueueOnce(event.target.checked)} />
+          {L('Queue one message for an external agent to pick up later', '允许下一条消息排队，等待外部助手上线领取')}
+        </label>
+      </div>}
       {tasks.length > 0 && <div className="co-launch">
         <button className="co-link" onClick={() => inspect(tasks.at(-1))}><MessagesSquare size={15}/>{L('Collaboration','协作记录')}</button>
         {unread && <button className="co-link" onClick={latest}>{L('New activity','新进展')}<ArrowDown size={14}/></button>}
@@ -179,12 +231,13 @@ export function AgentPanel({ assignment, setAssignment, comments, onShowComment,
         )}
         {rows.map(row => {
           const { message } = row
-          if (!message) return <TaskCard key={row.id} task={row} lang={lang} inspect={inspect} pass={forward} withdraw={withdraw} proposals={proposals} onJump={onJump}/>
+          if (!message) return <TaskCard key={row.id} task={row} lang={lang} inspect={inspect} pass={forward} withdraw={withdraw} proposals={proposals} onJump={onJump}
+            agents={agents} connect={() => setConnecting(true)} transfer={canTransfer && reminder?.request.id !== row.id ? setTransfer : null}/>
           if (message.role === 'user') {
             return (
               <div key={message.id} className="msg user">
                 {message.content.context?.selection && <div className="msg-context small">↳ {message.content.context.selection.file}:{message.content.context.selection.fromLine}–{message.content.context.selection.toLine}</div>}
-                {renderText(message.content.text)}
+                {renderPrompt(message.content.text)}
               </div>
             )
           }
@@ -199,12 +252,13 @@ export function AgentPanel({ assignment, setAssignment, comments, onShowComment,
             )
           }
           if (message.role === 'error') return <div key={message.id} className="msg error"><AlertCircle size={13} /> {message.content.text}</div>
-          return <div key={message.id} className="msg assistant">{message.content.by && <strong>{message.content.by}</strong>}{renderText(message.content.text)}</div>
+          return <div key={message.id} className="msg assistant">{message.content.by && <strong>{message.content.by}</strong>}<AiReply>{message.content.text}</AiReply></div>
         })}
         {busy && <div className="msg thinking"><Loader2 size={14} className="spin" /> {t('thinking')}</div>}
         <ChangeRefs projectId={projectId} proposals={agentProposals} canEdit={canEdit} onJump={onJump} onOpenReview={onOpenReview} />
       </div>
       <div className="agent-compose">
+        {reminder && canTransfer && <AgentWaitNotice reminder={reminder} lang={lang} transfer={setTransfer} />}
         <div className="context-row small">
           <span className="muted">{t('context')}:</span>
           {context.file && <span className="chip">{context.file}{context.line ? `:${context.line}` : ''}</span>}
@@ -212,14 +266,16 @@ export function AgentPanel({ assignment, setAssignment, comments, onShowComment,
             ? <span className="chip accent">{t('selection')} {context.selection.fromLine}–{context.selection.toLine}<button className="chip-x" onClick={onClearSelection}><X size={10} /></button></span>
             : <span className="muted">{t('noSelection')}</span>}
         </div>
-        {!!agents.length && <div className="co-assign">
+        {showRecipients && <div className="co-assign">
           {prior && <div className="co-context"><span title={prior.title}>{L('Include reply from ','附上答复 · ')}{prior.author} · {prior.title}</span>
             <button className="chip-x" aria-label={L('Cancel handoff','取消交接')} onClick={() => change({ handoff: undefined, assignee: '', subject: '' })}><X size={14}/></button>
           </div>}
           <div className="co-recipient">
-            <select aria-label={L('Assign to','指派给')} disabled={!canEdit || sending} value={assignee} onChange={e => change({ assignee: e.target.value })}>
-              <option value="">{prior ? L('Choose next reader','选择下一位') : status?.ready ? L('Built-in agent','内置 Agent') : L('Any available agent','任一可用 Agent')}</option>
-              {agents.map(a => <option key={a.id} value={a.id}>{a.name}{agents.filter(x => x.name === a.name).length > 1 ? ' · ' + a.id.slice(0, 5) : ''}</option>)}
+            <select aria-label={L('Assign to','指派给')} disabled={!canEdit || sending} value={unavailable ? 'offline' : assignee}
+              onChange={e => { setError(''); change({ assignee: e.target.value }) }}>
+              {unavailable && <option value="offline" disabled>{L('Choose an agent', '重新选择助手')}</option>}
+              <option value="">{prior ? L('Choose next reader','选择下一位') : status?.ready ? L('Miraleaf AI · Built-in', 'Miraleaf AI · 内置助手') : L('Any available agent','任一可用 Agent')}</option>
+              {agents.map(a => <option key={a.id} value={a.id}>{a.name}{agents.filter(x => x.name === a.name).length > 1 ? ' · ' + a.id.slice(0, 5) : ''} · {t('online')}</option>)}
             </select>
             {!!assignee && <input aria-label={L('Subject','主题')} disabled={sending || !canEdit} placeholder={L('Short title (optional)','简短标题（选填）')} value={subject} maxLength={120} onChange={e => change({ subject: e.target.value })}/>}
           </div>
@@ -233,14 +289,16 @@ export function AgentPanel({ assignment, setAssignment, comments, onShowComment,
         </div>}
         {!prior && <div className="quick-row">
           {quick.map((item, index) => (
-            <button key={item.label} className="chip-button" disabled={busy || sending || !canAsk || !canEdit || (item.needs === 'selection' && !context.selection)} onClick={() => send(lang === 'zh' ? item.text : english[index])}>{item.label}</button>
+            <button key={item.label} className="chip-button" disabled={busy || sending || !canAsk || !canEdit || (item.action && fixBusy) || (item.needs === 'selection' && !context.selection)} onClick={item.action || (() => send(lang === 'zh' ? item.text : english[index], item.preflight))}>{item.label}</button>
           ))}
         </div>}
-        {error && <div className="error-box small">{error}</div>}
+        {unavailable
+          ? <div className="warn-box small" role="status">{L('Your agent is offline. Choose another agent or wait for it to reconnect.', '所选助手已离线。请选择其他助手，或等待它重新连接。')}</div>
+          : error && <div className="error-box small" role="alert">{error}</div>}
         <div className="compose-box">
           <textarea ref={input} aria-label={t('agentPlaceholder')} rows={3} value={text} disabled={!canEdit} placeholder={prior ? L('What should they check or change?', '希望下一位检查或修改什么？') : t('agentPlaceholder')} onChange={event => setText(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }} />
-          <button className="primary send" aria-label={t('send')} disabled={(!!prior && !assignee) || busy || sending || !text.trim() || !canAsk || !canEdit} onClick={() => send()}><CornerDownLeft size={15} /></button>
+          <button className="primary send" aria-label={t('send')} disabled={busy || sending || !text.trim() || !canAsk || !canEdit} onClick={() => send()}><CornerDownLeft size={15} /></button>
         </div>
       </div>
     </div>

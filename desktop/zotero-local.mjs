@@ -59,10 +59,10 @@ export async function readZoteroLibrary({ dataDir, basePath = null, tmpDir = os.
   // A copy, with its write-ahead log: Zotero holds the original open (and locked) while it runs.
   const work = await fs.mkdtemp(path.join(tmpDir, 'sl-zotero-db-'))
   const copy = path.join(work, 'zotero.sqlite')
-  await fs.copyFile(path.join(dataDir, 'zotero.sqlite'), copy)
-  for (const suffix of ['-wal', '-shm']) await fs.copyFile(path.join(dataDir, `zotero.sqlite${suffix}`), `${copy}${suffix}`).catch(() => {})
   let db
   try {
+    await fs.copyFile(path.join(dataDir, 'zotero.sqlite'), copy)
+    for (const suffix of ['-wal', '-shm']) await fs.copyFile(path.join(dataDir, `zotero.sqlite${suffix}`), `${copy}${suffix}`).catch(() => {})
     db = new DatabaseSync(copy)
     const all = (sql, ...params) => db.prepare(sql).all(...params)
     const deleted = new Set(all('SELECT itemID FROM deletedItems').map(row => row.itemID))
@@ -96,7 +96,7 @@ export async function readZoteroLibrary({ dataDir, basePath = null, tmpDir = os.
     const located = async attachment => {
       const file = resolve(attachment)
       const stat = file ? await fs.stat(file).catch(() => null) : null
-      return stat?.isFile() ? { pdf: file, size: stat.size } : null
+      return stat?.isFile() ? { pdf: file, size: stat.size, pdfModified: stat.mtimeMs } : null
     }
     const byParent = new Map()
     for (const attachment of attachments) {
@@ -131,14 +131,14 @@ export async function readZoteroLibrary({ dataDir, basePath = null, tmpDir = os.
         if (found && (!best || found.size > best.size)) best = found
       }
       const hasPdf = (byParent.get(row.itemID) ?? []).length > 0
-      out.push({ key: row.key, modified: row.dateModified, item, pdf: best?.pdf ?? null, size: best?.size ?? 0, missing: hasPdf && !best })
+      out.push({ key: row.key, modified: row.dateModified, item, pdf: null, size: 0, ...best, missing: hasPdf && !best })
     }
     // A PDF dropped into Zotero on its own (no parent item): an item named after the file.
     for (const attachment of attachments.filter(row => row.parentItemID == null)) {
       const found = await located(attachment)
       if (!found) continue
       const title = (fields.get(attachment.itemID)?.title ?? path.basename(found.pdf)).replace(/\.pdf$/i, '').trim()
-      out.push({ key: attachment.key, modified: attachment.dateModified, item: { kind: 'paper', title: title.slice(0, 500), authors: [] }, pdf: found.pdf, size: found.size, missing: false, loose: true })
+      out.push({ key: attachment.key, modified: attachment.dateModified, item: { kind: 'paper', title: title.slice(0, 500), authors: [] }, ...found, missing: false, loose: true })
     }
     return out
   } finally {

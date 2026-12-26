@@ -5,10 +5,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { WebSocket } from 'ws'
+import { setup } from './request-setup.mjs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { boot, client, gitApply, run, waitFor } from './helpers.mjs'
+import { gitApply, run, waitFor } from './helpers.mjs'
 import { startMockLlm } from './mock-llm.mjs'
 import { builtinSchemas, schemasFor } from '../lib/agent/external.mjs'
 import { openStore } from '../lib/store.mjs'
@@ -25,32 +25,41 @@ const sdkFile = path.join(root, 'sdk/miraleaf.mjs')
 const REQUEST_TOOLS = ['list_requests', 'take_request', 'reply_request', 'finish_request']
 const REVIEW = { summary: 'A small, careful study.', strengths: ['Reproducible on one GPU.'], weaknesses: [{ severity: 'major', category: 'evaluation', text: 'One dataset only.', needs_experiment: true }], questions: ['How large is the variance over seeds?'], scores: { soundness: 3, presentation: 3, contribution: 2, rating: 5, confidence: 4 }, recommendation: 'Marginally below the threshold.' }
 
-async function setup(env) {
-  const app = await boot(env)
-  const alice = client(app.base)
-  await alice.register('alice-queue@example.com', 'Alice')
-  const { data: { id: projectId } } = await alice.post('/api/projects', { name: 'Paper', template: 'paper' })
-  const token = async (who, body) => (await who.post('/api/tokens', body)).data.token
-  const join = async (email, name, role) => {
-    const member = client(app.base)
-    await member.register(email, name)
-    await member.post(`/api/invites/${(await alice.post(`/api/projects/${projectId}/invites`, { role })).data.token}/accept`)
-    return member
-  }
-  const paper = new Miraleaf({ url: app.base, token: await token(alice, { name: 'Claude Code', projectId, scope: 'agent' }) }).project()
-  const panel = async (who = alice) => (await who.get(`/api/projects/${projectId}/agent`)).data
-  const file = async name => (await alice.get(`/api/projects/${projectId}`)).data.files.find(entry => entry.path === name)
-  const text = async name => (await alice.get(`/api/projects/${projectId}/files/${(await file(name)).id}/raw`)).data.toString()
-  /** An open tab: the `agent` events it receives, as the workspace page does. */
-  const tab = async (who = alice) => {
-    const ws = new WebSocket(`${app.base.replace('http', 'ws')}/events/${projectId}`, { headers: { cookie: who.cookie } })
-    const events = []
-    ws.on('message', data => { const event = JSON.parse(data); if (event.type === 'agent' || event.type === 'reviews') events.push(event.type === 'agent' ? event.event : { type: 'reviews' }) })
-    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject) })
-    return { events, close: () => ws.close() }
-  }
-  return { app, alice, projectId, paper, token, join, panel, file, text, tab, stop: () => app.stop() }
-}
+test('only the asker may move a still-waiting message to the built-in agent, once, with the original context', async t => {
+  const llm = await startMockLlm()
+  t.after(() => llm.close())
+  const { app, alice, projectId, panel, paper, join, stop } = await setup({
+    MIRALEAF_AI_BACKEND: 'direct', DEEPSEEK_API_KEY: 'mock', DEEPSEEK_BASE_URL: llm.url,
+  })
+  t.after(stop)
+  const peer = await join('sandbank@example.org', 'Sandbank', 'editor')
+  const root = '/api/projects/' + projectId + '/agent'
+  const setFile = file => alice.post(root + '/context', { file })
+  await paper.requests()
+  const [{ id }] = (await panel()).participants
+  await setFile('previous.tex')
+  const ask = async () => (await alice.post(root + '/messages', { text: 'Check the tidal coefficient.', assignee: id })).data.queued
+  const first = await ask()
+  const move = (api, key) => api.post(root + '/requests/' + key + '/use-builtin')
+  await setFile('different.tex')
+  assert.equal((await move(peer, first)).status, 404)
+  llm.queue({ final: 'Coefficient checked.' })
+  const results = await Promise.all([move(alice, first), move(alice, first)])
+  assert.deepEqual(results.map(r => r.status).sort(), [202, 404])
+  await waitFor(async () => !(await panel()).busy)
+  const state = await panel()
+  assert.equal(state.requests.length, 0)
+  assert.equal(state.messages.filter(m => m.role === 'user').length, 1)
+  assert.equal(state.messages[0].content.context.file, 'previous.tex')
+  assert.equal(state.messages.at(-1).content.text, 'Coefficient checked.')
+  assert.equal(llm.requests.length, 1)
+  assert.match(JSON.stringify(llm.requests[0].body.messages), /previous\.tex/)
+  assert.doesNotMatch(JSON.stringify(llm.requests[0].body.messages), /different\.tex/)
+  const second = await ask()
+  await paper.takeRequest()
+  assert.equal((await move(alice, second)).status, 409)
+  assert.equal((await panel()).requests[0].status, 'taken')
+})
 
 test('request tools are for agents outside the server', () => {
   const names = who => schemasFor(who).map(tool => tool.name)
@@ -463,6 +472,64 @@ test('with a model on the server nothing is queued: the built-in agent answers a
   }
 })
 
+test('only agents checking this project for work appear as recipients, including in open tabs', async t => {
+  const { app, alice, projectId, paper, panel, tab, stop } = await setup()
+  t.after(stop)
+  const open = await tab()
+  t.after(open.close)
+  const issue = async (name, scope = 'agent') => (await alice.post('/api/tokens', { name, scope })).data
+  const directory = await issue('Glama')
+  const worker = await issue('Codex')
+  const sdk = grant => new Miraleaf({ url: app.base, token: grant.token }).project(projectId)
+  const ask = assignee => alice.post('/api/projects/' + projectId + '/agent/messages', { text: 'Check the lemma.', assignee })
+  const connector = new Client({ name: 'directory', version: '1' })
+  await connector.connect(new StreamableHTTPClientTransport(new URL(app.base + '/api/sdk/projects/' + projectId + '/mcp'), {
+    requestInit: { headers: { Authorization: 'Bearer ' + directory.token } },
+  }))
+  await connector.listTools()
+  await connector.close()
+  await sdk(worker).call('project_overview')
+  assert.deepEqual((await panel()).participants, [])
+  assert.ok((await alice.get('/api/tokens')).data.some(row => row.id === directory.id && row.lastUsed))
+  assert.equal((await ask(directory.id)).status, 400)
+  assert.deepEqual((await panel()).requests, [])
+
+  await paper.requests()
+  await sdk(worker).requests()
+  await sdk(await issue('Admin script', 'full')).requests()
+  const names = entries => entries.map(item => item.name)
+  assert.deepEqual(names((await panel()).participants), ['Claude Code', 'Codex'])
+  await waitFor(() => open.events.some(event => event.participants?.length === 2))
+  const second = (await alice.post('/api/projects', { name: 'Separate project', template: 'blank' })).data.id
+  assert.deepEqual((await alice.get('/api/projects/' + second + '/agent')).data.participants, [])
+  await alice.del('/api/tokens/' + worker.id)
+  await waitFor(() => open.events.at(-1)?.participants?.length === 1)
+  assert.deepEqual(names(open.events.at(-1).participants), ['Claude Code'])
+  assert.equal((await ask(worker.id)).status, 400)
+  assert.deepEqual((await panel()).requests, [])
+})
+
+test('a stale recipient cannot get new assignments and can resume existing work after reconnecting', async t => {
+  const { alice, projectId, paper, panel, stop } = await setup()
+  t.after(stop)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  await paper.requests()
+  const [worker] = (await panel()).participants
+  const ask = () => alice.post('/api/projects/' + projectId + '/agent/messages', { text: 'Read the methods.', assignee: worker.id })
+  const queued = (await ask()).data.queued
+  t.mock.timers.tick(89_999)
+  assert.deepEqual((await panel()).participants, [worker])
+  t.mock.timers.tick(1)
+  assert.deepEqual((await panel()).participants, [])
+  const refused = await ask()
+  assert.equal(refused.data.code, 'agent_unavailable')
+  assert.deepEqual((await panel()).requests.map(item => item.id), [queued])
+  assert.equal((await paper.takeRequest(queued)).requestId, queued)
+  assert.deepEqual((await panel()).participants, [worker])
+  await paper.finishRequest(queued, { text: 'Checked the methods.' })
+  assert.equal((await ask()).status, 202)
+})
+
 test('directed requests stay with the connection, carry answers and keep the original passage after acceptance', async () => {
   const { app, alice, projectId, token, join, panel, paper, stop } = await setup()
   try {
@@ -471,7 +538,10 @@ test('directed requests stay with the connection, carry answers and keep the ori
     const issue = async who => new Miraleaf({ url: app.base, token: await token(who, { name: 'Reader', projectId, scope: 'agent' }) }).project()
     const a = await issue(alice)
     const b = await issue(alice)
-    await issue(other)
+    const theirs = await issue(other)
+    await a.requests()
+    await b.requests()
+    await theirs.requests()
     const choices = (await panel()).participants.filter(p => p.name === 'Reader')
     assert.equal(choices.length, 2)
     const ask = (assignee, handoff) => alice.post(root + '/agent/messages', { text: 'Check this paragraph.', subject: 'A second opinion', assignee, handoff })

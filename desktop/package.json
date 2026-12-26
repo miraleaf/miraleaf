@@ -2,7 +2,7 @@
   "name": "miraleaf-desktop",
   "productName": "Miraleaf",
   "version": "0.1.5",
-  "description": "Miraleaf desktop: collaborative LaTeX with compilation, PDFs and previews on your own computer.",
+  "description": "Miraleaf desktop for paper subscriptions, reference management, and collaborative LaTeX writing with local compilation.",
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
@@ -12,7 +12,9 @@
   "scripts": {
     "start": "electron .",
     "stage": "node scripts/stage.mjs",
-    "package:desktop": "node --import ./scripts/plist-compat.mjs ./node_modules/electron-builder/cli.js --config electron-builder.yml",
+    "package:desktop": "node --import ./scripts/plist-compat.mjs ./node_modules/electron-builder/cli.js --config scripts/build-config.mjs",
+    "update:key": "node --import ./scripts/plist-compat.mjs ./node_modules/electron-builder/cli.js create-update-key",
+    "update:sign": "node --import ./scripts/plist-compat.mjs ./node_modules/electron-builder/cli.js sign-update-manifest",
     "dist": "node scripts/stage.mjs && npm run package:desktop --",
     "dist:mac": "npm run dist -- --mac",
     "dist:mac:local": "bash scripts/local-dmg.sh",
@@ -27,5 +29,8 @@
     "tar": "^8.0.2",
     "semver@>=7.0.0 <7.8.6": "^7.8.6",
     "plist": "5.0.1"
+  },
+  "dependencies": {
+    "electron-updater": "7.0.0-alpha.17"
   }
 }

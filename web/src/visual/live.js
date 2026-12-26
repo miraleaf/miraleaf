@@ -87,6 +87,8 @@ export function createLive({ user = null, onRemote, onStatus, localFiles, onLoca
       }
       return out
     },
+    hasPendingEdits: () => [...docs.values()].some(({ provider }) =>
+      provider && (!provider.synced || provider.ws?.bufferedAmount)),
     has: path => Boolean(docs.get(path)?.synced),
     text: path => docs.get(path)?.text.toString() ?? null,
 

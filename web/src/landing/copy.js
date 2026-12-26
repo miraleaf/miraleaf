@@ -3,22 +3,61 @@
  * buttons) come from the app's dictionaries through t(); what is here is the page's copy and the
  * text inside the demo windows that has no counterpart in the app.
  */
+import { localizedPath, officialSubscriptionsPath, productCopy } from '../../../shared/public-pages.js'
+
+const repository = 'https://github.com/miraleaf/miraleaf'
+export const primaryShowcases = ['research-flow', 'library', 'write', 'ai']
+export const extraShowcases = ['verify', 'submit', 'local', 'evidence']
+
+export function projectSections(text) {
+  return [
+    { id: 'about', title: text.aboutTitle, body: text.aboutBody,
+      links: [[text.repository, repository], [text.selfHost, repository + '/blob/main/docs/SELF_HOSTING.md']] },
+    { id: 'join-us', title: text.joinTitle, body: text.joinBody,
+      links: [[text.contribute, repository + '/blob/main/.github/CONTRIBUTING.md'], [text.issues, repository + '/issues']] },
+  ]
+}
+
 export const copy = {
   zh: {
-    eyebrow: '开源 · AI 协作 LaTeX 编辑器',
-    h1a: '在排版好的页面上，', h1b: '一起把论文写完。',
-    sub: '和合作者、AI 一起在页面上直接改，从自己的文献库里引用，存下来的仍是标准 LaTeX 源码。',
-    start: '开始写作', signIn: '登录', desktop: '下载桌面端',
-    demo: '免登录试写', demoTitle: '改一下表格，看 LaTeX 怎么变。',
+    menu: '菜单', features: '功能', subscriptions: '订阅', moreFeatures: '更多研究与投稿工具', agentGuide: 'MCP 指南', about: '关于', join: '加入我们',
+    aboutTitle: '关于 Miraleaf',
+    aboutBody: `${productCopy.zh.overview}${productCopy.zh.workflow}${productCopy.zh.mcp}`,
+    selfHost: '自行部署', repository: '查看源码',
+    joinTitle: '成为开源贡献者',
+    joinBody: '第一次参与，可以从补充安装说明或添加 LaTeX 模板开始。想修复一个问题？在 GitHub 上挑一个 Issue，提交修复时附上能复现问题的测试。',
+    contribute: '阅读贡献指南', issues: '浏览开放问题', discord: 'Discord 社区',
+    eyebrow: '开源 · 可自托管 · AI 原生',
+    h1a: '订阅新论文，', h1b: '从阅读到 LaTeX 协同写作。',
+    sub: `${productCopy.zh.workflow}全流程支持 MCP 接入。`,
+    research: {
+      example: '示例', topic: '机器人触觉与滑移检测', question: '我想跟踪机器人如何用触觉判断物体滑移。', request: '每周五早上九点发给我。',
+      weekly: '每周五', subscribed: '已订阅', brief: '12 月 18 日 · 本期简报', team: '机器人研究组',
+      reason: '通过指尖的压力分布追踪接触区域变化，判断物体何时开始滑移。',
+      draft: '抓取中的触觉反馈', stop: '。', related: '相关工作', statement: '接触区域的变化可以用来判断物体是否正在滑动',
+      addition: '我们进一步考察不同材质下的触觉信号。', references: '参考文献',
+    },
+    start: '开始写作', signIn: '登录', loginCta: '登录 Miraleaf', desktop: '下载桌面端',
+    demo: '交互示例', demoTitle: '改一下表格，看 LaTeX 怎么变。',
     demoHint: ['把表格中的 ', ' 改成 9.1，或者双击公式修改。'],
     demoEdited: '改动会在源码中高亮显示。试试双击公式，或下载 .tex。',
     demoNote: '示例数据为虚构。修改只在本页保留，离开前可下载源码。',
     resetDemo: '重置示例', liveSource: '实时源码', shareDemo: '复制原始示例链接',
-    templates: '按会议模板排版', templatesMore: '以及项目自带的 .sty / .cls',
-    ctaH: '下一篇论文，从页面开始写。', footer: '开源协作论文编辑器',
+    ctaH: '从关注的研究方向开始。', getStarted: '开始使用', footer: '文献订阅、管理与 LaTeX 协同写作',
     windows: {
+      'research-flow': {
+        nav: '订阅', label: '研究订阅', title: '从简报到引用',
+        scenes: [
+          ['创建订阅', '输入研究方向，确认来源和扫描时间。'],
+          ['浏览简报', '按推送日查看新论文，筛出未读条目，打开感兴趣的摘要。'],
+          ['阅读并收藏', '打开 PDF 原文，把相关论文存入文献库。'],
+          ['协同写作', '从文献库插入引用，和合作者继续写同一份 LaTeX 论文。'],
+        ],
+        more: ['怎么打开论文原文？', '点击标题查看摘要。有公开版本时，点 PDF 或 HTML 在右侧阅读，从左侧列表切换论文。也可以打开本地 PDF。'],
+        official: ['有哪些官方订阅可以关注？', '查看官方订阅目录', localizedPath(officialSubscriptionsPath, 'zh')],
+      },
       write: {
-        nav: '写作', label: '写作', title: '页面就是编辑器',
+        nav: '协同写作', label: 'LaTeX 协同写作', title: '与合作者直接在论文页面上写作',
         scenes: [
           ['实时协作', '合作者的光标和选区就在页面上，所有改动合并进同一份源码。'],
           ['公式就地改', '双击公式，改它的 LaTeX，页面上的结果随输入更新。'],
@@ -27,21 +66,21 @@ export const copy = {
         ],
       },
       ai: {
-        nav: 'AI', label: 'AI 协作', title: 'AI 提修改，你来定',
+        nav: 'AI 与 MCP', label: 'AI 与 MCP', title: '通过 MCP 接入自己的 AI 智能体',
         scenes: [
+          ['接入你自己的 Agent', 'Claude Code、Codex 等外部 Agent 通过 MCP 接进项目，只要地址、在浏览器里授权；它接手你在面板里提的请求，改动同样是提议。'],
           ['选中，交给 Agent', '选中一句话交给 Agent，修改以差异形式出现，逐条接受或拒绝。'],
           ['评论交给 AI 处理', '合作者留下的评论可以直接交给 AI：它在评论里回复，并附上一处修改。'],
-          ['接入你自己的 Agent', 'Claude Code、Codex 等外部 Agent 通过 MCP 接进项目，只要地址、在浏览器里授权；它接手你在面板里提的请求，改动同样是提议。'],
           ['投稿前先审一轮', '几位 AI 审稿人按会议的审稿表通读全文，给出评分，并指出问题在哪。'],
         ],
       },
       library: {
-        nav: '文献', label: '文献', title: '读过的文献，写的时候就在手边',
+        nav: '文献', label: '文献', title: '从订阅发现，到读懂、比较和引用',
         scenes: [
-          ['一贴就收藏', '粘贴 arXiv 编号或 DOI 查题录，粘贴链接直接收藏。也可以用浏览器插件收藏网页，或从 Zotero 导入。'],
-          ['边读边问', '在阅读器里高亮、做标注，选中一段让 AI 解释，回答可以存下来。'],
-          ['一张表横向比较', '每列问一个问题。AI 从提供的 PDF 中提取答案和原文，没有 PDF 时依据摘要作答。'],
-          ['边写边引用', '在页面上输入 \\cite{，即可搜索项目的参考文献。也可以在文献面板直接点“引用”。'],
+          ['整理订阅论文', '在共享文献集中按标签搜索，打开论文查看题录和摘要。'],
+          ['读论文，回到原文', '在 PDF 旁提问，点开回答中的页码或图号，回到对应证据。'],
+          ['用 Agent 比较论文', '勾选多篇文献交给通过 MCP 接入的 Agent，逐篇核对带来源的比较结果。'],
+          ['加入项目参考文献', '从文献详情把条目加入 LaTeX 项目的 .bib 文件，写作时直接引用。'],
         ],
       },
       evidence: {
@@ -79,6 +118,20 @@ export const copy = {
         ],
       },
     },
+    library: {
+      filter: '滑移',
+      tags: { slip: '滑移', grasping: '抓取', sensors: '传感器' },
+      readHint: '就这篇论文提问…',
+      readQuestion: '图里哪里能看出滑移即将发生？',
+      readAnswer: '图 1 中，指尖接触区的压力中心在 t₁ 已向边缘移动，整个接触区到 t₂ 才出现滑动。',
+      figure: '第 2 页 · 图 1',
+      compareQuestion: '这两篇论文各用什么信号识别滑移？',
+      compareAnswers: [
+        ['跟踪指尖压力图上的压力中心位移。', '第 2 页 · 图 1'],
+        ['检测触觉阵列的剪切信号突变。', '第 4 页 · 图 2'],
+      ],
+      compareConclusion: '两篇论文采用不同实验设置，无法直接比较准确率。',
+    },
     ui: {
       audit: '核对', au_verified: '已核实', au_mismatch: '与记录不符', au_notfound: '查不到', auYear: '年份 2019 → 2017', useRecord: '用记录替换', confirm: '确认', auFixedToast: '已按 Crossref 的记录替换',
       ciSentence1: 'We mask 75% of the patches, as in ', ciSentence2: 'Attention-based encoders dominate few-shot vision ', ciSupported: '有原文支持', ciNot: '不支持', ciFound: 'quote found',
@@ -93,13 +146,6 @@ export const copy = {
       prompt2: '补一句 λ 是怎么选的', connected: '已连接', taken: '已接手', outReply: '补了一句，说明 λ 在留出的类别上选定。',
       revStart: '开始一轮审稿', revReading: '阅读中', rating: '总评',
       reviewLines: ['方法 · 对齐项的权重缺少消融实验', '实验 · 10-shot 的结果只报告了一个随机种子', '写作 · 3.2 节的记号与图 2 不一致'],
-      cited: '已引用，来自文献库',
-      collection: 'Few-shot transfer', newCollection: '新建文献集', members: '3 位成员', pastePlaceholder: '粘贴 arXiv 编号、DOI、链接…',
-      kinds: ['全部', '论文', '博客', '网页'], kindPaper: '论文', kindBlog: '博客', pdfFetched: 'PDF · 由桌面端获取，存在本机',
-      clipped: '已收藏到', backToLibrary: '文献库',
-      explainAsk: '解释这段话', explainAnswer: '这句话概括了全文的方法：遮住一张图像的大部分图块，再训练编码器把缺失的像素补回来（第 1 页）。',
-      askPlaceholder: '就这篇文献提问…', keptNote: '已存为标注',
-      columns: ['标题', '掩码方式', '重建目标', '主干网络'], extract: 'AI 抽取', extracted: '3 篇 × 3 列，每格附原文',
       logged: '已记录', runLogged: '运行已记录，提交 a3f9c1e', records: '记录', claimTitle: '5-shot 准确率 75.9%',
       hintText: '声明引用了表 1，尚未关联', link: '关联', traced: '75.9 = acc_5shot · run-0412',
       mismatch: '数字不符', mismatchText: '正文 76.4，记录的 acc_5shot 是 75.9',
@@ -116,20 +162,44 @@ export const copy = {
     },
   },
   en: {
-    eyebrow: 'Open source · AI collaborative LaTeX editor',
-    h1a: 'Write on the laid-out page.', h1b: 'Together.',
-    sub: 'Edit in place with collaborators and an AI agent, cite from your own paper library, and keep plain LaTeX source.',
-    start: 'Start writing', signIn: 'Sign in', desktop: 'Get the desktop app',
-    demo: 'Try without signing up', demoTitle: 'Edit a cell. Watch the LaTeX change.',
+    menu: 'Menu', features: 'Features', subscriptions: 'Subscriptions', moreFeatures: 'More research and submission tools', agentGuide: 'MCP guide', about: 'About', join: 'Join us', discord: 'Discord',
+    aboutTitle: 'About Miraleaf',
+    aboutBody: `${productCopy.en.overview} ${productCopy.en.workflow} ${productCopy.en.mcp}`,
+    selfHost: 'Self-host Miraleaf', repository: 'View source',
+    joinTitle: 'Become a contributor',
+    joinBody: 'Start by clarifying a setup step or adding a LaTeX template. If you’re fixing a bug, include a test that reproduces it in your pull request.',
+    contribute: 'Read the contributor guide', issues: 'Browse open issues',
+    eyebrow: 'Open source · Self-hostable · AI-native',
+    h1a: 'Follow new papers.', h1b: 'Cite them as you write.',
+    sub: `${productCopy.en.workflow} Use your own AI agent through MCP.`,
+    research: {
+      example: 'Example', topic: 'Tactile slip detection', question: 'Follow papers on how robots detect slip by touch.', request: ' Send them every Friday at 9 am.',
+      weekly: 'Fridays', subscribed: 'Subscribed', brief: 'Dec 18 · Weekly brief', team: 'Robotics group',
+      reason: 'The paper tracks changes in the contact area from fingertip pressure maps to detect when an object starts to slip.',
+      draft: 'Tactile Feedback in Grasping', stop: '.', related: 'Related work', statement: 'Changes in the contact area can reveal when an object starts to slip',
+      addition: 'We study how these signals vary across materials.', references: 'References',
+    },
+    start: 'Start writing', signIn: 'Sign in', loginCta: 'Sign in to Miraleaf', desktop: 'Get the desktop app',
+    demo: 'Interactive sample', demoTitle: 'Edit a cell. Watch the LaTeX change.',
     demoHint: ['Try changing ', ' to 9.1 in the table, or double-click the formula to edit it.'],
     demoEdited: 'Changed lines are highlighted. Double-click a formula or download the .tex file.',
     demoNote: 'Fictional data. Edits live in this tab only. Download the source before you leave.',
     resetDemo: 'Reset sample', liveSource: 'Live source', shareDemo: 'Copy original demo link',
-    templates: 'Laid out by venue template', templatesMore: 'and your project’s own .sty / .cls',
-    ctaH: 'Start your next paper on the page.', footer: 'Open-source collaborative paper editor',
+    ctaH: 'Start with a topic you follow.', getStarted: 'Get started', footer: 'Paper subscriptions, reference management and collaborative LaTeX writing',
     windows: {
+      'research-flow': {
+        nav: 'Subscriptions', label: 'Research subscriptions', title: 'From brief to citation',
+        scenes: [
+          ['Create a subscription', 'Describe a topic and confirm the sources and schedule.'],
+          ['Browse briefs', 'View new papers by delivery date, filter unread items and open an abstract.'],
+          ['Read and save', 'Open the paper as a PDF and save it to your library.'],
+          ['Write together', 'Insert a library citation and keep writing the same LaTeX paper with a co-author.'],
+        ],
+        more: ['How do I open the full paper?', 'Select a title to read its abstract. Open an available PDF or HTML version on the right and switch papers on the left. You can also open a local PDF.'],
+        official: ['Which official subscriptions can I follow?', 'Browse official subscriptions', localizedPath(officialSubscriptionsPath, 'en')],
+      },
       write: {
-        nav: 'Writing', label: 'Writing', title: 'The page is the editor',
+        nav: 'Writing', label: 'Collaborative LaTeX writing', title: 'Write together on the paper',
         scenes: [
           ['Live collaboration', 'Co-authors’ carets and selections are on the page, and every edit lands in one shared source.'],
           ['Formulas, in place', 'Double-click a formula and edit its LaTeX. The page updates as you type.'],
@@ -138,21 +208,21 @@ export const copy = {
         ],
       },
       ai: {
-        nav: 'AI', label: 'AI', title: 'AI proposes, you decide',
+        nav: 'AI and MCP', label: 'AI and MCP', title: 'Connect your own AI agent through MCP',
         scenes: [
+          ['Bring your own agent', 'Connect Claude Code, Codex or another agent over MCP with nothing but the address, approved in your browser. It picks up what you ask in the panel, and its edits are proposals too.'],
           ['Select, then ask', 'Hand a sentence to the agent. The change comes back as a diff you accept or reject.'],
           ['Let AI handle a comment', 'Hand a co-author’s comment to the agent. It replies in the thread and attaches an edit.'],
-          ['Bring your own agent', 'Connect Claude Code, Codex or another agent over MCP with nothing but the address, approved in your browser. It picks up what you ask in the panel, and its edits are proposals too.'],
           ['A review before you submit', 'AI reviewers read the paper against the venue’s form, score it and point at what to fix.'],
         ],
       },
       library: {
-        nav: 'Library', label: 'Library', title: 'What you read, at hand as you write',
+        nav: 'Library', label: 'Library', title: 'From discovery to reading, comparison and citation',
         scenes: [
-          ['Paste to save', 'Look up an arXiv ID or DOI, save a link, clip a web page or import from Zotero.'],
-          ['Read and ask', 'Highlight and annotate in the reader. Select a passage, let AI explain it, and keep the answer.'],
-          ['Compare in one table', 'Ask one question per column. AI finds answers and quotes in the PDF you provide or in the abstract if there’s no PDF.'],
-          ['Cite as you write', 'Type \\cite{ to search the project’s bibliography, or choose Cite in the Refs panel to add a paper from your library.'],
+          ['Organize saved papers', 'Search a shared collection by tag and open a paper to see its record and abstract.'],
+          ['Read and trace evidence', 'Ask about a PDF, then follow a page or figure citation back to the evidence.'],
+          ['Compare papers with an agent', 'Select papers for an agent connected through MCP and check the sources for each finding.'],
+          ['Add to project references', 'Add a paper to a LaTeX project’s .bib file from the library, ready to cite as you write.'],
         ],
       },
       evidence: {
@@ -190,6 +260,20 @@ export const copy = {
         ],
       },
     },
+    library: {
+      filter: 'slip',
+      tags: { slip: 'Slip', grasping: 'Grasping', sensors: 'Sensors' },
+      readHint: 'Ask about this paper…',
+      readQuestion: 'What in the figure shows that slip is about to start?',
+      readAnswer: 'In Fig. 1, the center of pressure shifts toward the edge at t₁. The full contact patch starts sliding at t₂.',
+      figure: 'p. 2 · Fig. 1',
+      compareQuestion: 'What signal does each paper use to detect slip?',
+      compareAnswers: [
+        ['Tracks a shift in the center of pressure on fingertip pressure maps.', 'p. 2 · Fig. 1'],
+        ['Detects abrupt changes in shear from a tactile sensor array.', 'p. 4 · Fig. 2'],
+      ],
+      compareConclusion: 'The papers use different experimental setups, so their accuracy cannot be compared directly.',
+    },
     ui: {
       audit: 'Audit', au_verified: 'Verified', au_mismatch: 'Differs from record', au_notfound: 'Not found', auYear: 'year 2019 → 2017', useRecord: 'Use record', confirm: 'Confirm', auFixedToast: 'Replaced from the Crossref record',
       ciSentence1: 'We mask 75% of the patches, as in ', ciSentence2: 'Attention-based encoders dominate few-shot vision ', ciSupported: 'Supported', ciNot: 'Not supported', ciFound: 'quote found',
@@ -204,13 +288,6 @@ export const copy = {
       prompt2: 'Say how λ is chosen', connected: 'connected', taken: 'took it', outReply: 'Added a sentence: λ is chosen on held-out classes.',
       revStart: 'Start a review round', revReading: 'reading', rating: 'Rating',
       reviewLines: ['Method · no ablation of the alignment weight', 'Experiments · 10-shot results use a single seed', 'Writing · notation in §3.2 differs from Figure 2'],
-      cited: 'Cited from your library',
-      collection: 'Few-shot transfer', newCollection: 'New collection', members: '3 members', pastePlaceholder: 'Paste an arXiv id, a DOI, a link…',
-      kinds: ['All', 'Papers', 'Blogs', 'Pages'], kindPaper: 'Paper', kindBlog: 'Blog', pdfFetched: 'PDF · fetched by the desktop app, kept on this computer',
-      clipped: 'Saved to', backToLibrary: 'Library',
-      explainAsk: 'Explain this passage', explainAnswer: 'This is the method in one line: hide most patches of an image and train the encoder to put the missing pixels back (p. 1).',
-      askPlaceholder: 'Ask about this paper…', keptNote: 'Kept as a note',
-      columns: ['Title', 'Masking', 'Target', 'Backbone'], extract: 'Extract with AI', extracted: '3 papers × 3 columns, each with its quote',
       logged: 'logged', runLogged: 'Run logged at commit a3f9c1e', records: 'Records', claimTitle: '5-shot accuracy 75.9%',
       hintText: 'The claim refers to Table 1 but is not linked', link: 'Link', traced: '75.9 = acc_5shot · run-0412',
       mismatch: 'Number mismatch', mismatchText: 'The text says 76.4, the logged acc_5shot is 75.9',

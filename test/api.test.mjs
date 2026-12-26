@@ -120,6 +120,9 @@ test('cross-site websocket upgrades are rejected', async () => {
 test('files: create, rename, delete, reject path traversal', async () => {
   const created = await alice.post(`/api/projects/${projectId}/files`, { path: 'sections/appendix.tex', content: '\\section{Appendix}\n' })
   assert.equal(created.status, 201)
+  const conflict = await alice.post(`/api/projects/${projectId}/files?path=sections%2Fappendix.tex`, Buffer.from('unexpected'), { 'content-type': 'application/octet-stream', 'if-none-match': '*' })
+  assert.equal(conflict.status, 412)
+  assert.equal((await alice.get(`/api/projects/${projectId}/files/${created.data.id}/raw`)).data.toString(), '\\section{Appendix}\n')
   assert.equal((await alice.patch(`/api/projects/${projectId}/files/${created.data.id}`, { path: 'sections/extra.tex' })).status, 200)
   assert.equal((await alice.post(`/api/projects/${projectId}/files`, { path: '../evil.tex', content: 'x' })).status, 400)
   assert.equal((await alice.post(`/api/projects/${projectId}/files`, { path: 'run.sh', content: 'x' })).status, 400)
@@ -169,8 +172,10 @@ test('desktop pipeline: manifest sync, local compile, SyncTeX, build report', { 
     try {
       const me = (await alice.get('/api/me')).data.user
       const pending = app.builds.request(projectId, me, 10_000)
+      assert.equal(app.builds.request(projectId, me), pending)
       const request = emitted.find(event => event.type === 'compile.request')
       assert.ok(request?.requestId)
+      assert.equal(emitted.filter(event => event.type === 'compile.request').length, 1)
       await desktopCompile(alice, compiler, projectId, { requestId: request.requestId })
       assert.ok((await pending)?.issues.some(issue => issue.level === 'error'))
       assert.equal(await app.builds.request(projectId, me, 50), null) // nobody answers → null

@@ -6,10 +6,11 @@ authors:
   - name: Miraleaf contributors
     website: "https://github.com/miraleaf/miraleaf/graphs/contributors"
 abstract: >-
-  Miraleaf is a self-hostable LaTeX editor for writing research papers
-  together in real time. Co-authors can edit the typeset page, comment
-  on passages and review proposed edits while keeping standard LaTeX
-  source and BibTeX references.
+  Miraleaf is an open-source, self-hostable, AI-native platform for paper
+  subscriptions, reference management, and collaborative LaTeX writing. Researchers can
+  follow new papers, read and organize them in a library, and insert citations
+  while writing together. MCP clients can work across subscriptions, the library,
+  and LaTeX projects.
 repository-code: "https://github.com/miraleaf/miraleaf"
 url: "https://miraleaf.org"
 license: AGPL-3.0-only
@@ -17,6 +18,8 @@ version: "0.2.0"
 date-released: 2026-12-16
 keywords:
   - LaTeX
+  - literature discovery
+  - reference management
   - scientific writing
   - real-time collaboration
   - self-hosting

@@ -4,7 +4,7 @@
 .account-identity .user-monogram { width: 40px; height: 40px; font-size: 17px; }
 .account-nav nav { display: grid; gap: 4px; border-block: 1px solid var(--line); padding-block: 14px; margin-bottom: 14px; }
 .account-nav button.ghost { gap: 10px; color: var(--ink-2); padding: 11px 13px; font-weight: 550; font-size: 14px; border-radius: 9px; }
-.account-nav button.ghost[aria-pressed=true] { background: #e6e9ff; color: var(--leaf); }
+.account-nav button.ghost[aria-current=page] { background: #e6e9ff; color: var(--leaf); }
 .account-content { min-width: 0; }
 .account-content .card { padding: 24px; border-radius: 14px; margin-bottom: 18px; }
 .account-content h3 { display: flex; align-items: center; font-size: 17px; line-height: 1.4; margin: 0; gap: 9px; letter-spacing: -.015em; }

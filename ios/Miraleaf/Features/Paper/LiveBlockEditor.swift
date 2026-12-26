@@ -10,6 +10,7 @@ struct LiveBlockEditor: View {
     let target: EditTarget
     let anchor: Int
     let store: PaperStore
+    @State private var tools = WritingTools()
     var size: CGFloat = 18
     /// A heading is typed in its own weight.
     var bold = false
@@ -43,7 +44,7 @@ struct LiveBlockEditor: View {
         let shown = self.source
         VStack(alignment: .trailing, spacing: 6) {
             if let shown {
-                LiveTextView(text: shown,
+                LiveTextView(text: shown, tools: tools,
                              font: target.code ? .monospacedSystemFont(ofSize: 14, weight: .regular) : Theme.paperUI(size, bold: bold),
                              scrolls: false, prose: !target.code, focusOnAppear: true, peers: peers,
                              onEdit: { start, remove, insert, _ in
@@ -64,15 +65,18 @@ struct LiveBlockEditor: View {
                 // In step now, or typed into the document kept here until the connection is back.
                 let online = store.collab.online.contains(target.fileId)
                 Circle().fill(online ? Theme.green : Theme.amber).frame(width: 7, height: 7)
-                Text(online ? "Live" : "Offline").font(.ui(.caption)).foregroundStyle(Theme.ink3)
+                Text(online ? "Live" : "Offline").font(.ui(.footnote, .medium)).foregroundStyle(online ? Theme.green : Theme.amber)
                 Spacer()
                 Button("Done") { store.cancelEdit() }.buttonStyle(.clientPrimary)
             }
             .font(.ui(.footnote, .medium)).controlSize(.small)
         }
+        .insertTools(tools, store: store)
+        .onAppear { tools.done = { [weak store = store] in store?.cancelEdit() } }
         .padding(8)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 1))
+        .shadow(color: Theme.shadow.opacity(0.07), radius: 6, y: 2)
         .padding(.horizontal, outset ? -8 : 0)
         // The block is no longer in the file (removed elsewhere): the edit is over, the page shows what the files hold.
         .onChange(of: shown == nil, initial: true) { _, gone in if gone { store.cancelEdit() } }

@@ -83,7 +83,7 @@ export async function desktopCompile(user, compiler, projectId, { requestId } = 
   for (const file of manifest.files.filter(entry => stale.has(entry.path))) contents[file.path] = new Uint8Array((await user.get(`/api/projects/${projectId}/files/${file.id}/raw`)).data)
   await compiler.apply(projectId, manifest, contents)
   const result = await compiler.compile(projectId, { engine: manifest.engine, main: manifest.main })
-  const report = await user.post(`/api/projects/${projectId}/builds`, { status: result.status, durationMs: result.durationMs, pages: result.pages, issues: result.issues, log: result.log, ...(requestId ? { requestId } : {}) })
+  const report = await user.post(`/api/projects/${projectId}/builds`, { status: result.status, durationMs: result.durationMs, pages: result.pages, issues: result.issues, log: result.log, fingerprint: manifest.fingerprint, ...(requestId ? { requestId } : {}) })
   return { result, report, fetched: Object.keys(contents) }
 }
 
@@ -99,7 +99,7 @@ export async function localCompiler() {
  * A small PDF with real text: one array of lines per page (ASCII), set in
  * Helvetica. Enough for pdf.js and pdftotext to read back line by line.
  */
-export function textPdf(pages) {
+export function textPdf(pages, drawings = []) {
   const objects = []
   const add = body => { objects.push(body); return objects.length }
   const catalog = add('')
@@ -108,7 +108,7 @@ export function textPdf(pages) {
   const kids = []
   for (const lines of pages) {
     const text = lines.map(line => `(${String(line).replace(/([\\()])/g, '\\$1')}) Tj T*`).join('\n')
-    const stream = `BT\n/F1 10 Tf\n12 TL\n72 730 Td\n${text}\nET`
+    const stream = `BT\n/F1 10 Tf\n12 TL\n72 730 Td\n${text}\nET` + (drawings[kids.length] ? '\n' + drawings[kids.length] : '')
     const content = add(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`)
     kids.push(add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 612 792] /Contents ${content} 0 R /Resources << /Font << /F1 ${font} 0 R >> >> >>`))
   }

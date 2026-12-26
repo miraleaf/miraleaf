@@ -5,13 +5,19 @@ let csrf = ''
 export function setCsrf(token) { csrf = token || '' }
 
 export class ApiError extends Error {
-  constructor(status, message, code) { super(localize(message, initialLang())); this.status = status; this.code = code }
+  constructor(status, message, code) {
+    // A shared URL may select a different language from the saved workspace preference.
+    const language = globalThis.document?.documentElement.lang
+    super(localize(message, language ? language.split('-')[0] : initialLang()))
+    this.status = status
+    this.code = code
+  }
 }
 
-export async function api(method, url, body, { raw = false, headers = {} } = {}) {
+export async function api(method, url, body, { raw = false, headers = {}, signal, keepalive = false } = {}) {
   const isBlob = body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array
   const response = await fetch(url, {
-    method,
+    method, signal, keepalive,
     credentials: 'same-origin',
     headers: {
       ...(csrf && method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
@@ -50,11 +56,35 @@ export function connectEvents(projectId, onEvent) {
 /** One's own events, for the project list: `projects` when a project was joined, left, renamed or deleted anywhere. */
 export const connectPersonEvents = onEvent => connectSocket('/events/me', onEvent)
 
+// 用户事件只表示数据已变。恢复前台和重连也要回读，批量导入期间合并请求。
+export function watchAccount(topics, refresh) {
+  let timer
+  let closed = false
+  function schedule() {
+    if (closed || document.hidden || timer) return
+    timer = setTimeout(() => {
+      timer = null
+      if (!closed && !document.hidden) refresh()
+    }, 160)
+  }
+  const disconnect = connectPersonEvents(({ type }) => {
+    if (type === 'connected' || topics.includes(type)) schedule()
+  })
+  document.addEventListener('visibilitychange', schedule)
+  return () => {
+    closed = true
+    clearTimeout(timer)
+    disconnect()
+    document.removeEventListener('visibilitychange', schedule)
+  }
+}
+
 function connectSocket(path, onEvent) {
   let socket
   let closed = false
   let delay = 500
   const open = () => {
+    if (closed) return
     socket = new WebSocket(wsUrl(path))
     socket.onopen = () => { delay = 500; onEvent({ type: 'connected' }) }
     socket.onmessage = message => { try { onEvent(JSON.parse(message.data)) } catch {} }

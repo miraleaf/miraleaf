@@ -1,0 +1,44 @@
+/* 公式、表格和代码只在自身内部滚动，窄侧栏仍按正文宽度换行。 */
+.ai-markdown, .ai-markdown :is(p, li, blockquote) {
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.65;
+}
+.ai-markdown { min-width: 0; max-width: 100%; text-align: start; }
+.ai-markdown.ai-preview { max-height: 9.9em; overflow: hidden; mask-image: linear-gradient(#000 80%, transparent); }
+.co-sheet .ai-markdown.ai-preview { max-height: 19.8em; }
+.change-ref-detail { flex: 1; min-width: 0; }
+.change-ref-detail .change-ref-link { display: block; max-width: 100%; }
+.ai-markdown.change-reason { max-height: 6.6em; overflow: auto; }
+:is(.review-list li, .sub-reading-field) > .ai-markdown:has(> p:only-child),
+:is(.review-list li, .sub-reading-field) > .ai-markdown > p:only-child { display: inline; }
+.reader-turn, .reader-a, .msg.assistant, .reply-stack > div { min-width: 0; }
+.ai-markdown :is(p, ul, ol, blockquote, pre, .ai-table, .katex-display) { margin: .65em 0; }
+.ai-markdown :is(h1,h2,h3,h4,h5,h6) { margin: 1em 0 .4em; font: 650 1.06em/1.45 var(--sans); letter-spacing: normal; }
+.ai-markdown h1 { font-size: 1.22em; }
+.ai-markdown h2 { font-size: 1.13em; }
+.ai-markdown strong { font-weight: 700; }
+.ai-markdown :is(ol, ul) { padding-inline-start: 1.55em; }
+.ai-markdown li { padding-inline-start: .15em; }
+.ai-markdown li + li, .ai-markdown li :is(ul,ol) { margin-top: .28em; }
+.ai-markdown li::marker { color: var(--ink-2); font-weight: 600; }
+.ai-markdown blockquote { padding: .1em 0 .1em .8em; color: var(--ink-2); border-left: 3px solid var(--line-2); }
+.ai-markdown hr { border: 0; border-top: 1px solid var(--line-2); margin: 1em 0; }
+.ai-markdown :is(pre, .ai-table, .katex-display, .ai-inline-math) {
+  max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain;
+}
+.ai-markdown code { background: #53609213; padding: .08em .28em; border-radius: 4px; }
+.ai-markdown pre { padding: .65em .8em; border-radius: 7px; background: #5360920d; white-space: pre; line-height: 1.5; }
+.ai-markdown pre code { background: none; padding: 0; }
+.ai-markdown table { border-collapse: collapse; font-size: .95em; min-width: 100%; overflow-wrap: normal; }
+.ai-markdown :is(th,td) { padding: .35em .6em; border: 1px solid var(--line-2); text-align: start; }
+.ai-markdown th { background: #5360920d; }
+.ai-markdown .katex { font-size: 1.09em; white-space: nowrap; overflow-wrap: normal; }
+.ai-markdown .katex-display { padding-block: .3em; }
+.ai-markdown .katex-display > .katex { width: max-content; margin: auto; }
+.ai-markdown .ai-inline-math { display: inline-block; vertical-align: middle; padding-block: .18em; line-height: 1.2; }
+.ai-markdown > :first-child, .ai-markdown :is(li, blockquote) > :first-child { margin-top: 0; }
+.ai-markdown > :last-child, .ai-markdown :is(li, blockquote) > :last-child { margin-bottom: 0; }
+.ai-markdown a.pdf-citation {
+  color: var(--leaf); font-weight: 600; text-decoration: underline; text-underline-offset: .18em;
+  text-decoration-color: currentColor; border-radius: 3px; cursor: pointer;
+}
+.ai-markdown a.pdf-citation:is(:hover, :focus-visible) { background: var(--leaf-soft); }

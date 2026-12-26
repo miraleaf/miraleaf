@@ -1,11 +1,31 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BookMarked, FileSearch, Plus } from 'lucide-react'
+import { BookMarked, FileSearch, Plus, X } from 'lucide-react'
 import { get, post } from '../api.js'
 import { bridge, followIdentity } from '../desktop.js'
 import { useI18n } from '../i18n.js'
 import { readPdf, saveReferences } from '../pdftext.js'
 
 const short = title => { const head = title.split(/:\s/)[0]; return head.length > 3 && head.length <= 34 ? head : title.length > 34 ? `${title.slice(0, 32)}…` : title }
+
+function mapAction(label, activate) {
+  return {
+    role: 'button', tabIndex: 0, 'aria-label': label,
+    onClick(event) { event.stopPropagation(); activate() },
+    onKeyDown(event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      activate()
+    },
+  }
+}
+
+// 弧线和透明点击区共用路径，避免用户只能点到两端之间看不见的直线。
+function Curve({ d, className }) {
+  return <>
+    <path d={d} className="map-hit" fill="none" />
+    <path d={d} className={className} />
+  </>
+}
 
 /** Weighted force layout, deterministic (no randomness): strong relations pull papers closer. */
 function layout(papers, pairs) {
@@ -60,7 +80,7 @@ function layout(papers, pairs) {
  * the same data… — and by the links people or the AI made. Select a paper or
  * a line to see the evidence.
  */
-export function PaperMap({ collection, items, filteredItems, local, selected, onSelect, canEdit, onChanged, onError }) {
+export function PaperMap({ collection, items, links, filteredItems, local, selected, onSelect, canEdit, onChanged, onError, onNotice }) {
   const { t } = useI18n()
   const [relations, setData] = useState(null)
   const data = useMemo(() => {
@@ -76,19 +96,23 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
   const [chosenMin, setMinShared] = useState(null)
   const maxSharedAll = Math.max(1, ...(data?.pairs ?? []).map(entry => entry.shared.length))
   const minShared = Math.min(maxSharedAll, chosenMin ?? Math.max(1, Math.round(maxSharedAll * 0.35)))
-  const [pair, setPair] = useState(null)
-  useEffect(() => { setPair(null) }, [data])
+  const [selectedPair, setPair] = useState(null)
   const [reading, setReading] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [retry, setRetry] = useState(0)
+  // 添加和移除关联不会修改条目的更新时间。
   const signature = items.map(item => `${item.id}:${item.updated}:${item.referenceCount ?? ''}`).join()
+    + '|' + links.map(edge => `${edge.from}:${edge.kind}:${edge.to}`).join()
 
   useEffect(() => {
     if (!collection) return
     let cancelled = false
+    setLoadError('')
     get(`/api/library/collections/${collection.id}/relations`).then(next => {
       if (!cancelled) setData(next)
-    }).catch(problem => { if (!cancelled) onError(problem.message) })
+    }).catch(problem => { if (!cancelled) setLoadError(problem.message) })
     return () => { cancelled = true }
-  }, [collection?.id, signature])
+  }, [collection?.id, signature, retry])
 
   const visible = useMemo(() => (data?.pairs ?? []).map(entry => {
     const shared = show.shared && entry.shared.length >= minShared ? entry.shared : []
@@ -99,8 +123,13 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
   }).filter(entry => entry.weight > 0), [data, show, minShared])
   const papers = data?.papers ?? []
   const positions = useMemo(() => layout(papers, visible), [papers, visible])
+  const pair = selectedPair && visible.find(entry => entry.a === selectedPair.a && entry.b === selectedPair.b)
+  useEffect(() => { if (!pair) setPair(null) }, [pair])
 
-  if (!data) return <div className="library-graph card muted center">{t('thinking')}</div>
+  if (loadError) return <div className="library-graph card row gap" role="alert">
+    <span className="grow">{loadError}</span><button className="small" onClick={() => setRetry(value => value + 1)}>{t('uxRetry')}</button>
+  </div>
+  if (!data) return <div className="library-graph card muted center" role="status">{t('uxLoading')}</div>
   if (!papers.length) return <div className="library-graph card muted center">{t(filteredItems ? 'refsNoMatch' : 'libEmpty')}</div>
   const maxShared = maxSharedAll
   const missing = papers.filter(paper => !paper.references)
@@ -125,14 +154,15 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
       } catch (problem) { onError(`${paper.title}: ${problem.message}`) }
     }
     setReading('')
-    onChanged()
+    await onChanged().catch(problem => onError(problem.message))
   }
 
   async function addWork(work) {
     try {
       const draft = work.arxiv ? await post('/api/library/resolve', { arxiv: work.arxiv }).catch(() => null) : null
-      await followIdentity(await post(`/api/library/collections/${collection.id}/items`, draft ?? { kind: 'paper', title: work.title, ...(work.arxiv ? { ids: { arxiv: work.arxiv }, url: `https://arxiv.org/abs/${work.arxiv}` } : {}), ...(work.doi ? { ids: { doi: work.doi } } : {}), ...(work.year ? { date: work.year } : {}) }))
-      onChanged()
+      const result = await followIdentity(await post(`/api/library/collections/${collection.id}/items`, draft ?? { kind: 'paper', title: work.title, ...(work.arxiv ? { ids: { arxiv: work.arxiv }, url: `https://arxiv.org/abs/${work.arxiv}` } : {}), ...(work.doi ? { ids: { doi: work.doi } } : {}), ...(work.year ? { date: work.year } : {}) }))
+      await onChanged()
+      onNotice(`${t(result.created ? 'batchNew' : 'batchMerged')} · ${result.item.title}`)
     } catch (problem) { onError(problem.message) }
   }
 
@@ -143,11 +173,11 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
       <div className="paper-map-controls">
         {['cites', 'shared', 'concepts', 'links'].map(kind => (
           <label key={kind} className={`paper-map-toggle edge-${kind}`}>
-            <input type="checkbox" checked={show[kind]} onChange={() => setShow(old => ({ ...old, [kind]: !old[kind] }))} /><i />{t(`libMap_${kind}`)}
+            <input type="checkbox" disabled={!data.pairs.some(pair => pair[kind].length)} checked={show[kind]} onChange={() => setShow(old => ({ ...old, [kind]: !old[kind] }))} /><i />{t(`libMap_${kind}`)}
           </label>
         ))}
         <label className="paper-map-toggle">
-          {t('libMapMinShared')} <input type="range" min={1} max={Math.max(1, maxShared)} value={minShared} onChange={event => setMinShared(Number(event.target.value))} /> <b>{minShared}</b>
+          {t('libMapMinShared')} <input type="range" min={1} max={maxShared} disabled={!show.shared || maxShared <= 1} value={minShared} onChange={event => setMinShared(Number(event.target.value))} /> <b>{minShared}</b>
         </label>
       </div>
       {missing.length > 0 && (
@@ -173,11 +203,12 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
           const ny = dx / length
           const radius = 15
           return (
-            <g key={`${entry.a}|${entry.b}`} className={`map-edge ${dim ? 'dim' : ''} ${active ? 'active' : ''}`} onClick={event => { event.stopPropagation(); setPair(entry) }}>
-              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="map-hit" />
+            <g key={`${entry.a}|${entry.b}`} className={`map-edge ${dim ? 'dim' : ''} ${active ? 'active' : ''}`} aria-pressed={!!active}
+              {...mapAction(`${a.paper.title} — ${b.paper.title}`, () => setPair(active ? null : entry))}>
+              {(entry.shared.length > 0 || entry.cites.length > 0) && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="map-hit" />}
               {entry.shared.length > 0 && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="map-shared" style={{ strokeWidth: 1 + Math.log2(1 + entry.shared.length) * 1.6 }} />}
-              {entry.concepts.length > 0 && <path d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 + nx * 34},${(a.y + b.y) / 2 + ny * 34} ${b.x},${b.y}`} className="map-concepts" />}
-              {entry.links.length > 0 && <path d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 - nx * 34},${(a.y + b.y) / 2 - ny * 34} ${b.x},${b.y}`} className="map-links" />}
+              {entry.concepts.length > 0 && <Curve d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 + nx * 34},${(a.y + b.y) / 2 + ny * 34} ${b.x},${b.y}`} className="map-concepts" />}
+              {entry.links.length > 0 && <Curve d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 - nx * 34},${(a.y + b.y) / 2 - ny * 34} ${b.x},${b.y}`} className="map-links" />}
               {entry.cites.map(cite => {
                 const from = positions.get(cite.from)
                 const to = positions.get(cite.to)
@@ -199,7 +230,7 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
           const radius = 9 + Math.min(10, paper.citedInCollection * 3)
           return (
             <g key={paper.id} transform={`translate(${node.x},${node.y})`} className={`map-node kind-${paper.kind} ${selected === paper.id ? 'selected' : ''} ${dim ? 'dim' : ''} ${paper.references ? '' : 'no-refs'}`}
-              onClick={event => { event.stopPropagation(); setPair(null); onSelect(paper.id) }}>
+              {...mapAction(paper.title, () => { setPair(null); onSelect(paper.id) })}>
               <circle r={radius} />
               <text y={radius + 14} textAnchor="middle">{short(paper.title)}</text>
               <title>{`${paper.title}\n${t('libMapRefs').replace('{n}', paper.references)}`}</title>
@@ -215,7 +246,9 @@ export function PaperMap({ collection, items, filteredItems, local, selected, on
 
       {pair ? (
         <div className="paper-map-evidence">
-          <div className="strong">{short(title(pair.a))} — {short(title(pair.b))}</div>
+          <div className="row gap"><strong className="grow">{short(title(pair.a))} — {short(title(pair.b))}</strong>
+            <button className="ghost tiny" aria-label={t('uxClose')} onClick={() => setPair(null)}><X size={14} /></button>
+          </div>
           {pair.cites.map(cite => <div key={cite.from} className="small">→ {t('libMapCitesSentence').replace('{a}', short(title(cite.from))).replace('{b}', short(title(cite.to)))}</div>)}
           {pair.links.map((link, index) => <div key={index} className="small">⇢ {short(title(link.from))} <span className="chip accent">{t(`libLink_${link.kind}`)}</span> {short(title(link.to))}</div>)}
           {pair.concepts.length > 0 && <div className="small strong">{t('libMap_concepts')}</div>}

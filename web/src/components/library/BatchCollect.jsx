@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Download, FileUp, Folder, Loader2, X } from 'lucide-react'
 import { useI18n } from '../../i18n.js'
 import { post } from '../../api.js'
@@ -20,6 +20,15 @@ export function BatchCollect({ items, collection, onClose, onSaved }) {
   const [error,setError] = useState('')
   const input = useRef()
   const nextMode = useRef(false)
+  const previewRequest = useRef(null)
+  useEffect(() => () => previewRequest.current?.abort(), [])
+  // 预览尚未写入，关闭时可直接取消；已提交的入库操作要等服务器确认。
+  const canClose = !busy || !rows.length
+  const close = () => {
+    if (!canClose) return
+    previewRequest.current?.abort()
+    onClose()
+  }
   const groups = new Map()
   for (const row of rows) {
     const key = row.groups[mode]
@@ -38,7 +47,10 @@ export function BatchCollect({ items, collection, onClose, onSaved }) {
     try { await run() } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   const preview = () => action(async () => {
-    const data = await prepareBatch({ files, papers, text, t, progress: setProgress })
+    const request = new AbortController()
+    previewRequest.current = request
+    const data = await prepareBatch({ files, papers, text, t, progress: setProgress, signal: request.signal })
+    if (request.signal.aborted) return
     const existing = new Map(items.flatMap(item => articleAliases(item).filter(key => !key.startsWith('t:')).map(key => [key,item])))
     setRows(data.map(row => ({ ...row, existing: articleAliases(row.item).map(key => existing.get(key)).find(Boolean),
       groups: Object.fromEntries(['topic','section','source','year'].map(by => [by,folderFor(row,by,lang)])) })))
@@ -56,11 +68,11 @@ export function BatchCollect({ items, collection, onClose, onSaved }) {
     nextMode.current = value
     input.current.click()
   }
-  return <Modal label={t('libBatch')} onClose={() => !busy && onClose()}>
+  return <Modal label={t('libBatch')} onClose={close}>
     <div className="modal batch-collect">
       <div className="row gap"><h3 className="serif">{t('libBatch')}</h3>
         <span className="grow muted ellipsis">{collection.personal ? t('libPersonal') : collection.name}</span>
-        <button className="ghost tiny" aria-label={t('uxClose')} disabled={busy} onClick={onClose}><X size={17}/></button></div>
+        <button className="ghost tiny" aria-label={t('uxClose')} disabled={!canClose} onClick={close}><X size={17}/></button></div>
       {!rows.length ? <>
         <textarea value={text} onChange={e => setText(e.target.value)} disabled={busy} aria-label={t('batchLinks')} rows={6} placeholder={t('batchHint')}/>
         <div className="row gap wrap">

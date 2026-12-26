@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { openPdf } from '../pdf.js'
 import { Download, Minus, Plus, RefreshCw } from 'lucide-react'
 import { useI18n } from '../i18n.js'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 /**
  * Open a PDF from the server (`/api/…`) or from the desktop app's local
  * build directory (`miraleaf-build://…`, read whole: pdf.js streams only http).
  */
 export function pdfSource(url) {
-  if (/^(https?:|\/)/.test(url)) return pdfjs.getDocument({ url, withCredentials: true })
+  if (/^(https?:|\/)/.test(url)) return openPdf({ url, withCredentials: true })
   let inner = null
   let destroyed = false
   const promise = fetch(url).then(response => {
@@ -19,7 +17,7 @@ export function pdfSource(url) {
     return response.arrayBuffer()
   }).then(data => {
     if (destroyed) throw new Error('cancelled')
-    inner = pdfjs.getDocument({ data })
+    inner = openPdf({ data })
     return inner.promise
   })
   return { promise, destroy: () => { destroyed = true; return inner?.destroy() } }

@@ -18,7 +18,7 @@ const script = {
     { tool: 'project_overview' },
     { tool: 'read_file', input: { path: 'sections/experiments.tex' } },
     { tool: 'review_comment', input: { path: 'sections/experiments.tex', quote: 'Masked pretraining improves', severity: 'major', category: 'claims-evidence', text: 'The gain is reported on one split without variance.', suggestion: 'Add seeds and a confidence interval.' } },
-    { tool: 'propose_edit', input: { path: 'sections/method.tex', rationale: 'x', edits: [{ old_text: 'We use', new_text: 'We adopt' }] } },
+    { tool: 'propose_edit', unadvertised: true, input: { path: 'sections/method.tex', rationale: 'x', edits: [{ old_text: 'We use', new_text: 'We adopt' }] } },
     { tool: 'submit_review', input: review },
   ],
   final: 'Review filed.',
@@ -62,6 +62,8 @@ test('a review round: three reviewers comment and file reviews, the chair writes
 
     // Each reviewer ran with its own persona and the built-in methodology; the chair saw the reviews.
     const systems = llm.requests.map(request => request.body.system)
+    assert.ok(llm.requests.every(({ body }) => !body.tools.some(tool => tool.name === 'propose_edit')))
+    assert.ok(llm.requests.some(({ body }) => JSON.stringify(body.messages).includes('propose_edit is not available to reviewers')))
     assert.ok(systems.some(system => system.includes('You are Reviewer 2')) && systems.some(system => system.includes('area chair')))
     assert.ok(systems.every(system => system.includes('<reviewer-methodology>')))
     assert.ok(llm.requests.some(request => JSON.stringify(request.body.messages).includes('<reviews>')))

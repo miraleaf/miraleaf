@@ -6,6 +6,7 @@ import SwiftUI
 /// out, a single tap asks for the bars to step aside (`onTap`).
 struct PDFKitView: UIViewRepresentable {
     let document: PDFDocument
+    var reader: PDFReaderLink?
     var onTap: () -> Void = {}
     var onPage: (Int, Int) -> Void = { _, _ in }
 
@@ -13,10 +14,11 @@ struct PDFKitView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
+        reader?.view = view
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
         view.pageBreakMargins = UIEdgeInsets(top: 3, left: 0, bottom: 3, right: 0)
-        view.backgroundColor = UIColor(Theme.paper3)
+        view.backgroundColor = UIColor(Theme.canvas)
         view.autoScales = true
         let twice = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleTap(_:)))
         twice.numberOfTapsRequired = 2
@@ -26,6 +28,7 @@ struct PDFKitView: UIViewRepresentable {
         once.delegate = context.coordinator
         view.addGestureRecognizer(twice)
         view.addGestureRecognizer(once)
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.selectionChanged(_:)), name: .PDFViewSelectionChanged, object: view)
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.pageChanged(_:)), name: .PDFViewPageChanged, object: view)
         return view
     }
@@ -50,7 +53,14 @@ struct PDFKitView: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
-        @objc func singleTap(_ tap: UITapGestureRecognizer) { parent.onTap() }
+        @objc func singleTap(_ tap: UITapGestureRecognizer) {
+            if parent.reader?.hasSelection != true { parent.onTap() }
+        }
+
+        @objc func selectionChanged(_ note: Notification) {
+            guard let view = note.object as? PDFView, let reader = parent.reader else { return }
+            DispatchQueue.main.async { reader.hasSelection = view.currentSelection?.string?.isEmpty == false }
+        }
 
         @objc func doubleTap(_ tap: UITapGestureRecognizer) {
             guard let view = tap.view as? PDFView, let scroll = view.subviews.compactMap({ $0 as? UIScrollView }).first else { return }
@@ -62,7 +72,7 @@ struct PDFKitView: UIViewRepresentable {
             scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
 
-        @objc func pageChanged(_ note: Notification) { if let view = note.object as? PDFView { report(view) } }
+        @objc func pageChanged(_ note: Notification) { if let view = note.object as? PDFView { DispatchQueue.main.async { self.report(view) } } }
 
         func report(_ view: PDFView) {
             guard let document = view.document, let page = view.currentPage else { return }
@@ -88,6 +98,7 @@ struct PageBadge: View {
 struct SharedPdfView: View {
     let store: PaperStore
     @Binding var chromeHidden: Bool
+    let openBuild: () -> Void
     @State private var document: PDFDocument?
     @State private var loadedHash: String?
     @State private var missing = false
@@ -104,16 +115,20 @@ struct SharedPdfView: View {
                     }
                     .overlay(alignment: .bottom) { if count > 0 { PageBadge(page: page, count: count).padding(.bottom, 10) } }
             } else if missing {
-                ContentUnavailableView("No PDF yet", systemImage: "doc.richtext", description: Text("Compile in the desktop app"))
+                WorkspaceEmpty(title: "No PDF yet", detail: String(localized: "The PDF will appear here after a desktop build shares it."), icon: "doc.richtext") {
+                    if store.canEdit {
+                        Button("Desktop build", action: openBuild).buttonStyle(.clientPrimary)
+                    }
+                }
             } else {
                 ProgressView()
             }
         }
-        .task(id: store.detail?.pdf?.hash) { await load() }
+        .task(id: store.detail?.pdf?.hash ?? (store.loaded ? "missing" : nil)) { await load() }
     }
 
     private func load() async {
-        guard let pdf = store.detail?.pdf else { missing = store.detail != nil; document = nil; return }
+        guard let pdf = store.detail?.pdf else { missing = store.detail != nil; document = nil; loadedHash = nil; return }
         guard pdf.hash != loadedHash else { return }
         do {
             let data = try await store.api.data("/api/projects/\(store.projectId)/pdf")
@@ -129,24 +144,79 @@ struct SharedPdfView: View {
 /// The project's files, as in the client's Source mode: a text file opens in an editor, a picture is shown.
 struct FileListView: View {
     let store: PaperStore
+    @State private var action: FileAction?
+    @State private var removing: ProjectFile?
+    @State private var picking = false
+    @State private var search = ""
+    @State private var error: String?
 
     var body: some View {
-        List(store.detail?.files ?? []) { file in
-            NavigationLink {
-                FileView(store: store, file: file)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: icon(file)).foregroundStyle(file.path == store.detail?.main ? Color.accentColor : Theme.ink3).frame(width: 22)
-                    Text(file.path).font(.system(size: 14.5, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+        List {
+            if store.canEdit {
+                HStack {
+                    Button("New file", systemImage: "doc.badge.plus") { action = .new }
                     Spacer()
-                    if file.path == store.detail?.main { Chip(text: "main", tint: .accentColor) }
-                    if let size = file.size { Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)).font(.ui(.caption)).foregroundStyle(Theme.ink3) }
+                    Button("Import", systemImage: "square.and.arrow.down") { picking = true }
                 }
+                .buttonStyle(.borderless).listRowBackground(Theme.card)
             }
-            .listRowBackground(Theme.card)
+            ForEach((store.detail?.files ?? []).filter { search.isEmpty || $0.path.localizedCaseInsensitiveContains(search) }) { file in
+                NavigationLink {
+                    FileView(store: store, file: file)
+                } label: {
+                    HStack(spacing: 10) {
+                        let main = file.path == store.detail?.main
+                        SymbolTile(icon: icon(file), color: main ? .accentColor : Theme.blue, size: 36)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(file.path).font(.system(.subheadline, design: .monospaced, weight: main ? .semibold : .regular))
+                                .foregroundStyle(Theme.ink).lineLimit(2).truncationMode(.middle)
+                            if let size = file.size {
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                                    .font(.ui(.caption)).foregroundStyle(Theme.ink3)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if main { Chip(text: String(localized: "Main file"), tint: .accentColor) }
+                    }
+                }
+                .listRowBackground(Theme.card)
+                .swipeActions(allowsFullSwipe: false) { actions(file) }
+                .contextMenu { actions(file) }
+            }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+        .workspaceList()
+        .searchable(text: $search)
+        .refreshable { await store.reload() }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in
+            do { action = .upload(try result.get()) } catch { self.error = error.localizedDescription }
+        }
+        .sheet(item: $action) { action in FileActionSheet(store: store, action: action) }
+        .confirmationDialog("Delete this file?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { file in
+            Button("Delete", role: .destructive) { change("DELETE", suffix: "/files/\(file.id)") }
+        } message: { file in Text(file.path) }
+        .errorAlert($error)
+    }
+
+    @ViewBuilder private func actions(_ file: ProjectFile) -> some View {
+        if store.canEdit {
+            if file.path != store.detail?.main {
+                Button("Delete", systemImage: "trash", role: .destructive) { removing = file }
+                if file.path.hasSuffix(".tex") {
+                    Button("Set main file", systemImage: "star") { change("PATCH", suffix: "", json: ["main": file.path]) }
+                }
+            }
+            Button("Rename", systemImage: "pencil") { action = .rename(file) }
+        }
+    }
+
+    private func change(_ method: String, suffix: String, json: [String: String]? = nil) {
+        Task {
+            do {
+                try await store.api.raw(method, "/api/projects/\(store.projectId)" + suffix, json: json)
+                await store.reload()
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func icon(_ file: ProjectFile) -> String {
@@ -163,7 +233,9 @@ struct FileListView: View {
 struct FileView: View {
     let store: PaperStore
     let file: ProjectFile
+    @State private var tools = WritingTools()
     @State private var fetched: String?
+    @State private var loadError: String?
     @AppStorage("source.size") private var size = 13.0
 
     private var live: Bool { store.collab.live.contains(file.id) }
@@ -174,7 +246,7 @@ struct FileView: View {
         Group {
             if file.isText {
                 if let text = store.texts[file.path] ?? fetched {
-                    LiveTextView(text: text, editable: store.canEdit && live, fontSize: size, peers: peers,
+                    LiveTextView(text: text, tools: tools, editable: store.canEdit && live, fontSize: size, peers: peers,
                                  onEdit: { start, remove, insert, whole in
                                      store.collab.edit(file.id, start: start, remove: remove, insert: insert)
                                      store.typed(file, whole)
@@ -183,14 +255,20 @@ struct FileView: View {
                                  onCompose: { store.collab.hold(file.id, $0) })
                         // Pinch changes the size of the source's type.
                         .simultaneousGesture(MagnifyGesture().onEnded { value in size = min(max((size * value.magnification).rounded(), 9), 26) })
+                } else if let loadError {
+                    ContentUnavailableView("Could not open", systemImage: "doc", description: Text(loadError))
                 } else {
                     ProgressView()
                 }
+            } else if file.type == "application/pdf" {
+                ProjectPDF(store: store, file: file)
             } else {
                 Zoomable { ProjectImage(api: store.api, projectId: store.projectId, file: file, natural: true).padding(8) }.ignoresSafeArea(edges: .bottom)
             }
         }
         .background(Theme.paper.ignoresSafeArea())
+        .insertTools(tools, store: store)
+        .toolbar(.hidden, for: .tabBar)
         .navigationTitle(file.path)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -209,10 +287,14 @@ struct FileView: View {
         }
         .task {
             guard file.isText else { return }
+            store.openSourceID = file.id
             store.collab.ensure(file.id)
-            if store.texts[file.path] == nil { fetched = try? await store.api.text("/api/projects/\(store.projectId)/files/\(file.id)/raw") }
+            if store.texts[file.path] == nil {
+                do { fetched = try await store.api.text("/api/projects/\(store.projectId)/files/\(file.id)/raw") }
+                catch { loadError = error.localizedDescription }
+            }
         }
-        .onDisappear { store.collab.cursor(file.id, anchor: nil, head: nil) }
+        .onDisappear { store.openSourceID = nil; store.collab.cursor(file.id, anchor: nil, head: nil) }
     }
 }
 

@@ -1,3 +1,4 @@
+import { AiReply } from './AiReply.jsx'
 import { useEffect, useState } from 'react'
 import { Gavel, Hourglass, Loader2, MessageSquareText, Plug, Sparkles, UserRoundSearch, X } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
@@ -19,18 +20,18 @@ function ReviewBody({ review, L, t, reader }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      {review.recommendation && <p className="small strong">{review.recommendation}</p>}
+      {review.recommendation && <AiReply className="small strong">{review.recommendation}</AiReply>}
       {review.weaknesses?.length > 0 && (
         <ul className="review-list small">
-          {review.weaknesses.map((item, index) => <li key={index}><span className={`role-pill ${item.severity === 'major' ? 'warn' : ''}`}>{item.severity === 'major' ? L('主要', 'major') : L('次要', 'minor')}</span>{item.needs_experiment && <span className="role-pill">{review.decision ? t('reviewNewWork') : reader ? L('需补材料', 'needs material') : L('需实验', 'experiment')}</span>} {item.text}</li>)}
+          {review.weaknesses.map((item, index) => <li key={index}><span className={`role-pill ${item.severity === 'major' ? 'warn' : ''}`}>{item.severity === 'major' ? L('主要', 'major') : L('次要', 'minor')}</span>{item.needs_experiment && <span className="role-pill">{review.decision ? t('reviewNewWork') : reader ? L('需补材料', 'needs material') : L('需实验', 'experiment')}</span>} <AiReply>{item.text}</AiReply></li>)}
         </ul>
       )}
       <button className="link small" onClick={() => setOpen(!open)}>{open ? L('收起', 'Less') : L('摘要、优点与问题', 'Summary, strengths and questions')}</button>
       {open && (
         <div className="small review-more">
-          <p>{review.summary}</p>
-          {review.strengths?.length > 0 && <><div className="section-label">{L('优点', 'Strengths')}</div><ul className="review-list">{review.strengths.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
-          {review.questions?.length > 0 && <><div className="section-label">{L('给作者的问题', 'Questions')}</div><ul className="review-list">{review.questions.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
+          <AiReply>{review.summary}</AiReply>
+          {review.strengths?.length > 0 && <><div className="section-label">{L('优点', 'Strengths')}</div><ul className="review-list">{review.strengths.map((item, index) => <li key={index}><AiReply>{item}</AiReply></li>)}</ul></>}
+          {review.questions?.length > 0 && <><div className="section-label">{L('给作者的问题', 'Questions')}</div><ul className="review-list">{review.questions.map((item, index) => <li key={index}><AiReply>{item}</AiReply></li>)}</ul></>}
         </div>
       )}
     </>
@@ -87,6 +88,7 @@ export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, o
   if (!data) return <div className="panel"><p className="pad muted">…</p></div>
   const round = data.rounds[picked]
   const meta = round?.meta?.status === 'done' ? round.meta.review : null
+  const paused = Boolean(round && data.options?.resume?.id === round.id)
   const issue = round?.error || round?.meta?.error
   // Readers of documents that are not papers: an admissions committee, thesis examiners, contest judges, a hiring panel.
   const isReader = key => readers.some(item => item.key === key)
@@ -124,7 +126,7 @@ export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, o
               <input className="small grow" value={note} onChange={event => setNote(event.target.value)} placeholder={isReader(venue) ? L('申请的项目、职位要求或想让读者重点看的地方（可选）', 'The programme, the job posting, or what readers should focus on (optional)') : L('希望审稿人重点看什么（可选）', 'What should reviewers focus on? (optional)')} />
             </div>
             {ReviewActions && data.options
-              ? <ReviewActions options={data.options} start={start} running={running || starting} venue={venue} rounds={data.rounds} selected={round}>{startButton}</ReviewActions>
+              ? <ReviewActions projectId={projectId} refresh={load} options={data.options} start={start} running={running || starting} venue={venue} rounds={data.rounds} selected={round}>{startButton}</ReviewActions>
               : startButton}
           </div>
         )}
@@ -138,7 +140,7 @@ export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, o
                   <span className="strong">{slot.label}</span> <span className="small">{slot.name}</span>
                   <span className="grow" />
                   <span className="small muted">
-                    {slot.status === 'running' ? <><Loader2 size={11} className="spin" /> {slot.activity || L('阅读中', 'reading')}</> : slot.status === 'pending' ? L('等待', 'waiting') : slot.status === 'error' ? L('失败', 'failed') : (slot.review?.decision ? t(`reviewDecision_${slot.review.decision}`) : slot.review?.scores?.rating) ?? '✓'}
+                    {slot.status === 'running' ? <><Loader2 size={11} className="spin" /> {slot.activity || L('阅读中', 'reading')}</> : slot.status === 'pending' ? L('等待', 'waiting') : slot.status === 'error' ? (paused ? L('已暂停', 'paused') : L('失败', 'failed')) : (slot.review?.decision ? t(`reviewDecision_${slot.review.decision}`) : slot.review?.scores?.rating) ?? '✓'}
                     {slot.comments ? ` · ${slot.comments.length} ${L('条批注', 'comments')}` : ''}
                   </span>
                 </div>
@@ -151,7 +153,8 @@ export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, o
                 {round.request.mine && <button className="tiny ghost" title={L('撤回', 'Withdraw')} onClick={() => withdraw(round.request)}><X size={12} /></button>}
               </div>
             )}
-            {(round.status === 'error' || round.meta.status === 'error') && (
+            {paused && round.reviewers.some(slot => slot.comments?.length > 0) && <button className="small" onClick={onOpenComments}>{L('查看原文批注', 'See comments in the text')}</button>}
+            {!paused && (round.status === 'error' || round.meta.status === 'error') && (
               <div className="error-box small" role="alert">
                 <strong>{L('本轮评审未完成', 'Review incomplete')}</strong>
                 {issue && <div>{localize(issue, lang)}</div>}
@@ -164,11 +167,11 @@ export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, o
             {meta && (
               <div className="claim-card review-card chair">
                 <div className="row gap-s"><Gavel size={14} className="leaf" /><span className="strong">{journal ? t('reviewEditorLetter') : reading ? L('主席汇总', 'Panel summary') : L('领域主席汇总', 'Meta-review')}</span><span className="grow" /><Scores scores={meta.scores} decision={meta.decision} L={L} t={t} reader={reading} /></div>
-                <p className="small strong">{meta.recommendation}</p>
-                <p className="small">{meta.summary}</p>
+                <AiReply className="small strong">{meta.recommendation}</AiReply>
+                <AiReply className="small">{meta.summary}</AiReply>
                 {groups.map(([priority, label]) => {
                   const items = (meta.actions ?? []).filter(action => action.priority === priority)
-                  return items.length > 0 && <div key={priority}><div className="section-label">{label}</div><ol className="review-list small">{items.map((action, index) => <li key={index}>{action.text}{action.needs_experiment && <span className="role-pill">{journal ? t('reviewNewWork') : reading ? L('需补材料', 'needs material') : L('需实验', 'experiment')}</span>}</li>)}</ol></div>
+                  return items.length > 0 && <div key={priority}><div className="section-label">{label}</div><ol className="review-list small">{items.map((action, index) => <li key={index}><AiReply>{action.text}</AiReply>{action.needs_experiment && <span className="role-pill">{journal ? t('reviewNewWork') : reading ? L('需补材料', 'needs material') : L('需实验', 'experiment')}</span>}</li>)}</ol></div>
                 })}
                 <div className="row gap-s wrap">
                   <button className="small" onClick={onOpenComments}><MessageSquareText size={13} />{L('查看原文批注', 'See comments in the text')}</button>
@@ -180,7 +183,7 @@ export function ReviewerPanel({ note, setNote, projectId, canEdit, refreshKey, o
                 </div>
               </div>
             )}
-            {round.reviewers.filter(slot => slot.review || slot.error).map(slot => (
+            {round.reviewers.filter(slot => slot.review || (slot.error && !paused)).map(slot => (
               <div key={slot.key} className="claim-card review-card">
                 <div className="row gap-s"><span className="strong">{slot.label} · {slot.name}</span><span className="grow" /><Scores scores={slot.review?.scores} decision={slot.review?.decision} L={L} t={t} reader={reading} /></div>
                 {slot.error && <div className="error-box small">{localize(slot.error, lang)}</div>}

@@ -1,0 +1,55 @@
+.library button.lib-ask-button { background: var(--leaf-soft); border-color: transparent; color: var(--leaf); font-weight: 600; gap: 6px; }
+.library .lib-bulk .lib-ask-button { padding: 4px 9px; font-size: 12px; }
+.library-kinds .lib-ask-button { margin-inline-start: auto; }
+.library button.lib-ask-button:hover, .library button.lib-ask-button[aria-pressed=true] { background: var(--leaf); color: white; }
+.library.asking-papers .lib-check { opacity: 1; }
+.library.asking-papers > .library-detail.lib-agent, .modal-backdrop .library-detail.lib-agent {
+  display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; background: var(--card);
+}
+.lib-agent-head, .lib-agent-sources, .lib-agent-form { padding: 13px 16px; }
+.lib-agent-head, .lib-agent-by, .lib-agent-prior { display: flex; align-items: center; gap: 7px; color: var(--leaf); }
+.lib-agent-head { border-bottom: 1px solid var(--line); font-size: 15px; }
+.lib-agent-head strong { margin-right: auto; color: var(--ink); }
+.lib-agent-head button:first-of-type { color: var(--leaf); }
+.lib-agent-sources { border-bottom: 1px solid var(--line); }
+.lib-agent-sources ol { list-style: none; padding: 0; margin: 8px 0 0; max-height: min(22dvh, 186px); overflow-y: auto; }
+.lib-agent-sources li { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.38; padding: 4px 0; }
+.lib-agent-sources li > span:first-child {
+  display: grid; place-items: center; flex-shrink: 0; border-radius: 5px; min-width: 20px; height: 20px;
+  background: var(--leaf-soft); color: var(--leaf); font-weight: 600; font-size: 12px;
+}
+.lib-agent-sources li > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.lib-agent-sources p { margin: 7px 0 0; }
+.lib-agent .lib-agent-log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; }
+.lib-agent-empty { display: grid; gap: 10px; justify-items: start; padding: 12px 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.lib-agent-empty > svg { color: var(--leaf); }
+.lib-agent-empty strong { color: var(--ink); font-size: 15px; }
+.lib-agent-empty button { white-space: normal; text-align: start; color: var(--leaf); }
+.lib-agent-turn { font-size: 14px; overflow-wrap: anywhere; }
+.lib-agent-turn + .lib-agent-turn { margin-top: 22px; }
+.lib-agent-question { width: fit-content; max-width: 95%; margin-left: auto; background: var(--leaf-soft); padding: 10px 13px; border-radius: 12px 12px 3px 12px; line-height: 1.55; }
+.lib-agent-question > div { white-space: pre-wrap; }
+.lib-agent-question details { margin-top: 4px; font-size: 12px; color: var(--ink-2); }
+.lib-agent-question summary { cursor: pointer; }
+.lib-agent-question summary svg { vertical-align: middle; }
+.lib-agent-question ol { padding-left: 18px; margin: 5px 0 0; }
+.lib-agent-by { margin: 13px 0 5px; font-size: 12px; flex-wrap: wrap; }
+.lib-agent-by button { margin-left: auto; }
+.lib-agent-turn > .ghost { margin-top: 6px; color: var(--ink-2); }
+.lib-agent .lib-agent-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; border-top: 1px solid var(--line); color: var(--ink-2); margin: 0; }
+.lib-agent-form .row { flex-wrap: wrap; }
+.lib-agent-form select { flex: 1; min-width: 110px; font-size: 12px; max-width: 100%; }
+.lib-agent-compose { border: 1px solid var(--line-2); border-radius: 12px; display: flex; align-items: flex-end; padding: 9px; gap: 5px; }
+.lib-agent-compose:focus-within { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
+.lib-agent-compose textarea { border: 0; box-shadow: none; padding: 2px; resize: none; font-size: 14px; line-height: 1.45; width: 100%; outline: none; }
+.lib-agent-compose textarea { min-width: 0; flex: 1; }
+.lib-agent-compose button { flex-shrink: 0; }
+@media (max-width: 960px) {
+  .modal-backdrop .library-detail.lib-agent { height: 94dvh; }
+}
+@media (max-height: 540px) {
+  .lib-agent .lib-agent-form, .lib-agent-head, .lib-agent-sources { padding-block: 6px; }
+  .lib-agent-compose textarea { height: 46px; }
+  .lib-agent .lib-agent-log { min-height: 90px; }
+  .library.asking-papers > .library-detail.lib-agent, .modal-backdrop .library-detail.lib-agent { overflow-y: auto; }
+}

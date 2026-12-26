@@ -1,0 +1,36 @@
+.visitor-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 18px; padding: 10px 10px 10px 16px; background: var(--leaf-soft); color: var(--leaf-2); font-size: 14px; line-height: 1.6; border-radius: 10px; }
+.visitor-hint button { flex: none; color: inherit; }
+.visitor-entry { border-top: 1px solid var(--line); padding-top: 16px; }
+.visitor-session { --visit-height: 40px; min-height: 100%; }
+.visitor-bar { position: sticky; top: 0; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 14px; height: var(--visit-height); padding: 0 12px; font-size: 13px; color: var(--leaf-2); background: var(--leaf-soft); border-bottom: 1px solid #d8dbfa; }
+.visitor-bar strong { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.visitor-bar time { font-variant-numeric: tabular-nums; }
+.visitor-bar time span + span { display: none; }
+.visitor-bar button { font-size: 12px; padding: 5px 11px; white-space: nowrap; }
+.visitor-bar.urgent { background: var(--amber-soft); color: #7a4106; border-color: #f6d5a1; }
+.visitor-session > :is(.project-page, .reader-page-root, .auth-page, .center-page, .splash) { height: calc(100dvh - var(--visit-height)); }
+.visitor-session > .page, .visitor-session .auth-page .auth-art { min-height: calc(100dvh - var(--visit-height)); }
+.visitor-session > .reader-page-root { min-height: 0; }
+.modal-backdrop > .visitor-login.modal { width: min(430px, 94vw); padding: 0; max-height: 94dvh; overflow: auto; }
+.visitor-login .auth-card { width: 100%; border: 0; box-shadow: none; position: relative; padding: 24px; }
+.visitor-login h1 { font-size: 24px; margin: 0; }
+.visitor-close { position: absolute; right: 14px; top: 16px; }
+.visitor-intent { padding: 10px 12px; border-radius: 8px; background: var(--leaf-soft); color: var(--leaf-2); line-height: 1.55; margin: 0; }
+.visitor-expired { max-width: min(400px, 92vw); text-align: center; padding: 32px; }
+.visitor-expired h1 { font-size: 22px; }
+.visitor-expired p { line-height: 1.6; margin-bottom: 24px; color: var(--ink-2); }
+.visitor-saved { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; z-index: 50; padding: 10px 16px; border-radius: 10px; width: max-content; max-width: 92vw; pointer-events: none; }
+@media (min-width: 961px) {
+  .visitor-session .library-page > .app-header { top: var(--visit-height); }
+  .visitor-session .library > :is(.library-side, .library-detail) { top: calc(var(--header-height) + var(--visit-height)); height: calc(100dvh - var(--header-height) - var(--visit-height)); }
+  .visitor-session .library-main { min-height: calc(100dvh - var(--header-height) - var(--visit-height)); }
+  .visitor-session .library-page .lib-bulk { top: calc(var(--header-height) + var(--visit-height) + 4px); }
+}
+@media (max-width: 690px) {
+  .visitor-session { --visit-height: 48px; }
+  .visitor-bar { font-size: 12px; gap: 3px 10px; padding: 4px 14px; display: grid; grid-template-columns: 1fr auto; }
+  .visitor-bar strong svg, .visitor-bar time span:first-child { display: none; }
+  .visitor-bar time { grid-column: 1; }
+  .visitor-bar time span + span { display: inline; }
+  .visitor-bar button { grid-area: 1 / 2 / 3; min-height: 34px; }
+}

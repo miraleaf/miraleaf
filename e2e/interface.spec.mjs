@@ -13,9 +13,12 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('preview a template, focus on the page and keep a starred project on this device', async ({ page }) => {
+  await expect(page.locator('.desktop-update')).toHaveCount(0)
+  await button(page, 'Templates').click()
   await page.locator('.shelf-item').filter({ has: page.locator('img') }).first().click()
   await expect.poll(() => page.locator('.template-pages img').first().evaluate(el => el.naturalWidth)).toBeGreaterThan(0)
   await button(page, 'Cancel').click()
+  await button(page, 'Templates').click()
   await button(page, 'Open sample paper').click()
   await page.locator('[data-tool=agent]').click()
   const draft = page.locator('.agent-compose textarea')
@@ -61,6 +64,7 @@ test('navigate a local paper, annotate, search and return to the selected line a
   if (printer !== browser) await printer.close()
 
   await page.goto('/library')
+  await page.locator('.library-add-trigger').click()
   await page.locator('.library-add input').fill('Observing the surface texture of rocks')
   await page.locator('.library-add input').press('Enter')
   const row = page.locator('.lib-row[data-id]')
@@ -92,6 +96,7 @@ test('navigate a local paper, annotate, search and return to the selected line a
   await page.setViewportSize(phone)
   await button(page, 'Show reading tools').click()
   await expect(page.locator('.reader-input textarea')).toHaveValue('Question in progress')
+  await button(page, 'Zoom').click()
   await button(page, 'Fit to width').click()
   await expect(number).toHaveValue('2')
   await button(page, 'Previous page').click()
@@ -117,9 +122,11 @@ test('navigate a local paper, annotate, search and return to the selected line a
 })
 
 test('manage token scope and confirm revocation from the account page', async ({ page }) => {
-  await page.setViewportSize(phone)
+  await page.setViewportSize({ ...phone, width: 320 })
   await button(page, 'Account').click()
   await button(page, 'Access tokens').click()
+  expect(await page.locator('.app-header').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(page.getByRole('link', { name: 'Your own agent' })).toHaveAttribute('href', '/help/agents?lang=en')
   await page.getByRole('combobox', { name: 'Scope' }).selectOption('library')
   await expect(page.locator('.token-card select').first()).toBeDisabled()
   await page.locator('.token-card form input').fill('Mineral index')

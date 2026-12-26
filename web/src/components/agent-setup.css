@@ -1,0 +1,18 @@
+.agent-setup ol { list-style:none; margin:0; padding:0; display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
+.agent-setup .warn-box { margin-bottom:12px }
+.agent-step { min-width:0 }
+.agent-step-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; font-size:14px; line-height:1.4 }
+.agent-step-number { display:grid; place-items:center; border-radius:50%; width:22px; height:22px; background:var(--leaf); color:white; font-size:13px; font-weight:650 }
+.agent-step-head button.small { color:var(--leaf); background:var(--leaf-soft); border-color:transparent; white-space:nowrap }
+.agent-step-head button.small:hover { border-color:currentColor }
+.agent-step-help,.agent-step-ready { margin:4px 0 7px; color:var(--ink-2); font-size:13px; line-height:1.55; overflow-wrap:anywhere }
+.agent-step-ready { margin:10px 0 0 }
+.agent-step pre { margin:0; padding:9px 11px; border:1px solid var(--line); background:var(--paper-2); border-radius:8px; font:12.5px/1.5 var(--mono,monospace); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text }
+.agent-step pre.agent-step-message { background:var(--paper); border-left:3px solid var(--leaf); font:13px/1.55 var(--sans) }
+.connect-agent .agent-stages { display:flex; flex-wrap:wrap; gap:4px 8px; padding-top:10px; border-top:1px solid var(--line); color:var(--ink-2) }
+.connect-agent .agent-stages + .mini-table { margin-top:0; overflow-wrap:anywhere }
+@media (max-width:520px) {
+  .modal.connect-agent { padding:15px; gap:10px }
+  .agent-step-head { gap:5px; font-size:13px }
+  .agent-step-head button.small { padding:6px 8px }
+}

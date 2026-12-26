@@ -8,6 +8,7 @@
  *   ReviewActions({ options, start, running, venue, rounds })  optional ways to start a review
  *   AccountPlan({ account, reload })              the plan card of the Account page, in place of the usage card
  *   AdminOverview()                            an extra section for administrators
+ *   AdminDirectory({ me, onToggle })           replaces the user list and supplies the adminDirectory label
  *   AdminUserPlan({ user, reload })               a cell of the admin's user list
  *   extractionLimit({ item, extraction, t })      a note beside "Read with AI" in the library, or
  *                                                 { blocked: element } to show instead of the button
@@ -21,8 +22,8 @@
  */
 import { dictionaries } from './i18n.js'
 
-const components = import.meta.glob('./plugins/*.jsx')
-const messages = import.meta.glob('./plugins/*.strings.js', { import: 'default' })
+const components = import.meta.env.SSR ? {} : import.meta.glob('./plugins/*.jsx')
+const messages = import.meta.env.SSR ? {} : import.meta.glob('./plugins/*.strings.js', { import: 'default' })
 let modules = []
 
 export async function loadPlugins(config) {

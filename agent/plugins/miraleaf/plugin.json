@@ -1,6 +1,6 @@
 {
   "name": "miraleaf",
-  "description": "The official plugin: how an agent works on a paper and its library in Miraleaf, and the review panel it plays.",
+  "description": "Official workflows for agents managing research subscriptions, reading and organizing papers, and citing, writing, or reviewing LaTeX manuscripts in Miraleaf.",
   "order": [
     "polish",
     "comments",
@@ -13,6 +13,7 @@
     "requests",
     "verify",
     "results",
+    "subscriptions",
     "survey",
     "generic",
     "iclr",

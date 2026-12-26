@@ -7,6 +7,7 @@ import UIKit
 struct LiveTextView: UIViewRepresentable {
     /// The document's text now.
     let text: String
+    var tools: WritingTools?
     var editable = true
     var fontSize: CGFloat = 13
     /// The type to set it in when it is not a source file: a paragraph of the page, in the page's own type.
@@ -29,6 +30,7 @@ struct LiveTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
         view.delegate = context.coordinator
+        if let tools { view.inputAccessoryView = tools.bar(for: view) }
         view.backgroundColor = .clear
         view.font = font ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
         view.textColor = UIColor(Theme.ink)
@@ -75,7 +77,8 @@ struct LiveTextView: UIViewRepresentable {
             view.font = .monospacedSystemFont(ofSize: fontSize, weight: .regular)
             view.textStorage.addAttribute(.font, value: view.font!, range: NSRange(location: 0, length: view.textStorage.length))
         }
-        view.isEditable = editable
+        if view.isEditable != editable { view.isEditable = editable }
+        view.isFindInteractionEnabled = scrolls
         context.coordinator.apply(text, to: view)
         context.coordinator.drawPeers(peers, in: view)
     }

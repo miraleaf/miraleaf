@@ -1,3 +1,4 @@
+import { AiReply } from './AiReply.jsx'
 import { useState } from 'react'
 import { AlertTriangle, Check, FileText, MessageSquare, X } from 'lucide-react'
 import { post } from '../api.js'
@@ -60,7 +61,9 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
           </>
         )}
       </div>
-      {proposal.rationale && <p className="review-rationale small">{proposal.rationale}</p>}
+      {proposal.rationale && (proposal.source === 'agent'
+        ? <AiReply className="review-rationale small">{proposal.rationale}</AiReply>
+        : <p className="review-rationale small">{proposal.rationale}</p>)}
       {changed.length > 0 && (
         <div className="warn-box small"><AlertTriangle size={13} /> {t('checksFailed')}: {changed.map(([key, group]) => `${key} −${group.missing.length}/+${group.extra.length}`).join(' · ')}</div>
       )}

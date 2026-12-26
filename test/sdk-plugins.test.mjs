@@ -47,13 +47,13 @@ test('agent plugins: one format for every part, read, checked and written back',
   assert.match(files[4].text, /^---\nname: figure-check\ndescription: "The user asks whether the figures are ready\."\ntools: search_project, read_file\n---\n# Figure check\n/)
   assert.deepEqual(normalizePlugin(readPluginFiles(files)), lab)
   // The official plugin is a folder like any other (agent/plugins/miraleaf): its parts are what the code uses.
-  assert.deepEqual(officialBundle.playbooks.map(entry => entry.name), ['polish', 'comments', 'cite', 'review', 'revise', 'submit', 'library', 'read', 'requests', 'verify', 'results', 'survey'])
+  assert.deepEqual(officialBundle.playbooks.map(entry => entry.name), ['polish', 'comments', 'cite', 'review', 'revise', 'submit', 'library', 'read', 'requests', 'verify', 'results', 'subscriptions', 'survey'])
   assert.deepEqual(officialBundle.venues.map(entry => entry.key), ['generic', 'iclr', 'neurips', 'aaai'])
   assert.deepEqual(['rigor', 'novelty', 'clarity'].map(seat => PERSONAS[seat].brief), officialBundle.reviewers.map(entry => entry.brief))
   assert.equal(VENUES.iclr.rating, officialBundle.venues[1].rating)
   // Exported (its rules are not a file: they always hold) and imported again under a name of one's own, it is unchanged.
   const official = pluginFiles(officialPlugin(), { rules: false })
-  assert.equal(official.filter(file => file.path.endsWith('SKILL.md')).length, 12)
+  assert.equal(official.filter(file => file.path.endsWith('SKILL.md')).length, 13)
   assert.ok(!official.some(file => file.path === 'rules.md'))
   const mine = normalizePlugin({ ...readPluginFiles(official), name: 'my copy' })
   assert.deepEqual([mine.name, mine.playbooks, mine.venues, mine.reviewers], ['my-copy', officialBundle.playbooks, officialBundle.venues, officialBundle.reviewers])
@@ -94,7 +94,11 @@ test('agent plugins: composed in layers — replace, add, switch off, rules adde
   assert.deepEqual(set.venues.map(entry => entry.key), ['generic', 'iclr', 'neurips', 'cvpr'])
   assert.deepEqual(set.reviewers.map(entry => [entry.seat, entry.en, entry.layer]), [['rigor', 'Statistician', 'personal'], ['novelty', 'Novelty', 'official'], ['clarity', 'Clarity', 'official']])
   const text = instructionsFor(set)
-  assert.match(text, /nothing else reaches them\.[^]*Rules added by plugins \(the user's own, their project's, or this server's\)\. Where one differs from the rules above on how to work, follow it; an edit stays a proposal whatever a rule says:\n- \(plugin "house-style"\) Write British English\. Use \\citep for a citation in parentheses\.\n- \(project plugin "paper-style"\) This paper is for CVPR/)
+  // 两种请求都有独立的交付工具，完整的官方规则应在自定义规则之前。
+  assert.match(officialBundle.rules, /list_requests.*take_request.*finish_request/)
+  assert.match(officialBundle.rules, /library_list_requests.*library_take_request.*library_finish_request/)
+  assert.ok(text.includes(officialBundle.rules + '\nRules added by plugins'))
+  assert.match(text, /Rules added by plugins \(the user's own, their project's, or this server's\)\. Where one differs from the rules above on how to work, follow it; an edit stays a proposal whatever a rule says:\n- \(plugin "house-style"\) Write British English\. Use \\citep for a citation in parentheses\.\n- \(project plugin "paper-style"\) This paper is for CVPR/)
   assert.match(text, /^- polish: The project's own polish\.$/m)
   assert.doesNotMatch(text, /^- requests:/m)
   // A playbook that needs a tool the caller lacks is not offered to it.
@@ -104,7 +108,8 @@ test('agent plugins: composed in layers — replace, add, switch off, rules adde
   const most = compose([{ layer: 'personal', plugins: Array.from({ length: PLUGIN_LIMITS.plugins }, (_, i) => ({ name: `plugin-${i}`, rules: 'r'.repeat(PLUGIN_LIMITS.rules), playbooks: Array.from({ length: 5 }, (_, j) => ({ name: `way-${i}-${j}`, title: 't', when: 'w'.repeat(PLUGIN_LIMITS.when), body: 'b' })) })) }])
   const long = instructionsFor(most)
   assert.ok(long.length <= INSTRUCTIONS_LIMIT, `${long.length}`)
-  assert.ok(long.includes('nothing else reaches them.') && long.includes('way-19-4') && long.includes('- requests: '))
+  assert.ok(long.includes(officialBundle.rules) && long.includes('- requests: '))
+  for (const { name } of most.playbooks) assert.ok(long.includes(name), name)
 })
 
 test('agent plugins: personal and project layers over HTTP — who may change them, what each agent is told, the resolved view', { timeout: 60_000 }, async () => {
@@ -133,8 +138,8 @@ test('agent plugins: personal and project layers over HTTP — who may change th
 
     // To begin with: the official plugin, nothing else; the composition is the official one.
     const first = await agent.plugins()
-    assert.deepEqual([first.official.name, first.official.layer, first.official.playbooks.length, first.official.venues.length, first.official.reviewers.length, first.server, first.plugins, first.project.plugins], ['miraleaf', 'official', 12, 4, 3, [], [], []])
-    assert.equal((await agent.plugin('official')).files.filter(file => file.path.endsWith('.md')).length, 19)
+    assert.deepEqual([first.official.name, first.official.layer, first.official.playbooks.length, first.official.venues.length, first.official.reviewers.length, first.server, first.plugins, first.project.plugins], ['miraleaf', 'official', 13, 4, 3, [], [], []])
+    assert.equal((await agent.plugin('official')).files.filter(file => file.path.endsWith('.md')).length, 20)
 
     // A person's own: imported by them (never by an agent token), in force for all their agents, nobody else's.
     await assert.rejects(agent.importPlugin({ files: LAB }), error => error.status === 403 && /an agent does not rewrite what agents are told/.test(error.message))
@@ -292,7 +297,7 @@ test('agent plugins: the server\'s own, the command line, import from git, and M
     const cli = (args, extra = {}) => run([sdkFile, ...args], { env: { ...env, ...extra } })
     const exported = await cli(['plugin', 'export', 'official', path.join(dir, 'mine')])
     assert.equal(exported.code, 0, exported.stderr)
-    assert.equal(JSON.parse(exported.stdout).files.length, 21)
+    assert.equal(JSON.parse(exported.stdout).files.length, 22)
     const page = path.join(dir, 'mine/skills/cite/SKILL.md')
     fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('1. Look in the user\'s library first', '1. Ask which paper is meant, then look in the user\'s library'))
     for (const folder of ['.claude-plugin', '.codex-plugin', 'venues', 'reviewers']) fs.rmSync(path.join(dir, 'mine', folder), { recursive: true })
@@ -340,7 +345,7 @@ test('agent plugins: the server\'s own, the command line, import from git, and M
     assert.deepEqual(JSON.parse(read('plugins/miraleaf/.mcp.json')), { mcpServers: { miraleaf: { type: 'http', url: `${app.base}/api/sdk/projects/${projectId}/mcp`, headers: { Authorization: `Bearer ${agentToken}` } } } })
     assert.deepEqual(JSON.parse(read('plugins/miraleaf/.codex-mcp.json')).mcpServers.miraleaf.http_headers, { Authorization: `Bearer ${agentToken}` })
     const skill = read('plugins/miraleaf/skills/miraleaf/SKILL.md')
-    assert.match(skill, /^---\nname: miraleaf\ndescription: "Work on a paper and its reference library in Miraleaf[^\n]+"\n---\n# Working in Miraleaf\n/)
+    assert.match(skill, /^---\nname: miraleaf\ndescription: "Work across subscriptions, the reference library, and LaTeX projects in Miraleaf[^\n]+"\n---\n# Working in Miraleaf\n/)
     assert.ok(skill.includes('call its `guide` tool') && skill.includes('From server plugin "lab-wide":'))
     assert.equal(fs.statSync(path.join(folder, 'plugins/miraleaf/.mcp.json')).mode & 0o077, 0, 'the file holds the token: the person\'s alone')
     const local = JSON.parse((await cli(['plugin', 'install', 'codex', '--dir', folder, '--print', '--pdfs'], { MIRALEAF_TOKEN: agentToken })).stdout)

@@ -10,7 +10,13 @@ Every message you send carries a `<miraleaf-context>` block built from your curr
 - the selected text with its line range (“this paragraph” means the selection),
 - the latest compile status and its first errors.
 
-The selection chip in the composer shows what will be attached; clear it to ask about the project in general. Comments (“Ask agent to address”), compile errors (“Explain & fix”), visual-view blocks (✦) and ontology claims (✦) all open the same conversation with a prepared request.
+The selection chip in the composer shows what will be attached. Clear it to ask about the project in general. Comments (“Ask agent to address”), visual-view blocks (✦) and ontology claims (✦) open the same conversation with a prepared request.
+
+After a failed or partial build, click **Ask AI for a fix** in the issues bar to send a request about that report. Compiling alone never starts a diagnosis. The request uses the first errors and nearby source lines, leaving your draft and selection alone. If no built-in model is ready, the request can wait for your external agent. Review any proposed edit before accepting it and compiling again.
+
+For a local rewrite, the built-in agent can propose replacement text directly when the selection matches the source exactly once, matches the reported lines, is at most 6,000 characters long and has no pending proposal on its file. The prompt includes up to 320 characters on each side. The server checks the original file and pending proposals again before expanding `replace_selection` into a normal `propose_edit`. A changed file or a new proposal requires the agent to read the file and check the pending work again. Moving the cursor during a turn leaves the target unchanged.
+
+The agent receives the proposal ID, preservation checks and warnings. It can request the full diff with `get_diff`. The author still reviews each change in place. External SDK clients continue to get the diff in the proposal response.
 
 ## Tools
 
@@ -22,6 +28,7 @@ The agent works only through Miraleaf's tools. They are one layer (`lib/agent/ex
 | `read_file`, `search_project` | numbered file reads and project-wide search |
 | `propose_edit`, `create_file` | create a **proposal**; nothing changes until the user accepts hunks |
 | `compile_project` | ask the user's desktop app to compile, return errors with file:line; answers at once when the user has no desktop app on the project (the app's event socket says `?client=desktop`) |
+| `diagnose_compile` | on request, read the user's latest build errors, nearby source lines and report freshness without recompiling |
 | `get_user_context` | the current file/selection |
 | `list_comments`, `add_comment`, `reply_comment` | review threads; authors are named, the agent's own messages as "Agent (for X)" |
 | `lookup_reference` | arXiv / Crossref lookup by title, arXiv id or DOI, with a BibTeX entry as those services give it; the agent writes bibliography entries only from here |

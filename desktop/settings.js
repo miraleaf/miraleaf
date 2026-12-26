@@ -37,7 +37,26 @@ function showTex(tex) {
   $('compressLabel').textContent = text.compress + (tex.ghostscript ? '' : text.noGs)
 }
 
-window.settingsApi.get().then(({ settings, tex, defaultServer }) => {
+window.settingsApi.get().then(({ settings, captureKinds, speechModel, account, tex, defaultServer }) => {
+  $('captureTitle').textContent = zh ? '手机采集' : 'Mobile captures'
+  $('captureLabel').textContent = zh ? '用本机 MCP 自动接收同一账号的解析任务' : 'Process captures from my account with local MCP'
+  $('captureSync').checked = settings.captureSync !== false
+  const features = zh ? { photo:'照片',pdf:'PDF',audio:'录音' } : { photo:'Photos',pdf:'PDF',audio:'Audio' }
+  const missing = []
+  if (!captureKinds.includes('photo')) missing.push('Tesseract')
+  if (!captureKinds.includes('pdf')) missing.push('pdftoppm')
+  if (!captureKinds.includes('audio')) missing.push('FFmpeg + whisper-cli + MIRALEAF_WHISPER_MODEL')
+  $('captureStatus').textContent = [captureKinds.map(k=>'✓ '+features[k]).join('  '),
+    missing.length ? (zh?'待配置 ':'Needs ')+missing.join(', ') : ''].filter(Boolean).join(' · ')
+  if (captureKinds.includes('audio')) {
+    const asr = speechModel.replace(/^ggml-/, 'Whisper ').replace(/\.bin$/, '')
+    $('captureModels').textContent = (zh?'本机转写 · ':'Local speech · ')+asr
+  }
+  $('minutesLabel').textContent = zh ? '用服务器的 AI 整理会议纪要' : 'Use server AI for meeting minutes'
+  $('minutesPrivacy').textContent = zh ? '仅适用于当前登录账号。服务器和模型服务商会收到逐字稿，不发送音频或手写笔记。' : 'For the signed-in account. The server and model provider receive the transcript. Audio and personal notes stay local.'
+  $('minutesAI').disabled = !account
+  $('minutesAI').checked = !!account && settings.minutesAccount===account
+  $('minutesAI').value = account || ''
   $('server').value = settings.serverUrl || defaultServer
   $('texBin').value = settings.texBin || ''
   $('shellEscape').checked = Boolean(settings.shellEscape)
@@ -65,5 +84,5 @@ $('install').onclick = async () => {
 }
 $('save').onclick = async () => {
   $('error').textContent = ''
-  try { await window.settingsApi.save({ serverUrl: $('server').value, texBin: $('texBin').value, shellEscape: $('shellEscape').checked, compressSharedPdf: $('compressSharedPdf').checked }) } catch (error) { $('error').textContent = error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }
+  try { await window.settingsApi.save({ serverUrl: $('server').value, minutesAccount:$('minutesAI').checked?$('minutesAI').value:null, captureSync:$('captureSync').checked, texBin: $('texBin').value, shellEscape: $('shellEscape').checked, compressSharedPdf: $('compressSharedPdf').checked }) } catch (error) { $('error').textContent = error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }
 }

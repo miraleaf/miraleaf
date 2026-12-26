@@ -41,8 +41,9 @@ struct PanelEmpty: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ClientIcon(icon, size: 32).foregroundStyle(Theme.ink3)
-            Text(title).font(.ui(.subheadline)).foregroundStyle(Theme.ink3)
+            ClientIcon(icon, size: 26).foregroundStyle(Color.accentColor)
+                .frame(width: 58, height: 58).background(Theme.leafSoft, in: Circle())
+            Text(title).font(.ui(.headline)).foregroundStyle(Theme.ink2).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.top, 36)
     }
@@ -90,7 +91,8 @@ struct ThreadCard: View {
                 Text(author).font(.ui(.footnote, .semibold)).foregroundStyle(Theme.ink)
                 Text(Dates.ago(created)).font(.ui(.caption)).foregroundStyle(Theme.ink3)
             }
-            Text(content).font(.ui(.subheadline)).foregroundStyle(Theme.ink).textSelection(.enabled)
+            if agent { AIReply(content, size: 15).foregroundStyle(Theme.ink) }
+            else { Text(content).font(.ui(.subheadline)).foregroundStyle(Theme.ink).textSelection(.enabled) }
         }
     }
 
@@ -118,7 +120,10 @@ struct ProposalCard: View {
                 Spacer()
                 Text(proposal.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.ink3).lineLimit(1).truncationMode(.head)
             }
-            if let rationale = proposal.rationale, !rationale.isEmpty { Text(rationale).font(.ui(.subheadline)).foregroundStyle(Theme.ink2) }
+            if let rationale = proposal.rationale, !rationale.isEmpty {
+                if proposal.source == "agent" { AIReply(rationale, size: 15).foregroundStyle(Theme.ink2) }
+                else { Text(rationale).font(.ui(.subheadline)).foregroundStyle(Theme.ink2) }
+            }
             ForEach(Array(proposal.hunks.enumerated()), id: \.offset) { _, hunk in
                 VStack(alignment: .leading, spacing: 4) {
                     if !hunk.removed.isEmpty {

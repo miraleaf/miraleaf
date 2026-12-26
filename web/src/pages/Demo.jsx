@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { parseDocument, parseInline, parseTabular } from '@shared/texdoc.js'
+import katex from 'katex'
 import { ArrowRight, Check, Code2, Download, FileText, Link2, RotateCcw } from 'lucide-react'
+import { localizedPath } from '@shared/public-pages.js'
 import { diffLines } from '@shared/paper-collab.js'
 import { useI18n } from '../i18n.js'
-import { navigate } from '../main.jsx'
+import { navigate } from '../navigation.js'
 import { copy } from '../landing/copy.js'
 import sample from '../landing/planes.tex?raw'
-import { createVisual } from '../visual/engine.js'
-import { createLive } from '../visual/live.js'
 import '../demo.css'
 
 const main = 'planes.tex'
@@ -42,7 +43,29 @@ function Source({ source }) {
   )
 }
 
-export function Demo({ config, signedIn, draft }) {
+// 试写页首帧复用同一份示例的段落、表格和公式。排版引擎就绪后接替静态纸页。
+function SamplePaper() {
+  const { blocks } = parseDocument({ [main]: sample }, main)
+  return <div className="try-sample" lang="en" aria-hidden="true">
+    <div>{blocks.map((block, i) => {
+      if (block.type === 'heading') {
+        const Heading = block.level === 'section' ? 'h2' : 'h3'
+        return <Heading key={i}>{block.text.source}</Heading>
+      }
+      if (block.type === 'table') return <figure key={i}>
+        <table><tbody>{parseTabular(block.source).rows.map(({ cells }, row) =>
+          <tr key={row}>{cells.map((cell, col) => <td key={col}>{cell.source}</td>)}</tr>)}</tbody></table>
+        <figcaption>Table {block.number}: {block.caption.source}</figcaption>
+      </figure>
+      if (block.type === 'para') return <p key={i}>{parseInline(block.source).map((part, j) => part.t === 'math'
+        ? <span key={j} dangerouslySetInnerHTML={{ __html: katex.renderToString(part.tex, { output: 'html' }) }} />
+        : part.v)}</p>
+      return null
+    })}</div>
+  </div>
+}
+
+export function Demo({ config, signedIn, draft, createVisual, createLive }) {
   const { t, lang, setLang } = useI18n()
   const text = copy[lang]
   const host = useRef(null)
@@ -51,6 +74,7 @@ export function Demo({ config, signedIn, draft }) {
   const [revision, setRevision] = useState(0)
   const [status, setStatus] = useState('')
   const [shared, setShared] = useState('')
+  const [preview, setPreview] = useState(!draft.current)
   const start = signedIn ? '/' : config.registration === 'open' ? '/signup' : '/login'
   const next = source === sample
     ? (signedIn ? t('projects') : start === '/login' ? text.signIn : text.start)
@@ -61,7 +85,7 @@ export function Demo({ config, signedIn, draft }) {
     return () => { document.title = site }
   }, [config.siteName, text.demo])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const local = createLive({
       localFiles: { [main]: draft.current ?? sample },
       onLocalChange: (_, value) => { draft.current = value === sample ? null : value; setSource(value) },
@@ -69,7 +93,7 @@ export function Demo({ config, signedIn, draft }) {
     live.current = local
     return () => local.destroy()
   }, [revision])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const local = live.current
     let active = true
     const visual = createVisual({
@@ -77,6 +101,7 @@ export function Demo({ config, signedIn, draft }) {
       live: local, onSaved: () => { if (active) visual.render(local.texts()) }, onStatus: setStatus,
     })
     visual.render(local.texts())
+    setPreview(false)
     host.current.scrollTop = 0
     return () => { active = false; visual.destroy() }
   }, [revision, lang])
@@ -115,10 +140,10 @@ export function Demo({ config, signedIn, draft }) {
   return (
     <div className="try-page">
       <header>
-        <a className="brand-row" href="/"><span className="brand-mark" /><span className="brand-name serif">Miraleaf</span></a>
+        <a className="brand-row" href={localizedPath('/',lang)}><span className="brand-mark" /><span className="brand-name serif">Miraleaf</span></a>
         <SourceLink config={config} />
         <button className="ghost" onClick={() => { setShared(''); setLang(lang === 'zh' ? 'en' : 'zh') }}>{t('language')}</button>
-        <button className="primary" onClick={() => navigate(start)}>{next}<ArrowRight size={15} /></button>
+        <button className="primary" onClick={() => navigate(signedIn ? start : localizedPath(start, lang))}>{next}<ArrowRight size={15} /></button>
       </header>
       <main>
         <div className="try-heading">
@@ -133,6 +158,7 @@ export function Demo({ config, signedIn, draft }) {
               <button className="ghost" onClick={reset}><RotateCcw size={14} />{text.resetDemo}</button>
             </div>
             <div className="visual-host" ref={host} lang="en" />
+            {preview && <SamplePaper />}
           </section>
           <section className="try-code">
             <div className="try-bar"><Code2 size={16} />{main}<span>{text.liveSource}</span>

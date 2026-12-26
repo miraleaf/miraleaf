@@ -1,3 +1,4 @@
+import visitor from './visitor.js'
 import workspace from './workspace.js'
 import discovery from './discovery.js'
 import submit from './submit.js'
@@ -15,4 +16,4 @@ import research from './research.js'
 import projectImport from './project-import.js'
 
 /** Dictionaries kept next to their feature instead of in web/src/i18n.js. */
-export const featureStrings = [submit, checks, revision, exportStrings, libraryImport, visual, reviewerJournal, desktop, references, agents, email, research, projectImport, workspace, discovery]
+export const featureStrings = [visitor, submit, checks, revision, exportStrings, libraryImport, visual, reviewerJournal, desktop, references, agents, email, research, projectImport, workspace, discovery]

@@ -1,7 +1,7 @@
 {
   "name": "miraleaf-sdk",
   "version": "0.2.0",
-  "description": "Work on a Miraleaf project and library from outside: read, search, comment, propose edits (answered as git diffs), cite, manage saved papers and search inside their PDFs. Library, CLI and stdio MCP server in one file.",
+  "description": "Manage research subscriptions, work with saved papers, and propose citations and edits in Miraleaf LaTeX projects. JavaScript library, CLI, and stdio MCP server in one file.",
   "license": "MIT",
   "type": "module",
   "main": "miraleaf.mjs",

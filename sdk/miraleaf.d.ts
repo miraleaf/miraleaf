@@ -236,6 +236,7 @@ export class Project {
   nextRequest(options?: { timeoutMs?: number }): Promise<AgentRequest | null>
 
   compile(): Promise<any>
+  diagnoseCompile(): Promise<any>
   lookupReference(query: { query?: string; arxiv?: string; doi?: string }): Promise<any>
 }
 
@@ -369,6 +370,11 @@ export class Library {
   /** By metadata, notes and highlights on the server and, unless `fulltext: false`, by the text inside the PDFs here. */
   search(query?: string, options?: { collectionId?: string; kind?: string; tag?: string; limit?: number; fulltext?: boolean }): Promise<LibrarySearch>
   item(id: string): Promise<LibraryItem & Record<string, any>>
+  /** Import decoded RIS, BibTeX, EndNote, MEDLINE or Refer text. */
+  importReferences(text: string, options?: { filename?: string; collectionId?: string }): Promise<{
+    collectionId: string; format: string; total: number; added: number; existing: number; limit: boolean
+    skippedCount: number; skippedByReason: Record<string, number>; skipped: { title: string; reason: string }[]; items: string[]
+  }>
   add(source: { arxiv?: string; doi?: string; pmid?: string; isbn?: string; url?: string; title?: string; authors?: string[]; date?: string; venue?: string; abstract?: string; kind?: string; tags?: string[]; note?: string; collectionId?: string; fileName?: string; firstPage?: string }): Promise<{ created: boolean; item: LibraryItem; identifiedBy?: string; note?: string }>
   update(id: string, changes: { title?: string; authors?: string[]; date?: string; venue?: string; abstract?: string; url?: string; arxiv?: string; doi?: string; citeKey?: string; tags?: string[]; addTags?: string[]; removeTags?: string[]; note?: string; appendNote?: string }): Promise<{ item: LibraryItem; previousKey?: string }>
   createCollection(name: string): Promise<{ id: string; name: string }>
@@ -400,6 +406,8 @@ export class LocalLibrary {
   pdf(item: string | { key: string }): Promise<LocalPdf | null>
   /** A stored PDF's text, page by page (read once, kept in `text/`). */
   pages(hash: string): Promise<string[]>
+  /** Read the first page of a locally stored PDF. */
+  firstPage(hash: string): Promise<string>
   text(item: string | { key: string }): Promise<{ file: string; hash: string; pages: string[] } | null>
   /** Read the PDFs not read yet and send the reference pages of papers whose list the server lacks. */
   index(options?: { references?: boolean; budgetMs?: number; onProgress?: (step: { read?: number; of?: number; references?: number }) => void }): Promise<{ dir: string; pdfs: number; read: number; failed: { file: string; error: string }[]; remaining: number; referenceLists: number; referenceListsRemaining: number }>
@@ -409,7 +417,7 @@ export class LocalLibrary {
 }
 
 /** Run a stdio MCP server that forwards to the project's MCP endpoint. */
-export function serveMcp(client: Miraleaf, projectId?: string | null, streams?: { input?: NodeJS.ReadableStream; output?: NodeJS.WritableStream }): Promise<void>
+export function serveMcp(client: Miraleaf, projectId?: string | null, options?: { input?: NodeJS.ReadableStream; output?: NodeJS.WritableStream; referenceImportDir?: string }): Promise<void>
 /** The command line: `main(process.argv.slice(2))`. */
 export function main(argv: string[]): Promise<void>
 export const COMMANDS: string[]

@@ -1,0 +1,28 @@
+export default {
+  zh: {
+    visitorStart: '以访客身份进入', visitorMode: '访客模式', visitorSave: '登录并保存',
+    visitorHint: '访客记录在服务器保留 24 小时。请在此浏览器中登录或注册以保存。',
+    visitorCookies: '无法保留访客会话。请允许本站使用 Cookie 后重试。',
+    visitorDeadline: '未登录的记录将于 {time} 清除', visitorLeft: '还剩 {minutes} 分钟，之后将清除记录',
+    visitorShort: '{minutes} 分钟后清除', visitorHours: '{hours} 小时内清除',
+    visitorKeep: '登录或注册后，当前访客的项目和文献会保存到该账号。',
+    visitorProtected: '登录后即可使用此功能，并保留访客记录。',
+    visitorExpired: '访客记录已过期', visitorExpiredHint: '24 小时已到，未保存到账号的访客记录已无法访问。',
+    visitorExit: '结束访客模式', visitorExitTitle: '结束访问并清除记录？',
+    visitorExitHint: '退出后将无法恢复这些项目和文献。若要保留，请取消并选择“登录并保存”。',
+    visitorHome: '返回首页', visitorSaved: '访客记录已保存到你的账号。',
+  },
+  en: {
+    visitorStart: 'Continue as a visitor', visitorMode: 'Visitor mode', visitorSave: 'Sign in to save',
+    visitorHint: 'Visitor work stays on the server for 24 hours. Sign in or register in this browser to keep it.',
+    visitorCookies: 'Couldn’t keep your visitor session. Allow cookies for this site and try again.',
+    visitorDeadline: 'Your work will be deleted on {time} unless you sign in', visitorLeft: 'Your work will be deleted in {minutes} min',
+    visitorShort: 'Deleted in {minutes} min', visitorHours: 'Deleted within {hours} h',
+    visitorKeep: 'Sign in or create an account to save your visitor projects and library to that account.',
+    visitorProtected: 'Sign in to use this feature and keep your visitor work.',
+    visitorExpired: 'Visitor session expired', visitorExpiredHint: 'The 24 hours are up. Visitor work that was not saved to an account is no longer available.',
+    visitorExit: 'End visitor session', visitorExitTitle: 'End this visit and delete your work?',
+    visitorExitHint: 'You won’t be able to recover these projects or library items. To keep them, cancel and choose “Sign in to save”.',
+    visitorHome: 'Back to home', visitorSaved: 'Visitor work saved to your account.',
+  },
+}

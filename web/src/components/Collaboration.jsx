@@ -1,3 +1,5 @@
+import { usage } from '../usage.js'
+import { AiReply } from './AiReply.jsx'
 import { authorColour } from '../commentIdentity.js'
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ArrowLeft, ArrowUpRight, CornerDownRight, X, MessagesSquare, Check, BookOpen } from 'lucide-react'
@@ -12,7 +14,7 @@ export function conversations(messages, requests) {
     if (m.role === 'user' && id) {
       const open = pending.get(id)
       const row = { id, title: c.subject || c.text.split('\n')[0].slice(0, 100), author: open?.takenBy || c.recipient, open,
-        prior: tasks.get(c.handoff), links: c.commentId ? [{ kind: 'comment', id: c.commentId }] : [], brief: c.text,
+        prior: tasks.get(c.handoff), handoff: c.handoff, links: c.commentId ? [{ kind: 'comment', id: c.commentId }] : [], brief: c.text,
         selection: c.context?.selection, created: m.created, notes: [], next: [] }
       row.prior?.next.push(row)
       rows.push(row)
@@ -32,26 +34,75 @@ export function conversations(messages, requests) {
 }
 
 const language = lang => (en, zh) => lang === 'zh' ? zh : en
+
+// 从入队时刻计时，切换面板或重新打开项目都不会重新等 30 秒。
+// 仅普通消息允许改发。继续等待只关闭提醒，不撤回消息，也不会调用模型。
+export function useAgentReminder({ requests, messages, status }, enabled) {
+  const [ignored, setIgnored] = useState([])
+  const [due, setDue] = useState(null)
+  const next = React.useMemo(() => {
+    if (!enabled || !status?.ready) return null
+    const byId = new Map(messages.filter(m => m.role === 'user' && m.content.request).map(m => [m.content.request, m.content]))
+    for (const request of requests) {
+      if (request.kind !== 'message' || request.status !== 'waiting' || ignored.includes(request.id)) continue
+      const message = byId.get(request.id)
+      if (!message || message.handoff || !Number.isFinite(Date.parse(request.created))) continue
+      return { request, preview: (message.subject || message.text).slice(0, 64) }
+    }
+    return null
+  }, [enabled, status?.ready, requests, messages, ignored])
+  const id = next?.request.id
+  const created = next?.request.created
+  useEffect(() => {
+    if (!id) { setDue(null); return }
+    const delay = Math.min(30_000, Date.parse(created) + 30_000 - Date.now())
+    if (delay <= 0) { setDue(id); return }
+    const timer = setTimeout(() => setDue(id), delay)
+    return () => clearTimeout(timer)
+  }, [id, created])
+  useEffect(() => { if (id && id === due) usage('agent.wait','view') },[id,due])
+  if (!id || id !== due) return null
+  return { ...next, dismiss: () => setIgnored(ids => [...ids, id]) }
+}
+
+export function AgentWaitNotice({ reminder, lang, onOpen, transfer }) {
+  const L = language(lang)
+  return <div className={onOpen ? 'toast warn-box notice-toast' : 'warn-box small'} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
+    <div role="status" style={{ overflowWrap: 'anywhere' }}>
+      {L('Waiting over 30 seconds. Send this to Miraleaf AI instead?', '已等候 30 秒，外部助手还未领取。要改发给 Miraleaf AI 吗？')}
+      {!onOpen && <div className="ellipsis" dir="auto">“{reminder.preview}”</div>}
+    </div>
+    <div className="row gap wrap">
+      <button className="link" onClick={onOpen || (() => transfer(reminder.request))}>
+        {onOpen ? L('View request', '查看消息') : L('Switch to Miraleaf AI', '改发给 Miraleaf AI')}
+      </button>
+      <button className="ghost small" onClick={reminder.dismiss}>{L('Keep waiting', '继续等待')}</button>
+    </div>
+  </div>
+}
+
 const time = stamp => new Date(stamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 function Avatar({ name = '?' }) {
   return <span className="co-avatar" aria-hidden style={{ background: authorColour(name) }}>{Array.from(name)[0]?.toUpperCase()}</span>
 }
 
-function Body({ text, lang, short = false }) {
+function Body({ text, lang, short = false, rich = false }) {
   const L = language(lang)
   const [more, setMore] = useState(false)
   if (!text) return null
   const max = short ? 220 : 850
   return <div className="co-copy">
-    <span>{(more || text.length <= max ? text : text.slice(0, max) + '…').split(/(\*\*[^*]+\*\*)/g).map((s, i) =>
-      i % 2 ? <strong key={i}>{s.slice(2, -2)}</strong> : s)}</span>
+    {rich ? <AiReply className={!more && text.length > max ? 'ai-preview' : ''}>{text}</AiReply>
+      : <span>{more || text.length <= max ? text : text.slice(0, max) + '…'}</span>}
     {text.length > max && <button className="co-link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? L('Less','收起') : L('Read more','展开全文')}</button>}
   </div>
 }
 
-export function TaskCard({ task, lang, inspect, pass, withdraw, proposals, onJump }) {
+export function TaskCard({ task, lang, inspect, pass, withdraw, proposals, onJump, agents, connect, transfer }) {
   const L = language(lang)
   const { open, notes, author, prior } = task
+  const waiting = open?.status === 'waiting' && open.kind === 'message'
+  const offline = waiting && !(open.assignee ? agents.some(agent => agent.id === open.assignee) : agents.length)
   const pending = proposals.filter(p => task.links.some(l => l.id === p.id) && p.status === 'open')
   return <article className="co-card">
     {prior && <button className="co-link co-from" onClick={() => inspect(prior)}><CornerDownRight size={13}/>{prior.author} → {author || L('Next reader','下一位')}</button>}
@@ -61,12 +112,17 @@ export function TaskCard({ task, lang, inspect, pass, withdraw, proposals, onJum
         <button className="co-link" onClick={() => withdraw(open)}>{L('Withdraw','撤回')}</button></>}
       {task.failed && <span role="alert">{L('Could not finish','未完成')}</span>}
     </div>
-    {open && !notes.length && <Body text={task.brief} lang={lang} short/>}
-    {notes.filter(n => n.text).map(n => <div key={n.id} className={n.note ? 'co-note' : ''}><Body text={n.text} lang={lang} short/></div>)}
+    {open && !notes.length && task.title !== task.brief && <Body text={task.brief} lang={lang} short/>}
+    {offline && <div className="small muted" role="status">{L(
+      'No agent is listening for this task. Ask the original agent to check this project’s queue, or withdraw the message.',
+      '目前没有助手在接收这条请求。请让原助手重新连接并检查本项目的任务队列，或撤回消息。')}</div>}
+    {notes.filter(n => n.text).map(n => <div key={n.id} className={n.note ? 'co-note' : ''}><Body rich={!n.failed} text={n.text} lang={lang} short/></div>)}
     {!open && !notes.some(n => n.text) && <Body text={task.brief} lang={lang} short/>}
     {task.finished && !notes.some(n => n.text) && <span>{L('Completed','已完成')}</span>}
     {pending.map(p => <button className="co-action" key={p.id} onClick={() => onJump(p.path, (p.hunks[0]?.oldStart ?? 0) + 1, p, p.hunks[0]?.index)}><BookOpen size={14}/>{L('Review on page','在正文中审核')} · {p.path}</button>)}
     <div className="co-actions">
+      {offline && <button className="co-link" onClick={connect}>{L('Connect an agent', '连接 Agent')}</button>}
+      {waiting && !task.handoff && transfer && <button className="co-link" onClick={() => transfer(open)}>{L('Switch to Miraleaf AI', '改发给 Miraleaf AI')}</button>}
       <button className="co-link" onClick={() => inspect(task)}>{pending.length ? L('Compare & decide','对照并处理') : task.links.length ? L('Discussion & changes','讨论与改稿') : L('Details','查看详情')}</button>
       {pass && task.finished && !task.failed && <button className="co-link" onClick={() => pass(task)}>{L('Pass on','交给下一位')} <ArrowRight size={14}/></button>}
     </div>
@@ -109,7 +165,7 @@ function Change({ id, load, proposal, lang, onJump, decide }) {
       </div>)}
       {!!data.more && <p>{L('Excerpt from a longer edit','长篇改稿节选')}</p>}
     </details>
-    {data.rationale && <details><summary>{L('Why this edit?','为什么这样改？')}</summary><Body text={data.rationale} lang={lang}/></details>}
+    {data.rationale && <details><summary>{L('Why this edit?','为什么这样改？')}</summary><Body rich text={data.rationale} lang={lang}/></details>}
     {open && changesToCheck.length > 0 && <div className="co-check">
       <strong>{L('Check these details before accepting','采纳前请核对')}</strong>
       {changesToCheck.map(([key, g]) => <div key={key}>{labels[key] || key}　{g.missing.length > 0 && <del>{g.missing.join(', ')}</del>} {g.extra.length > 0 && <ins>{g.extra.join(', ')}</ins>}</div>)}
@@ -171,7 +227,7 @@ export function ReadingRoom({ rows, initial, lang, comments = [], proposals = []
         {open && <p role="status">{open.status === 'taken' ? L('Working on this request','正在处理这条任务') : L('Waiting for pickup','正在等待领取')}</p>}
         {notes.map(n => <div key={n.id} className={n.note ? 'co-note' : 'co-answer'}>
           {n.failed && <strong>{L('Could not finish','未完成')}</strong>}
-          <Body text={n.text} lang={lang}/>
+          <Body rich={!n.failed} text={n.text} lang={lang}/>
         </div>)}
         {[...discussion, ...changes].map(link => {
           if (link.kind === 'proposal') return <Change key={link.id} id={link.id} lang={lang} load={load} decide={decide} onJump={onJump} proposal={proposals.find(p => p.id === link.id)}/>
@@ -184,7 +240,7 @@ export function ReadingRoom({ rows, initial, lang, comments = [], proposals = []
               const name = r.agentLabel || r.authorName
               return <div key={r.id} className="co-reply">
                 <div className="co-by"><Avatar name={name?.split(' (')[0]}/><b>{name}</b><time>{time(r.created)}</time></div>
-                <Body text={r.content} lang={lang} short/>
+                <Body rich={r.byAgent} text={r.content} lang={lang} short/>
               </div>
             })}
           </section> : <p key={link.id}>{L('Discussion unavailable','讨论已不可用')}</p>

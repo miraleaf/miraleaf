@@ -1,0 +1,137 @@
+// npm run build && node test/desktop-writing-smoke.mjs （macOS / Linux，需 desktop 依赖和显示器）。
+// 使用临时账号、模拟系统对话框和命令行程序，实际经过 Electron、MCP、提议审阅和协同文档。
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { _electron as electron } from 'playwright'
+import { boot, client, waitFor } from './helpers.mjs'
+
+const root = await fs.mkdtemp(path.join(os.tmpdir(), 'miraleaf-writing-test-'))
+const local = await boot()
+const author = client(local.base)
+const experiment = path.join(root, 'measurements')
+const profile = path.join(root, 'profile')
+const executablePath = createRequire(new URL('../desktop/package.json', import.meta.url))('electron')
+let app, page
+try {
+  const email = 'writing-test@example.org'
+  const password = crypto.randomUUID()
+  await author.register(email, 'Writing test', password)
+  if (process.env.MIRALEAF_WIDE) await author.patch('/api/account/preferences', { uiLanguage: 'zh' })
+  const { data: { id } } = await author.post('/api/projects', { name: 'Lab notes', template: 'blank' })
+  const base = '/api/projects/' + id
+  const file = (await author.get(base)).data.files.find(f => f.path === 'main.tex')
+  const read = async () => String((await author.get(base + '/files/' + file.id + '/raw')).data)
+  await fs.mkdir(profile)
+  await fs.mkdir(experiment)
+  await fs.writeFile(path.join(experiment, 'trial.csv'), 'speed\n12.7')
+  const program = `#!${process.execPath}
+    async function run() {
+      let input = ''
+      for await (const b of process.stdin) input += b
+      const output = text => console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text}}))
+      if (input.endsWith('pause\\n')) { output('Waiting for cancellation'); setInterval(()=>{}, 1000); return }
+      if (input.endsWith('follow up\\n')) { output(input.includes('Checked the speed') ? 'History included' : 'No history'); return }
+      if (input.includes('selection smoke')) { output(input.includes('"text":"measured speed"') ? 'Exact passage included' : 'Missing text'); return }
+      const url = JSON.parse(process.argv.find(v=>v.startsWith('mcp_servers.miraleaf.url=')).split('=')[1])
+      async function call(method, params) {
+        const response = await fetch(url, {method:'POST',headers:{authorization:'Bearer '+process.env.MIRALEAF_CLI_KEY,
+          'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method,id:1,params})})
+        const {result} = await response.json()
+        if (!result || result.isError) throw Error(method)
+        return result
+      }
+      const {tools} = await call('tools/list',{})
+      const folder = tools.find(t=>t.name==='read_experiment_file').inputSchema.properties.folder.enum[0]
+      const file = await call('tools/call',{name:'read_experiment_file',arguments:{folder,path:'trial.csv'}})
+      const speed = JSON.parse(file.content[0].text).text.split('\\n')[1]
+      await call('tools/call',{name:'propose_edit',arguments:{path:'main.tex',rationale:'Measured in trial.csv.',
+        edits:[{old_text:'Start writing here.',new_text:'The measured speed was '+speed+'.'}]}})
+      output('Checked the speed in **trial.csv**. Please review the edit.')
+    }
+    run().catch(()=>process.exitCode=1)
+  `
+  await fs.writeFile(path.join(root, 'codex'), program, { mode: 0o700 })
+  const env = { ...process.env, PATH: root + path.delimiter + process.env.PATH, MIRALEAF_SERVER: local.base, MIRALEAF_DESKTOP_DATA: profile }
+  app = await electron.launch({ executablePath, args: [path.resolve('desktop/main.mjs')], env })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(12000)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ filePaths: [folder], canceled: false })
+    dialog.showMessageBox = async (_window, options) => ({ response: options.detail.includes('cancel this') ? 0 : 1 })
+  }, experiment)
+  await page.locator('input[type=email]').fill(email)
+  await page.locator('input[type=password]').fill(password)
+  await page.locator('form button.primary').click()
+  await page.locator('a[href="/project/' + id + '"]').click()
+  if (process.env.MIRALEAF_WIDE) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(0.7))
+  await page.locator('.vx-page').first().waitFor()
+  await page.locator('[data-tool="agent"]').click()
+  const choose = key => page.locator('.writing-selector').selectOption(key)
+  await page.locator('.compose-box textarea').fill('keep project draft')
+  await choose('codex')
+  const rootPanel = page.locator('.writing-cli')
+  const field = rootPanel.locator('textarea')
+  const send = async text => { await field.fill(text); await field.press('Enter') }
+  await rootPanel.locator('.writing-box .ghost').click()
+  await rootPanel.locator('.chip', { hasText: 'measurements' }).waitFor()
+  await send('cancel this')
+  await waitFor(async () => (await field.inputValue()) === 'cancel this')
+  await send(process.env.MIRALEAF_WIDE ? '请核对实验文件夹里的速度数据，并更新引言。' : 'Check the speed in the experiment folder')
+  await rootPanel.locator('.change-ref').first().waitFor()
+  await rootPanel.getByText(/Checked the speed/).waitFor()
+  assert.match(await read(), /Start writing here/)
+  assert.equal(await rootPanel.locator('.tool.ok').count(), 2)
+  if (process.env.MIRALEAF_SHOTS) await page.screenshot({ path: path.join(process.env.MIRALEAF_SHOTS, process.env.MIRALEAF_WIDE ? 'writing-wide.png' : 'writing-cli.png'), scale: 'css' })
+  await rootPanel.locator('.change-ref .accept').click()
+  await waitFor(async () => (await read()).includes('The measured speed was 12.7.'))
+  await send('follow up')
+  await rootPanel.getByText('History included').waitFor()
+  // 从可视化选区直接发起任务。焦点移到弹窗之后仍应传入原文。
+  if (await page.locator('.sheet-back').isVisible()) await page.locator('.sheet-back').click()
+  const paragraph = page.locator('.vx-page').getByText('The measured speed was 12.7.', { exact: true }).first()
+  await paragraph.click()
+  await paragraph.evaluate(el => {
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()
+    const start = text.nodeValue.indexOf('measured speed')
+    window.getSelection().setBaseAndExtent(text, start, text, start + 'measured speed'.length)
+    el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+  })
+  await page.locator('.vx-fmt button').filter({ hasText: /Ask AI|AI 修改/ }).click()
+  await page.locator('.vx-card textarea').fill('selection smoke')
+  await page.locator('.vx-card button.primary').click()
+  await rootPanel.getByText('Exact passage included').waitFor()
+  await rootPanel.locator('.chip', { hasText: 'measurements' }).locator('.chip-x').click()
+  await rootPanel.getByText('measurements').waitFor({ state: 'hidden' })
+  await send('pause')
+  await rootPanel.getByText('Waiting for cancellation').waitFor()
+  if (await page.locator('.sheet-back').isVisible()) await page.locator('.sheet-back').click()
+  await page.locator('[data-tool="history"]').click()
+  if (await page.locator('.sheet-back').isVisible()) await page.locator('.sheet-back').click()
+  await page.locator('[data-tool="agent"]').click()
+  await rootPanel.locator('.writing-box .primary').click()
+  await waitFor(async () => await field.inputValue() === 'pause')
+  await choose('claude')
+  assert.equal(await field.inputValue(), '')
+  await choose('gemini')
+  assert.equal(await rootPanel.locator('.msg.user').count(), 0)
+  await choose('codex')
+  assert.equal(await field.inputValue(), 'pause')
+  await choose('')
+  assert.equal(await page.locator('.compose-box textarea').inputValue(), 'keep project draft')
+  assert.deepEqual((await author.get(base + '/agent')).data.requests, [])
+  assert.deepEqual((await author.get('/api/tokens')).data, [])
+  assert.deepEqual(errors, [])
+  console.log('Electron writing, cancellation, folder removal, multi-turn, independent drafts, proposal acceptance passed')
+} catch (e) {
+  if (page && !page.isClosed()) console.log((await page.locator('body').innerText()).slice(-900))
+  throw e
+} finally {
+  await app?.close()
+  await local.stop()
+  await fs.rm(root, { recursive: true, force: true })
+}

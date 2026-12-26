@@ -19,6 +19,10 @@ What you get:
 
 Reviewers only read and comment. They cannot edit files or the graph, and each runs in its own one-off session, so your conversation with the agent is not affected.
 
+The built-in reviewers can read up to eight short files together with `read_files`. Omitted and partial files are marked for follow-up with `read_file`. Each reviewer can submit several anchored notes together with `review_comments`, retry failed anchors and refer to successful notes by number in `submit_review.weakness_comments`. A repeated identical note in the same seat keeps its original number. The server expands the references before saving the report and sending it to the chair. The chair receives the full weaknesses even when the reviewer supplied only numbers.
+
+The direct backend ends a role as soon as its structured report passes validation. The Harness backend also runs its closing response. Every model call goes through the same usage meter, including retries. The local replay in `test/agent-efficiency.test.mjs` checks the number of calls, their accounting and the saved results. Its mock model reports fixed usage, so measuring plan capacity requires real model usage and cache data.
+
 ## Journal mode
 
 A journal does not score a paper from 1 to 10 against a page limit; referees recommend a decision and an editor takes it, and what referees check depends on the field. Pick one of the journal forms and the round changes accordingly:

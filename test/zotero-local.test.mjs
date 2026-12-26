@@ -4,10 +4,70 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { findZotero, readZoteroLibrary } from '../desktop/zotero-local.mjs'
 import { createPdfStore } from '../desktop/library.mjs'
+import { boot, client } from './helpers.mjs'
 
 const pdf = text => Buffer.from(`%PDF-1.4\n% ${text}\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n`)
+
+test('reference manager MCP imports local Zotero data and an encoded bibliography export', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-zotero-mcp-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const app = await boot()
+  t.after(() => app.stop())
+  const { dataDir, basePath } = zoteroFolder(root)
+  const user = client(app.base)
+  await user.register('zotero-mcp@example.test', 'Importer')
+  const { data: { token } } = await user.post('/api/tokens', { name: 'Importer MCP', scope: 'agent' })
+  const { data: { personal } } = await user.get('/api/library')
+  const { data: { id: other } } = await user.post('/api/library/collections', { name: 'Other shelf' })
+  const imports = path.join(root, 'exports')
+  const libraryDir = path.join(root, 'library')
+  fs.mkdirSync(imports)
+  const text = '@article{fin2024,title={洋流观测的虚构试验},author={Fin, Ada},year={2024}}'
+  fs.writeFileSync(path.join(imports, 'test.bib'), Buffer.from('\ufeff' + text, 'utf16le'))
+  const mcp = new Client({ name: 'test-local-import', version: '0' })
+  t.after(() => mcp.close())
+  await mcp.connect(new StdioClientTransport({
+    command: process.execPath, args: [fileURLToPath(new URL('../bin/miraleaf-library-mcp.mjs', import.meta.url))],
+    env: { MIRALEAF_URL: app.base, MIRALEAF_TOKEN: token, MIRALEAF_LIBRARY_DIR: libraryDir,
+      MIRALEAF_ZOTERO_DIR: dataDir, MIRALEAF_ZOTERO_BASE_PATH: basePath, MIRALEAF_REFERENCE_IMPORT_DIR: imports },
+  }))
+  const names = (await mcp.listTools()).tools.map(tool => tool.name)
+  assert.ok(names.includes('library_import_zotero') && names.includes('library_import_reference_file'))
+  async function call(name, args) {
+    const result = await mcp.callTool({ name, arguments: args })
+    assert.equal(result.isError, false, result.content[0].text)
+    return JSON.parse(result.content[0].text)
+  }
+  const run = args => call('library_import_zotero', { source: 'local', ...args })
+  const preview = await run({ preview: true })
+  assert.deepEqual([preview.pending, preview.missingPdfs], [5, 1])
+  assert.equal((await user.get(`/api/library/collections/${personal}/items`)).data.length, 0)
+
+  assert.equal((await run({ limit: 2 })).remaining, 3)
+  const resumed = await run({})
+  assert.deepEqual([resumed.imported.length, resumed.remaining, resumed.failed.length], [3, 0, 0])
+  assert.equal((await run({})).pending, 0)
+  const { data: items } = await user.get(`/api/library/collections/${personal}/items`)
+  assert.equal(items.length, 5)
+  const preprint = items.find(item => item.ids?.arxiv === '9901.08284')
+  assert.deepEqual(preprint.tags, ['recsys'])
+  const stored = await createPdfStore({ root: () => libraryDir }).locate(app.base, preprint.key)
+  assert.deepEqual(fs.readFileSync(stored.file), pdf('pin'))
+  assert.equal((await run({ collection_id: other })).imported.length, 5)
+
+  assert.equal((await call('library_import_reference_file', { filename: 'test.bib' })).added, 1)
+  assert.equal((await call('library_import_reference_file', { filename: 'test.bib' })).existing, 1)
+  for (const filename of ['../test.bib', 'linked.bib']) {
+    if (filename === 'linked.bib') fs.symlinkSync(path.join(imports, 'test.bib'), path.join(imports, filename))
+    assert.equal((await mcp.callTool({ name: 'library_import_reference_file', arguments: { filename } })).isError, true)
+  }
+  assert.equal((await call('library_search', { query: '洋流观测' })).items[0].citeKey, 'fin2024')
+})
 
 /** A Zotero data folder with the tables the importer reads (Zotero's own names and shapes). */
 function zoteroFolder(root) {

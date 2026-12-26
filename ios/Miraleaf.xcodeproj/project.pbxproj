@@ -15,9 +15,31 @@
 		4D1A00000000000000000020 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4D1A00000000000000000031 /* Legacy capture sources excluded from Miraleaf */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Core/Capture.swift,
+				Core/CaptureSync.swift,
+				Features/Capture/AudioNote.swift,
+				Features/Capture/CaptureReview.swift,
+				Features/Capture/CaptureView.swift,
+				Features/Capture/DocumentInput.swift,
+				Features/Capture/LiveSpeech.swift,
+				Features/Capture/Meeting.swift,
+				Features/Capture/MinutesPage.swift,
+				Features/Capture/OfflineSpeech.swift,
+			);
+			target = 4D1A00000000000000000006 /* Miraleaf */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		4D1A00000000000000000002 /* Miraleaf */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4D1A00000000000000000031 /* Legacy capture sources excluded from Miraleaf */,
+			);
 			path = Miraleaf;
 			sourceTree = "<group>";
 		};

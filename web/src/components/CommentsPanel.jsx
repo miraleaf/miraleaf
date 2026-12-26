@@ -1,3 +1,4 @@
+import { AiReply } from './AiReply.jsx'
 import { useState } from 'react'
 import { ArrowUp, Check, FilePen, MessageSquarePlus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { del, patch, post } from '../api.js'
@@ -16,11 +17,13 @@ function Person({ entry, lang }) {
   </div>
 }
 
-function Body({ text, lang }) {
+function Body({ text, lang, byAgent }) {
   const [expanded, expand] = useState(false)
   const long = text.length > 245
   const cut = Math.max(180, text.lastIndexOf(' ', 235))
-  return <div className="comment-body">{long && !expanded ? text.slice(0, cut) + '…' : text}
+  return <div className="comment-body">{byAgent
+    ? <AiReply className={long && !expanded ? 'ai-preview' : ''}>{text}</AiReply>
+    : long && !expanded ? text.slice(0, cut) + '…' : text}
     {long && <button className="link small" aria-expanded={expanded} onClick={() => expand(!expanded)}>
       {lang === 'zh' ? expanded ? '收起' : '展开全文' : expanded ? 'Show less' : 'Show more'}
     </button>}
@@ -100,11 +103,11 @@ export function CommentsPanel({ draft, setDraft, replies, setReplies, projectId,
               disabled={!comment.path} onClick={() => onJump(comment.path, comment.line, comment)}>
               {(comment.current || comment.quote).slice(0, 240)}
             </button>}
-            <Body text={comment.content} lang={lang} />
+            <Body byAgent={comment.byAgent} text={comment.content} lang={lang} />
             {comment.replies.length > 0 && <div className="reply-stack">
               {comment.replies.map(entry => <div key={entry.id}>
                 <Person entry={entry} lang={lang} />
-                <Body text={entry.content} lang={lang} />
+                <Body byAgent={entry.byAgent} text={entry.content} lang={lang} />
               </div>)}
             </div>}
             {comment.proposals.filter(proposal => proposal.status === 'open').map(proposal => (
@@ -121,10 +124,10 @@ export function CommentsPanel({ draft, setDraft, replies, setReplies, projectId,
             </div>
             <div className="comment-actions">
               <textarea rows={Math.min(6, 1 + Math.floor((replies[comment.id]?.length || 0) / 39))} aria-label={t('reply')} aria-busy={!!sending[comment.id]}
-                placeholder={role === 'viewer' ? t('reply') : t('replyOrAgent')} value={replies[comment.id] ?? ''}
+                placeholder={me.user.visitor || role === 'viewer' ? t('reply') : t('replyOrAgent')} value={replies[comment.id] ?? ''}
                 onChange={event => { const value = event.target.value; setReplies(old => ({ ...old, [comment.id]: value })) }}
                 onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); reply(comment) } }} />
-              {role !== 'viewer' && !comment.resolved && (
+              {!me.user.visitor && role !== 'viewer' && !comment.resolved && (
                 <button className="tiny ghost" title={t('askAgentResolve')} disabled={agentBusy} onClick={() => askAgent(comment)}><Sparkles size={12} /></button>
               )}
               <button className="primary send" title={t('reply')} aria-label={t('reply')} disabled={sending[comment.id] || !replies[comment.id]?.trim()} onClick={() => reply(comment)}><ArrowUp size={16} /></button>

@@ -1,20 +1,22 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, session, shell } from 'electron'
+import { app, autoUpdater as nativeUpdater, BrowserWindow, Menu, dialog, ipcMain, net, protocol, safeStorage, screen, session, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { receiveCapture, captureRuntime } from './captures.mjs'
+import { createWritingBridge } from './writing-bridge.mjs'
 import { createLocalCompiler, engineOf, run as runProgram, usesLua } from './compiler.mjs'
 import { createPdfStore, reusablePassword } from './library.mjs'
-import { createZoteroReader, parseZoteroName } from './zotero.mjs'
 import { createWebdavLimiter } from './webdav-limit.mjs'
-import { findZotero, readZoteroLibrary } from './zotero-local.mjs'
+import { createDesktopUpdates, rememberWorkspace, resumeWorkspace } from './updates.mjs'
 import { detectTex, installBasics, installTinyTeX, tlmgrProgress, withMissingPackages } from './tex.mjs'
+import { createTexSetup } from './tex-setup.mjs'
 
 /**
  * Miraleaf desktop: the collaborative editor is served by a Miraleaf
- * server (miraleaf.lunemira.com or a self-hosted instance) and shown in this window;
+ * server (miraleaf.lunemira.com or a self-hosted instance) and shown in independent windows;
  * everything heavy — LaTeX compilation, PDFs, SyncTeX, Visual-view snippets
  * — runs and stays on this machine. The page reaches it only through the
  * narrow `window.miraleafDesktop` bridge in preload.cjs, and only when the
@@ -36,14 +38,44 @@ protocol.registerSchemesAsPrivileged([
 
 const dataDir = () => app.getPath('userData')
 const settingsFile = () => path.join(dataDir(), 'settings.json')
+const updateReturnFile = () => path.join(dataDir(), 'update-return.json')
 // libraryDir: where library PDFs live (a cloud-synced folder works as sync); webdav: { url, username, password (encrypted with the OS keychain) }.
 let settings = { serverUrl: '', texBin: '', shellEscape: false, compressSharedPdf: true, libraryDir: '', webdav: null }
 let tex = { found: false, env: process.env, latexmk: false }
 let compiler
 let pdfStore
 let davLimiter
-let mainWindow
+// 同一份配置只运行一个进程。按 WebContents 区分工作窗口，设置页和普通弹窗不加入。
+const workspaces = new Map()
 let settingsWindow
+let updates
+let updateWorkspace
+
+async function startUpdates() {
+  // Only official builds with a bundled trust key can update. The configured
+  // Miraleaf server (including a self-hosted one) cannot supply installers.
+  if (!app.isPackaged || !existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return
+  if (process.platform === 'linux' && !process.env.APPIMAGE) return
+  const { autoUpdater } = await import('electron-updater')
+  const controller = createDesktopUpdates(autoUpdater, state => {
+    for (const contents of workspaces.keys()) {
+      const frame = contents.mainFrame
+      if (frame.origin === serverOrigin()) frame.send('miraleaf:update-state', state)
+    }
+  })
+  const config = await autoUpdater.configOnDisk.value
+  if (!config.updateManifestPublicKey) return
+  updates = controller
+  nativeUpdater.on('before-quit-for-update', () => {
+    if (updateWorkspace && updates.status().phase === 'installing') {
+      rememberWorkspace(updateReturnFile(), updateWorkspace, updates.status().version)
+    }
+  })
+  void updates.check()
+  setInterval(() => {
+    if (updates.status().phase === 'idle') void updates.check()
+  }, 4 * 60 * 60 * 1000).unref()
+}
 
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(readFileSync(settingsFile(), 'utf8')) } } catch {}
@@ -55,7 +87,19 @@ async function saveSettings(next) {
   await fs.writeFile(settingsFile(), JSON.stringify(settings, null, 2))
 }
 const serverOrigin = () => { try { return new URL(settings.serverUrl).origin } catch { return null } }
-const refreshTex = () => { tex = detectTex(dataDir(), settings.texBin || undefined); return tex }
+const texSetup = createTexSetup({
+  detect: () => tex.found ? tex : refreshTex(),
+  async install(progress) {
+    const installed = await installTinyTeX(dataDir(), net.fetch, progress)
+    await saveSettings({ texBin: '' })
+    tex = installed
+  },
+})
+// CTAN 安装过程中 pdflatex 可能先于基础宏包出现，等安装器完成再使用。
+function refreshTex(bin = settings.texBin) {
+  if (!texSetup.busy) tex = detectTex(dataDir(), bin || undefined)
+  return tex
+}
 const texInfo = () => ({ ghostscript: Boolean(tex.ghostscript), found: tex.found, kind: tex.kind ?? null, binDir: tex.binDir ?? null, latexmk: tex.latexmk, synctex: Boolean(tex.synctex), managed: Boolean(tex.managed) })
 
 /** One build directory per (server, project): the same project id on two servers never collides. */
@@ -72,8 +116,16 @@ function lockDown(window, allowed) {
     event.preventDefault()
     if (/^https?:/.test(url)) shell.openExternal(url)
   })
-  contents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url, postBody }) => {
     const origin = (() => { try { return new URL(url).origin } catch { return null } })()
+    // 仅将工作窗口发起的同站工作区链接提升为独立窗口。不继承 opener、窗口参数或 POST 数据。
+    if (!postBody && origin && origin === allowed() && workspaces.has(contents) && contents.mainFrame.origin === origin) {
+      const { pathname } = new URL(url)
+      if (url === origin + pathname && /^\/(?:project\/[0-9a-f-]{36}|library(?:\/read\/[0-9a-f-]{36})?|subscriptions)?$/.test(pathname)) {
+        openMain(url)
+        return { action: 'deny' }
+      }
+    }
     // Same-site popups (a raw figure, a log) open without the bridge; everything else in the browser.
     if (origin && origin === allowed()) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, preload: undefined } } }
     if (/^https?:/.test(url)) shell.openExternal(url)
@@ -88,27 +140,53 @@ function lockDown(window, allowed) {
   contents.on('did-create-window', child => lockDown(child, allowed))
 }
 
-function openMain() {
+function openMain(url = settings.serverUrl) {
   if (!serverOrigin()) return openSettings()
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    mainWindow = new BrowserWindow({
-      width: 1440, height: 900, minWidth: 900, minHeight: 560, title: 'Miraleaf', show: false,
-      webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
-    })
-    mainWindow.once('ready-to-show', () => mainWindow.show())
-    lockDown(mainWindow, serverOrigin)
-    mainWindow.webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
-      if (isMainFrame && code !== -3) openSettings(`${settings.serverUrl}: ${description}`)
-    })
+  const current = BrowserWindow.getFocusedWindow()
+  const bounds = current && workspaces.has(current.webContents) ? current.getBounds() : null
+  let placement = { width: 1440, height: 900 }
+  if (bounds) {
+    // 在当前屏幕错开新窗口，原窗口的大小和位置保持不变。
+    const area = screen.getDisplayMatching(bounds).workArea
+    const width = Math.min(bounds.width, area.width - 32)
+    const height = Math.min(bounds.height, area.height - 32)
+    const x = bounds.x + 28, y = bounds.y + 28
+    placement = {
+      width, height,
+      x: x + width > area.x + area.width ? area.x : Math.max(area.x, x),
+      y: y + height > area.y + area.height ? area.y : Math.max(area.y, y),
+    }
   }
-  mainWindow.loadURL(settings.serverUrl)
+  const window = new BrowserWindow({
+    ...placement, minWidth: 520, minHeight: 500, title: 'Miraleaf', show: false,
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  })
+  const contents = window.webContents
+  const writing = writingFor(window)
+  const workspace = { writing, failed: false }
+  workspaces.set(contents, workspace)
+  window.once('ready-to-show', () => window.show())
+  lockDown(window, serverOrigin)
+  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument, url }) => {
+    if (!isMainFrame) return
+    if (!isSameDocument) { workspace.failed = false; writing.clear() }
+    else writing.navigate(new URL(url).pathname.match(/^\/project\/([^/]+)/)?.[1])
+  })
+  contents.on('render-process-gone', writing.clear)
+  contents.once('destroyed', () => { workspaces.delete(contents); writing.clear() })
+  contents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
+    if (!isMainFrame || code === -3) return
+    workspace.failed = true
+    openSettings(settings.serverUrl + ': ' + description, window)
+  })
+  void window.loadURL(url).catch(() => {}) // did-fail-load 提供修改地址和重试入口
 }
 
-function openSettings(error = '') {
+function openSettings(error = '', parent = BrowserWindow.getFocusedWindow()) {
   if (settingsWindow && !settingsWindow.isDestroyed()) { settingsWindow.focus(); settingsWindow.webContents.send('miraleaf:settings-error', error); return }
   settingsWindow = new BrowserWindow({
     // The size is the page's, not the frame's: with a title bar and menu inside 620 px, Windows cut off the Save button.
-    width: 560, height: 680, useContentSize: true, resizable: false, title: 'Miraleaf', parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    width: 560, height: 680, useContentSize: true, resizable: false, title: 'Miraleaf', parent: parent && workspaces.has(parent.webContents) ? parent : undefined,
     webPreferences: { preload: path.join(here, 'settings-preload.cjs'), contextIsolation: true, sandbox: true },
   })
   if (process.platform !== 'darwin') settingsWindow.removeMenu()
@@ -119,15 +197,42 @@ function openSettings(error = '') {
 
 function buildMenu() {
   const zh = app.getLocale().startsWith('zh')
+  const windows = [
+    { id: 'new-window', label: zh ? '新建窗口' : 'New Window', accelerator: 'CmdOrCtrl+N', click: () => openMain() },
+    { id: 'library-window', label: zh ? '在新窗口打开文献库' : 'Open Library in New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => openMain(serverOrigin() + '/library') },
+  ]
   const settingsItem = { label: zh ? '服务器与 TeX 设置…' : 'Server and TeX settings…', accelerator: 'CmdOrCtrl+,', click: () => openSettings() }
   const template = [
     ...(process.platform === 'darwin' ? [{ label: app.name, submenu: [{ role: 'about' }, { type: 'separator' }, settingsItem, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
-    { label: zh ? '文件' : 'File', submenu: [...(process.platform === 'darwin' ? [] : [settingsItem, { type: 'separator' }]), { label: zh ? '打开构建目录' : 'Open build folder', click: () => shell.openPath(path.join(dataDir(), 'builds')) }, { type: 'separator' }, process.platform === 'darwin' ? { role: 'close' } : { role: 'quit' }] },
+    { label: zh ? '文件' : 'File', submenu: [
+      ...windows, { type: 'separator' },
+      ...(process.platform === 'darwin' ? [] : [settingsItem]),
+      { label: zh ? '打开构建目录' : 'Open build folder', click: () => shell.openPath(path.join(dataDir(), 'builds')) },
+      { type: 'separator' }, { role: 'close', accelerator: 'CmdOrCtrl+W' },
+      ...(process.platform === 'darwin' ? [] : [{ role: 'quit' }]),
+    ] },
     { role: 'editMenu', label: zh ? '编辑' : 'Edit' },
     { label: zh ? '视图' : 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { role: 'windowMenu', label: zh ? '窗口' : 'Window' },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  if (process.platform === 'darwin') app.dock.setMenu(Menu.buildFromTemplate(windows))
+}
+
+// 升级和更换服务器影响所有窗口，发起操作的页面看不到其他窗口的草稿。
+async function confirmAllWindows(parent, restart) {
+  if (workspaces.size < 2) return true
+  const zh = app.getLocale().startsWith('zh')
+  const action = restart ? (zh ? '重启升级' : 'Restart to update') : (zh ? '切换服务器' : 'Switch server')
+  const { response } = await dialog.showMessageBox(parent, {
+    type: 'warning', defaultId: 0, cancelId: 0, noLink: true,
+    buttons: [zh ? '取消' : 'Cancel', action],
+    message: restart
+      ? (zh ? '重启升级会关闭所有窗口，是否继续？' : 'Close all windows and restart to update?')
+      : (zh ? '切换服务器会重新加载所有窗口，是否继续？' : 'Switch server and reload all windows?'),
+    detail: zh ? '请先保存所有窗口的草稿，等待编译和同步完成。' : 'Save drafts in every window and wait for builds and sync to finish first.',
+  })
+  return response === 1 && !parent.isDestroyed()
 }
 
 /* -------------------------------- IPC -------------------------------- */
@@ -136,7 +241,7 @@ function buildMenu() {
 function handle(channel, action) {
   ipcMain.handle(channel, (event, ...args) => {
     const origin = (() => { try { return new URL(event.senderFrame.url).origin } catch { return null } })()
-    if (!origin || origin !== serverOrigin()) throw new Error('forbidden')
+    if (!origin || origin !== serverOrigin() || !workspaces.has(event.sender) || event.senderFrame !== event.sender.mainFrame) throw new Error('forbidden')
     return action(event, ...args)
   })
 }
@@ -145,7 +250,93 @@ const projectIdOf = value => {
   return value
 }
 
+const processingTools = () => captureRuntime(dataDir(), process.env,
+  app.isPackaged ? path.join(process.resourcesPath,'speech') : path.join(here,'build','speech'))
+// 授权只对当前服务器上的当前登录账号生效。切换账号不继承上一个人的选择。
+const minutesKey = (origin,user) => createHash('sha256').update(origin+'\n'+user).digest('hex')
+async function minutesAccount() {
+  const origin=serverOrigin()
+  if (!origin) return null
+  try {
+    const response=await session.defaultSession.fetch(origin+'/api/me',{credentials:'include',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+    const {user}=await response.json()
+    return user?.id && origin===serverOrigin() ? minutesKey(origin,user.id) : null
+  } catch { return null }
+}
+let receiving = false
+async function checkCaptures() {
+  const origin = serverOrigin()
+  if (receiving || !origin || settings.captureSync === false || !workspaces.size) return
+  receiving = true
+  try {
+    const active = () => serverOrigin() === origin && settings.captureSync !== false
+    const more = await receiveCapture({origin, dataDir:dataDir(), active, runtime:processingTools(),
+      minutesEnabled:user=>settings.minutesAccount===minutesKey(origin,user),
+      fetch:(url,init)=>session.defaultSession.fetch(url,init)})
+    if (more) setTimeout(checkCaptures, 300).unref()
+  } catch (error) {
+    // 离线或服务器尚未升级时保持待处理，下一次检查自动重试。
+    if (error.message !== 'offline') console.warn('[capture] local processor unavailable',error.code || 'unavailable')
+  } finally { receiving = false }
+}
+
+const writingFor = window => createWritingBridge({
+  fetch: (url, options) => session.defaultSession.fetch(url, options),
+  async pick() {
+    const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+      properties: ['openDirectory', 'multiSelections'],
+      message: app.getLocale().startsWith('zh') ? '选择允许写作助手读取的实验文件夹' : 'Choose experiment folders for read-only access',
+    })
+    return canceled ? [] : filePaths
+  },
+  async confirm({ origin, project, client, provider, input }) {
+    const zh = app.getLocale().startsWith('zh')
+    const folders = input.folders.map(f => f.root).join('\n')
+    const text = input.text.slice(0, 300) + (input.text.length > 300 ? '…' : '')
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'question', defaultId: 0, cancelId: 0, noLink: true,
+      buttons: zh ? ['取消', '允许本次请求'] : ['Cancel', 'Allow this request'],
+      message: zh ? `使用 ${provider} 处理“${project.name}”？` : `Use ${provider} for “${project.name}”?`,
+      detail: [
+        origin + '\n' + [client.command, ...client.args].join(' '),
+        zh ? '此程序将以你的身份运行。对话、论文和读取的实验数据可能发给模型服务商。MCP 可提出改稿，正文由协作者确认。' :
+          'This program runs as you. The model provider may receive the conversation, manuscript and data read by the CLI. Collaborators review MCP edits before applying them.',
+        folders && (zh ? '只读文件夹\n' : 'Read-only folders\n') + folders,
+        text,
+      ].filter(Boolean).join('\n\n'),
+    })
+    return response === 1
+  },
+})
+function clearWriting() {
+  for (const { writing } of workspaces.values()) writing.clear()
+}
+app.on('before-quit', clearWriting)
+
 function registerIpc() {
+  handle('miraleaf:update-status', () => updates?.status() ?? { phase: 'idle' })
+  handle('miraleaf:restart-update', async event => {
+    if (updates?.status().phase === 'ready') {
+      const frame = event.senderFrame
+      if (!await confirmAllWindows(BrowserWindow.fromWebContents(event.sender), true) ||
+          event.sender.isDestroyed() || event.sender.mainFrame !== frame || frame.origin !== serverOrigin()) return updates.status()
+      updateWorkspace = event.sender.getURL()
+    }
+    return updates?.restart() ?? { phase: 'idle' }
+  })
+  handle('miraleaf:writing', (event, projectId, userId, action, data) => {
+    const frame = event.senderFrame
+    if (new URL(frame.url).pathname.match(/^\/project\/([^/]+)/)?.[1] !== projectIdOf(projectId)) throw new Error('forbidden')
+    const { writing } = workspaces.get(event.sender)
+    return writing.request({ origin: serverOrigin(), projectId, userId, action, data,
+      report: update => {
+        if (!event.sender.isDestroyed() && event.sender.mainFrame === frame) {
+          frame.send('miraleaf:writing-event', { projectId, userId, turn: data.turn, ...update })
+        }
+      },
+    })
+  })
+  handle('miraleaf:captures', () => { void checkCaptures() })
   handle('miraleaf:info', () => ({ version: app.getVersion(), platform: process.platform, tex: texInfo() }))
 
   handle('miraleaf:stale', (event, projectId, manifest) => compiler.stale(keyOf(projectIdOf(projectId)), manifest))
@@ -156,6 +347,34 @@ function registerIpc() {
   const texProgress = (event, projectId, what) => info => {
     if (!event.sender.isDestroyed()) event.sender.send('miraleaf:tex-progress', { projectId: projectIdOf(projectId), what, ...info })
   }
+
+  // 项目页面只能请求本机确认，不能指定安装源、目录或绕过确认。
+  handle('miraleaf:prepare-tex', async (event, projectId) => {
+    const frame = event.senderFrame
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const route = '/project/' + projectIdOf(projectId)
+    const current = () => !event.sender.isDestroyed() && event.sender.mainFrame === frame &&
+      frame.origin === serverOrigin() && new URL(frame.url).pathname.split('/').slice(0, 3).join('/') === route
+    if (!current()) throw new Error('forbidden')
+    const notify = texProgress(event, projectId, 'setup')
+    const zh = app.getLocale().startsWith('zh')
+    try {
+      return await texSetup.prepare(async () => {
+        const { response } = await dialog.showMessageBox(parent, {
+          type: 'question', defaultId: 0, cancelId: 0, noLink: true,
+          buttons: zh ? ['稍后', '安装并编译'] : ['Later', 'Install and compile'],
+          message: zh ? '首次生成 PDF 需要安装编译工具' : 'Set up PDF compilation on this computer?',
+          detail: zh
+            ? 'Miraleaf 将在本机安装 TinyTeX（下载约 100 MB），并按需补装宏包。你可以继续写作，安装完成后会自动编译当前项目。'
+            : 'Miraleaf will install TinyTeX on this computer (about 100 MB to download) and add packages as needed. Keep writing while it installs. Your project will compile automatically when ready.',
+        })
+        return response === 1 && current()
+      }, info => { if (current()) notify(info) })
+    } catch {
+      // 安装器的诊断可能包含本地路径。详细信息留在本机设置窗口。
+      return 'failed'
+    }
+  })
 
   handle('miraleaf:compile', async (event, projectId, options) => {
     const key = keyOf(projectIdOf(projectId))
@@ -280,7 +499,7 @@ function registerIpc() {
     return true
   })
 
-  handle('miraleaf:open-settings', () => { openSettings(); return true })
+  handle('miraleaf:open-settings', event => { openSettings('', BrowserWindow.fromWebContents(event.sender)); return true })
   // The page may ask for the question to be put; only the person's answer in this process's dialog records trust.
   handle('miraleaf:trust-lua', (event, projectId, name) => askLuaTrust(event, projectId, name))
 
@@ -312,130 +531,6 @@ function registerIpc() {
   handle('miraleaf:library-sync', async () => {
     try { return { ok: true, ...await pdfStore.sync() } } catch (error) { return { ok: false, error: error.message } }
   })
-  handle('miraleaf:library-attach', async (event, key, hash, source) => {
-    try { return { ok: true, ...located(await pdfStore.attach(serverOrigin(), itemKeyOf(key), String(hash), String(source ?? '').slice(0, 300), { push: false })) } } catch (error) { return { ok: false, error: error.message } }
-  })
-
-  /*
-   * Import from a Zotero WebDAV folder (read-only). The page lists the folder,
-   * fetches each attachment here (unzipped into the local store), creates the
-   * library item on the server from the PDF's file name, then attaches the PDF.
-   * The password stays in this process.
-   */
-  let zotero = null // { url, reader, record, sizes, saving }
-  const remember = (session, key, value) => {
-    session.record[key] = { size: session.sizes.get(key), ...value }
-    session.saving = session.saving.then(() => pdfStore.saveImportRecord(`zotero:${session.url}`, session.record)).catch(() => {})
-    return session.saving
-  }
-  handle('miraleaf:zotero-open', async (event, input = {}) => {
-    const url = String(input.url ?? '').trim().replace(/\/*$/, '/')
-    if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error('WebDAV needs an https:// address')
-    const username = String(input.username ?? '')
-    // The saved WebDAV password is reused for the same account on the same server.
-    const saved = reusablePassword(settings.webdav, webdavPassword, { url, username })
-    const reader = createZoteroReader({ fetch: davLimiter.wrap(net.fetch), config: { url, username, password: input.password || saved } })
-    const attachments = await reader.list()
-    const record = await pdfStore.importRecord(`zotero:${url}`)
-    zotero = { url, reader, record, sizes: new Map(attachments.map(entry => [entry.key, entry.size])), saving: Promise.resolve() }
-    const done = entry => record[entry.key]?.size === entry.size && Boolean(record[entry.key].hash || record[entry.key].skipped)
-    return { url, attachments: attachments.map(entry => ({ ...entry, done: done(entry), skipped: done(entry) ? record[entry.key].skipped : undefined })) }
-  })
-  handle('miraleaf:zotero-fetch', async (event, key) => {
-    if (!zotero) throw new Error('no Zotero folder open')
-    const session = zotero
-    key = String(key)
-    try {
-      const known = session.record[key]
-      if (known?.hash && existsSync(pdfStore.pdfPath(known.hash))) return { ok: true, key, hash: known.hash, name: known.name, meta: parseZoteroName(known.name ?? ''), cached: true }
-      const found = await session.reader.read(key)
-      // A web snapshot: the page goes back for its metadata (an item without a PDF); recorded by zotero-done.
-      if (found?.snapshot) return { ok: true, key, snapshot: found.snapshot }
-      if (!found) {
-        await remember(session, key, { skipped: 'not a PDF' })
-        return { ok: true, key, skipped: 'not a PDF' }
-      }
-      const { hash } = await pdfStore.put(found.bytes)
-      return { ok: true, key, hash, name: found.name, meta: parseZoteroName(found.name) }
-    } catch (error) { return { ok: false, key, error: error.message, busy: Boolean(error.busy) } }
-  })
-  // Called after the item exists on the server, so a failed run is retried next time.
-  handle('miraleaf:zotero-done', async (event, key, hash, name) => {
-    if (!zotero || !zotero.sizes.has(String(key))) return false
-    await remember(zotero, String(key), hash ? { hash: String(hash), name: String(name ?? '').slice(0, 500) } : { skipped: 'snapshot' })
-    return true
-  })
-  /*
-   * Import from Zotero's data folder on this computer: metadata from its
-   * database (read from a copy), PDFs cloned from storage/ or linked files.
-   * Nothing in the Zotero folder is written.
-   */
-  let zoteroLocal = null // { dataDir, entries: Map(key → entry), record, saving }
-  /*
-   * Which Zotero folder is read is the person's choice in this process, never the page's: a folder they pick, or the
-   * one found on this computer once they confirm it. The page names no path, except to read the folder open now
-   * again after an import (it was chosen in this run of the app).
-   */
-  handle('miraleaf:zotero-local-open', async (event, options = {}) => {
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    let found = zoteroLocal && !options?.pick && options?.dir === zoteroLocal.dataDir ? { dataDir: zoteroLocal.dataDir, basePath: zoteroLocal.basePath } : null
-    if (!found && !options?.pick) {
-      const detected = await findZotero()
-      if (detected) {
-        const zh = app.getLocale().startsWith('zh')
-        const question = {
-          type: 'question', buttons: zh ? ['导入', '选择其他文件夹…', '取消'] : ['Import', 'Choose another folder…', 'Cancel'], defaultId: 2, cancelId: 2, noLink: true, title: 'Miraleaf',
-          message: zh ? '从这台电脑上的 Zotero 资料库导入？' : 'Import from the Zotero library on this computer?',
-          detail: `${detected.dataDir}\n\n${zh ? 'Miraleaf 会读取其中条目的信息和 PDF（只读，不改动 Zotero 的文件夹）。' : "Miraleaf reads its items and PDFs (read-only; Zotero's folder is not changed)."}`,
-        }
-        const { response } = await (parent ? dialog.showMessageBox(parent, question) : dialog.showMessageBox(question))
-        if (response === 2) return null
-        if (response === 0) found = detected
-      }
-    }
-    if (!found) {
-      const { canceled, filePaths } = await dialog.showOpenDialog(parent, { properties: ['openDirectory'], defaultPath: path.join(app.getPath('home'), 'Zotero'), message: 'Zotero data folder (the one with zotero.sqlite) / Zotero 数据文件夹（含 zotero.sqlite）' })
-      if (canceled || !filePaths[0]) return null
-      if (!existsSync(path.join(filePaths[0], 'zotero.sqlite'))) throw new Error('no zotero.sqlite in this folder / 这个文件夹里没有 zotero.sqlite')
-      found = { dataDir: filePaths[0], basePath: (await findZotero())?.basePath ?? null }
-    }
-    const entries = await readZoteroLibrary({ ...found, tmpDir: app.getPath('temp') })
-    const source = `zotero-local:${found.dataDir}`
-    const record = await pdfStore.importRecord(source)
-    zoteroLocal = { ...found, source, entries: new Map(entries.map(entry => [entry.key, entry])), record, saving: Promise.resolve() }
-    return {
-      url: found.dataDir, missing: entries.filter(entry => entry.missing).length,
-      attachments: entries.map(entry => ({ key: entry.key, size: entry.size, done: record[entry.key]?.modified === entry.modified })),
-    }
-  })
-  handle('miraleaf:zotero-local-item', (event, key) => {
-    const entry = zoteroLocal?.entries.get(String(key))
-    return entry ? { ok: true, key: entry.key, item: entry.item, hasPdf: Boolean(entry.pdf), missing: entry.missing, loose: Boolean(entry.loose) } : { ok: false, key, error: 'not in this Zotero library' }
-  })
-  // A standalone PDF (no metadata in Zotero): into the store first, so the page can read its first page before the item is made.
-  handle('miraleaf:zotero-local-put', async (event, key) => {
-    const entry = zoteroLocal?.entries.get(String(key))
-    if (!entry?.pdf) return { ok: false, error: 'no PDF' }
-    try { return { ok: true, ...await pdfStore.putFile(entry.pdf) } } catch (error) { return { ok: false, error: error.message } }
-  })
-  // After the item exists on the server: its PDF into the store, and the import recorded (a failed one is retried next time).
-  handle('miraleaf:zotero-local-attach', async (event, key, itemKey) => {
-    const session = zoteroLocal
-    const entry = session?.entries.get(String(key))
-    if (!entry) return { ok: false, error: 'not in this Zotero library' }
-    try {
-      let hash = null
-      if (entry.pdf) {
-        ;({ hash } = await pdfStore.putFile(entry.pdf))
-        await pdfStore.attach(serverOrigin(), itemKeyOf(itemKey), hash, `zotero:${entry.key}`, { push: false })
-      }
-      session.record[entry.key] = { modified: entry.modified, hash }
-      session.saving = session.saving.then(() => pdfStore.saveImportRecord(session.source, session.record)).catch(() => {})
-      await session.saving
-      return { ok: true, attached: Boolean(hash) }
-    } catch (error) { return { ok: false, error: error.message } }
-  })
-
   handle('miraleaf:library-settings', () => libraryInfo())
   handle('miraleaf:library-configure', async (event, next = {}) => {
     if (next.pickDir) {
@@ -464,29 +559,45 @@ function registerIpc() {
 
   // Settings window (a local file page): its own small channel set.
   const local = (channel, action) => ipcMain.handle(channel, (event, ...args) => {
-    if (!event.senderFrame.url.startsWith('file:')) throw new Error('forbidden')
+    if (event.sender !== settingsWindow?.webContents || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith('file:')) throw new Error('forbidden')
     return action(event, ...args)
   })
-  local('settings:get', () => ({ settings, tex: texInfo(), version: app.getVersion(), defaultServer: DEFAULT_SERVER, platform: process.platform }))
+  local('settings:get', async () => {
+    const {kinds,whisperModel,localSpeech} = processingTools()
+    return { settings, captureKinds:kinds, tex: texInfo(), version: app.getVersion(), defaultServer: DEFAULT_SERVER, platform: process.platform,
+      speechModel:localSpeech ? 'SenseVoice Small (ZH)' : whisperModel && path.basename(whisperModel),
+      account:await minutesAccount() }
+  })
   local('settings:save', async (event, next) => {
     let serverUrl = String(next.serverUrl ?? '').trim().replace(/\/+$/, '')
     if (serverUrl && !/^https?:\/\//.test(serverUrl)) serverUrl = `https://${serverUrl}`
     new URL(serverUrl) // throws on garbage
     if (serverUrl.startsWith('http://') && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(serverUrl)) throw new Error('Use https:// (plain http only for localhost)')
-    await saveSettings({ serverUrl, texBin: String(next.texBin ?? '').trim(), shellEscape: Boolean(next.shellEscape), compressSharedPdf: next.compressSharedPdf !== false })
+    const sameServer = new URL(serverUrl).origin === serverOrigin()
+    const reconnect = serverUrl !== settings.serverUrl
+    if (reconnect && !await confirmAllWindows(settingsWindow, false)) return false
+    const minutesAccountKey = !sameServer || !next.minutesAccount ? null :
+      next.minutesAccount===settings.minutesAccount || next.minutesAccount===await minutesAccount() ? next.minutesAccount : null
+    if (reconnect) clearWriting()
+    await saveSettings({ serverUrl, minutesAccount:minutesAccountKey, captureSync: next.captureSync !== false, texBin: String(next.texBin ?? '').trim(), shellEscape: Boolean(next.shellEscape), compressSharedPdf: next.compressSharedPdf !== false })
     refreshTex()
+    // 只改本机设置时保留所有页面及未提交内容。连接失败的窗口仍然可以重试。
+    if (!workspaces.size) openMain()
+    else for (const [contents, workspace] of workspaces) {
+      if (reconnect || workspace.failed) void contents.loadURL(serverUrl).catch(() => {})
+    }
     settingsWindow?.close()
-    openMain()
     return true
   })
-  local('settings:detect', (event, texBin) => texInfo(tex = detectTex(dataDir(), String(texBin || '').trim() || undefined)))
+  local('settings:detect', (event, texBin) => { refreshTex(String(texBin || '').trim()); return texInfo() })
   local('settings:pick-tex', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(settingsWindow, { properties: ['openDirectory'], message: 'Folder containing pdflatex' })
     return canceled ? null : filePaths[0]
   })
   local('settings:install-tex', async event => {
-    tex = await installTinyTeX(dataDir(), net.fetch, (fraction, message) => event.sender.send('settings:install-progress', { fraction, message }))
-    await saveSettings({ texBin: '' })
+    await texSetup.fromSettings(info => {
+      if (!event.sender.isDestroyed() && info.message !== 'start') event.sender.send('settings:install-progress', info)
+    })
     return texInfo()
   })
 }
@@ -598,18 +709,19 @@ const legacyData = path.join(app.getPath('appData'), 'Superleaf')
 if (!process.env.MIRALEAF_DESKTOP_DATA && !existsSync(app.getPath('userData')) && existsSync(legacyData)) app.setPath('userData', legacyData)
 // For tests and side-by-side profiles: MIRALEAF_DESKTOP_DATA=<dir> MIRALEAF_SERVER=<url>.
 if (process.env.MIRALEAF_DESKTOP_DATA) app.setPath('userData', path.resolve(process.env.MIRALEAF_DESKTOP_DATA))
-if (!app.requestSingleInstanceLock()) app.quit()
-app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus() } })
 
-app.whenReady().then(async () => {
+async function startDesktop() {
   loadSettings()
+  session.defaultSession.cookies.on('changed', (_event, cookie) => {
+    if (['miraleaf_session', 'superleaf_session'].includes(cookie.name)) clearWriting()
+  })
   webdavPassword = settings.webdav ? await decrypt(settings.webdav.password) : ''
   if (process.env.MIRALEAF_SERVER) settings.serverUrl = process.env.MIRALEAF_SERVER.replace(/\/+$/, '')
   refreshTex()
   // A TinyTeX installed by an earlier version lacks synctex and preview.sty; fetch them in the background.
   if (tex.managed) installBasics(dataDir(), tex).then(next => { if (next.managed && tex.managed) tex = next }).catch(() => {})
   compiler = createLocalCompiler({ root: path.join(dataDir(), 'builds'), toolchain: () => tex })
-  // One limiter for every WebDAV request (sync and Zotero import), kept across restarts.
+  // The WebDAV sync limiter keeps its state across restarts.
   davLimiter = createWebdavLimiter({ file: path.join(dataDir(), 'webdav-limits.json') })
   pdfStore = createPdfStore({ root: libraryDir, fetch: fetchManual, davFetch: davLimiter.wrap(net.fetch), webdav: () => settings.webdav ? { ...settings.webdav, password: webdavPassword } : null })
 
@@ -647,8 +759,15 @@ app.whenReady().then(async () => {
 
   registerIpc()
   buildMenu()
-  openMain()
-  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) openMain() })
-})
+  openMain(serverOrigin() ? resumeWorkspace(updateReturnFile(), settings.serverUrl, app.getVersion()) : undefined)
+  startUpdates().catch(error => console.warn('[desktop update]', error.code || 'unavailable'))
+  setInterval(checkCaptures,30000).unref()
+  app.on('activate', () => { if (!workspaces.size) openMain() })
+}
 
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  const started = app.whenReady().then(startDesktop)
+  app.on('second-instance', () => { void started.then(() => openMain()) })
+}
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

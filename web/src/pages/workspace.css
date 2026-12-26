@@ -87,6 +87,7 @@ dialog.modal-backdrop::backdrop { background: transparent; }
   .project-page .visual-host { padding-block: 8px; }
 }
 @media (max-width: 620px) {
+  .project-bar .desktop-window-button span { display: none; }
   .workspace .rail button:is([data-tool=ontology], [data-tool=insights], [data-tool=submit], [data-tool=history]) { display: none; }
   .workspace .rail button.more-tools { display: inline-flex; }
   .workspace .rail button { flex: 1 1 0; min-width: 0; padding-inline: 1px; }
@@ -139,7 +140,15 @@ dialog.modal-backdrop::backdrop { background: transparent; }
 .workspace .tree-row .hover-only[aria-expanded=true] { visibility: visible; }
 .workspace .menu { box-shadow: 0 8px 28px #1e2a4924; padding: 5px; }
 .workspace .issues[hidden] { display: none; }
-.workspace .issues-head { background: white; padding-block: 7px; }
+.issues-toolbar { display: flex; align-items: center; background: white; flex-wrap: wrap; }
+.workspace .issues-head { flex: 1 1 230px; width: auto; min-width: 0; flex-wrap: wrap; row-gap: 2px; background: white; padding-block: 7px; }
+.issues-toolbar .compile-fix { margin: 3px 8px 3px auto; color: var(--leaf); border-color: transparent; background: var(--leaf-soft); font-weight: 600; }
+.workspace .issue-loc { min-width: min(140px, 32%); max-width: 40%; overflow-wrap: anywhere; }
+.workspace .issue-msg { overflow-wrap: anywhere; }
+.workspace .tex-setup { flex: 0 1 auto; padding: 6px 12px 10px; line-height: 1.55; }
+.workspace .tex-setup .row { flex-wrap: wrap; }
+.workspace .tex-setup p { margin: 0 0 8px; }
+.workspace .tex-setup progress { accent-color: var(--leaf); width: min(12rem, 40%); }
 .workspace .visual-bar { min-height: 38px; padding-inline: 10px; font-variant-numeric: tabular-nums; }
 .workspace .visual-bar .chip { border: 1px solid var(--line); background: #fff; color: var(--ink-2); font: 12px var(--sans); padding: 3px 6px; }
 .workspace .visual-bar .tiny { color: var(--ink-2); }
@@ -167,9 +176,8 @@ dialog.modal-backdrop::backdrop { background: transparent; }
   .workspace > .rail { width: 72px; padding-top: 10px; gap: 5px; }
   .workspace > .rail button { width: 60px; min-height: 55px; justify-content: center; gap: 5px; }
   .workspace > .rail .rail-label { font-size: 11px; }
-  .workspace > .rail button[data-tool=ontology] { margin-top: 12px; }
-  .workspace > .rail button[data-tool=ontology]::before { content: ""; position: absolute; top: -9px; left: 12px; right: 12px; height: 1px; background: var(--line); }
-  .workspace > .rail button[data-tool=history] { margin-top: auto; margin-bottom: 10px; }
+  .workspace > .rail button[data-tool=history] { margin-top: 12px; }
+  .workspace > .rail button[data-tool=history]::before { content: ""; position: absolute; top: -9px; left: 12px; right: 12px; height: 1px; background: var(--line); }
   .project-page .project-bar { padding: 9px 15px; }
   .project-bar > :is(.small, .tiny), .project-bar select.small { min-height: 32px; }
   .project-bar .share-trigger { padding-inline: 14px; }

@@ -8,6 +8,23 @@ import { api, get, post } from './api.js'
 // superleafDesktop: what desktop apps from before the rename to Miraleaf call it.
 export const bridge = typeof window !== 'undefined' ? window.miraleafDesktop ?? window.superleafDesktop : undefined
 export const hasDesktop = Boolean(bridge)
+// Cookie 和本地 PDF 由同一桌面配置共享。窗口之间只通知变化，不传凭据或文件内容。
+export const desktopSession = bridge?.multiWindow ? new BroadcastChannel('miraleaf.desktop.session') : null
+
+export function opensNewWindow(event) {
+  return bridge?.multiWindow && (event.metaKey || event.ctrlKey || event.shiftKey)
+}
+
+// 服务器将同一请求发给所有打开项目的窗口。只让一个窗口编译并上报。
+export function answerCompileRequest(requestId, run) {
+  if (!bridge?.multiWindow || !navigator.locks) return run(requestId)
+  return navigator.locks.request('miraleaf.request.' + requestId, { ifAvailable: true }, lock => lock && run(requestId))
+}
+
+// 工作窗口共用构建目录。从取清单到生成 PDF 期间不让同一项目的另一个窗口改写源文件。
+function withBuildDirectory(projectId, run) {
+  return bridge?.multiWindow && navigator.locks ? navigator.locks.request('miraleaf.build.' + projectId, run) : run()
+}
 
 const syncing = new Map()
 
@@ -18,19 +35,21 @@ const syncing = new Map()
  */
 export function syncProject(projectId) {
   if (syncing.has(projectId)) return syncing.get(projectId)
-  const job = (async () => {
-    const manifest = await get(`/api/projects/${projectId}/manifest`)
-    const stale = new Set(await bridge.stale(projectId, manifest))
-    const contents = {}
-    await Promise.all(manifest.files.filter(file => stale.has(file.path)).map(async file => {
-      const response = await api('GET', `/api/projects/${projectId}/files/${file.id}/raw`, undefined, { raw: true })
-      contents[file.path] = new Uint8Array(await response.arrayBuffer())
-    }))
-    await bridge.apply(projectId, manifest, contents)
-    return manifest
-  })().finally(() => syncing.delete(projectId))
+  const job = withBuildDirectory(projectId, () => syncFiles(projectId)).finally(() => syncing.delete(projectId))
   syncing.set(projectId, job)
   return job
+}
+
+async function syncFiles(projectId) {
+  const manifest = await get(`/api/projects/${projectId}/manifest`)
+  const stale = new Set(await bridge.stale(projectId, manifest))
+  const contents = {}
+  await Promise.all(manifest.files.filter(file => stale.has(file.path)).map(async file => {
+    const response = await api('GET', `/api/projects/${projectId}/files/${file.id}/raw`, undefined, { raw: true })
+    contents[file.path] = new Uint8Array(await response.arrayBuffer())
+  }))
+  await bridge.apply(projectId, manifest, contents)
+  return manifest
 }
 
 const MAX_SHARED_PDF = 32 * 1024 * 1024
@@ -49,11 +68,16 @@ async function sharePdf(projectId, manifest, result) {
  * Sync, compile locally, report the summary to the server. Returns the build summary plus `pdfUrl`.
  * With `share`, the PDF is uploaded in the background unless the project already has one of this exact source.
  */
-export async function compileProject(projectId, { requestId, share = false } = {}) {
-  const manifest = await syncProject(projectId)
+export function compileProject(projectId, options) {
+  return withBuildDirectory(projectId, () => buildProject(projectId, options))
+}
+
+async function buildProject(projectId, { requestId, share = false } = {}) {
+  const manifest = await syncFiles(projectId)
   const result = await bridge.compile(projectId, { engine: manifest.engine, main: manifest.main, name: await luaName(projectId, manifest.engine) })
+  if (result.pdfUrl) desktopSession?.postMessage({ type: 'pdf', projectId })
   const summary = await post(`/api/projects/${projectId}/builds`, {
-    status: result.status, durationMs: result.durationMs, pages: result.pages ?? null,
+    status: result.status, durationMs: result.durationMs, pages: result.pages ?? null, fingerprint: manifest.fingerprint,
     issues: result.issues.slice(0, 500).map(issue => ({ level: issue.level, file: issue.file ?? null, line: issue.line ?? null, message: String(issue.message).slice(0, 4000) })),
     log: result.log.slice(-400_000), ...(requestId ? { requestId } : {}),
   })
@@ -69,8 +93,11 @@ const luaName = async (projectId, engine) => (/lua/i.test(engine ?? '') ? (await
 const recent = new Map()
 
 let serverRenders = null
+let visitor = false
+export function setVisitorMode(active) { visitor = active }
 /** Whether this server renders single fragments for browsers without the desktop app (asked once). */
 export function serverSnippets() {
+  if (visitor) return Promise.resolve(false)
   serverRenders ??= get('/api/config').then(config => Boolean(config.snippets)).catch(() => false)
   return serverRenders
 }
@@ -146,8 +173,12 @@ export const canMark = Boolean(bridge?.marked)
  * is now), compiled locally. Returns the desktop app's report and, when a
  * PDF came out, its `bytes`.
  */
-export async function markedManuscript(projectId, { from, to = null }) {
-  const [old, current] = await Promise.all([syncVersion(projectId, from), to ? syncVersion(projectId, to) : syncProject(projectId)])
+export function markedManuscript(projectId, options) {
+  return withBuildDirectory(projectId, () => buildMarked(projectId, options))
+}
+
+async function buildMarked(projectId, { from, to = null }) {
+  const [old, current] = await Promise.all([syncVersion(projectId, from), to ? syncVersion(projectId, to) : syncFiles(projectId)])
   const result = await bridge.marked(projectId, { from, to, engine: current.engine, main: current.main, oldMain: old.main, name: await luaName(projectId, current.engine) })
   const bytes = result.status === 'failure' ? null : await bridge.markedPdf(projectId, to)
   return { ...result, bytes }

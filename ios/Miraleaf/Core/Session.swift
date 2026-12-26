@@ -11,6 +11,7 @@ final class Session {
     static let defaultServer = "https://miraleaf.lunemira.com"
     private static let serverKey = "miraleaf.server"
 
+    let events = AccountEvents()
     private(set) var phase: Phase = .starting
     private(set) var api: API
     private(set) var user: User?
@@ -45,6 +46,10 @@ final class Session {
         do {
             let me: Me = try await api.get("/api/me")
             api.csrf = me.csrf
+            if user?.id != me.user?.id {
+                events.stop()
+                if me.user != nil { events.start(api) }
+            }
             user = me.user
             account = me.account
             phase = me.user == nil ? .signedOut : .signedIn
@@ -69,6 +74,7 @@ final class Session {
         let url = try Self.normalise(text)
         let candidate = API(base: url)
         let found: ServerConfig = try await candidate.get("/api/config")
+        events.stop()
         api = candidate
         config = found
         server = url.absoluteString
@@ -85,6 +91,20 @@ final class Session {
         try await api.raw("POST", "/api/auth/signup-code", json: ["email": email, "language": Locale.preferredLanguages.first ?? "en"])
     }
 
+    func sendResetCode(email: String) async throws {
+        try await api.raw("POST", "/api/auth/forgot-password", json: ["email": email, "language": Locale.preferredLanguages.first ?? "en"])
+    }
+
+    func resetPassword(email: String, code: String, password: String) async throws {
+        try await api.raw("POST", "/api/auth/reset-password", json: [
+            "email": email, "code": code, "password": password, "language": Locale.preferredLanguages.first ?? "en",
+        ])
+    }
+
+    func changePassword(current: String, next: String) async throws {
+        try await api.raw("POST", "/api/auth/password", json: ["current": current, "next": next])
+    }
+
     func signUp(name: String, email: String, password: String, code: String) async throws {
         var body: [String: Any] = ["name": name, "email": email, "password": password]
         if !code.isEmpty { body["code"] = code }
@@ -92,11 +112,13 @@ final class Session {
         await refresh()
     }
 
-    func signOut() async {
-        _ = try? await api.raw("POST", "/api/auth/logout", json: [String: Any]())
+    func signOut() async throws {
+        try await api.raw("POST", "/api/auth/logout", json: [String: Any]())
         api.csrf = nil
         user = nil
         account = nil
+        events.stop()
         phase = .signedOut
+        if let updated: ServerConfig = try? await api.get("/api/config") { config = updated }
     }
 }

@@ -43,6 +43,7 @@ final class PaperStore {
     /// What the next message to the agent is about (a block picked on the page).
     var agentQuote: String?
 
+    var openSourceID: String?
     var selected: String?
     private(set) var editing: EditTarget?
     /// The block being edited as a stretch of its file's live document (CollabHub.anchor). Nil where the file is not
@@ -195,7 +196,13 @@ final class PaperStore {
                 for file in wanted { if let live = collab.text(file.id), texts[file.path] != live { texts[file.path] = live; behind = true } }
                 self.detail = detail
                 self.texts = texts
-                collab.open(wanted.prefix(48).map(\.id))
+                // Keep the source currently being edited, including a captured .txt or a file after the first 48.
+                var followed = wanted.prefix(48).map(\.id)
+                if let openSourceID, let file = detail.files.first(where: { $0.id == openSourceID && $0.isText }) {
+                    if !followed.contains(openSourceID) { followed.append(openSourceID) }
+                    if let text = collab.text(openSourceID) { self.texts[file.path] = text }
+                }
+                collab.open(followed)
                 // While a block is being edited the page stays as it is under it; it is read again when the edit ends.
                 if editing == nil || self.flow == nil { self.flow = flow; drawn = used } else { reloadAgain = false; pendingFlow = flow; pendingDrawn = used }
                 if behind { scheduleReflow() }

@@ -14,7 +14,6 @@ export const CELL_FROM = '72.3'
 export const CELL_TO = '75.9'
 export const SUG_FROM = 'during warm-up'
 export const SUG_TEXT = 'for the first ten epochs'
-export const CITE_TYPED = '\\cite{mask'
 /** What the library offers after \cite{ — key, then authors, year and title, as the Visual view lists them. */
 export const CITE_ITEMS = [
   ['feld2017class', 'Feld et al. 2017 — Class-Mean Embeddings for Few-shot Learning'],
@@ -23,12 +22,68 @@ export const CITE_ITEMS = [
   ['varga2017learning', 'Varga et al. 2017 — Learning a Shared Initialization for Fast Adaptation of Deep Networks'],
 ]
 export const REVIEW_RATINGS = [5, 6, 7]
-export const ARXIV_ID = '1706.90417'
 export const NUM_FROM = '75.9'
 export const NUM_TO = '76.4'
 export const COMMANDS = ['cp .env.example .env', 'docker compose up -d --build']
 
 const POINTER = { pointer: false, px: 560, py: 330, clicks: 0, pwho: '', toast: '' }
+
+// 同一篇示例论文依次出现在简报、阅读器、文献面板和文稿中。
+const research = [
+  {
+    key: 'subscribe', duration: 8800,
+    final: text => ({ request: text.research.question + text.research.request, plan: true, subscribed: true }),
+    async run({ type, point, click, set, sleep, text }) {
+      await type('request', text.research.question + text.research.request, 34)
+      await point('adjust')
+      await click(1)
+      set({ plan: true, pointer: false })
+      await sleep(1050)
+      await point('subscribe')
+      await click(1)
+      set({ subscribed: true, pointer: false })
+    },
+  },
+  {
+    key: 'brief', duration: 6100,
+    final: { unreadOnly: true },
+    async run({ set, point, click, sleep }) {
+      await point('unread')
+      await click(1)
+      set({ unreadOnly: true })
+      await sleep(450)
+      await point('brief-paper')
+      await click(1)
+      set({ selected: true, pointer: false })
+    },
+  },
+  {
+    key: 'read', duration: 6700,
+    final: { reading: true, saved: true },
+    async run({ set, point, click, sleep }) {
+      await sleep(650)
+      await point('pdf')
+      await click(1)
+      set({ reading: true })
+      await sleep(1350)
+      await point('save')
+      await click(1)
+      set({ saved: true, pointer: false })
+    },
+  },
+  {
+    key: 'coauthor', duration: 7400,
+    final: text => ({ cited: true, addition: text.research.addition }),
+    async run({ set, point, click, sleep, type, text }) {
+      await sleep(500)
+      await point('insert')
+      await click(1)
+      set({ cited: true, pointer: false })
+      await sleep(900)
+      await type('addition', text.research.addition, 46)
+    },
+  },
+]
 
 /** Everything the paper page and the panel beside it can show. */
 const PAPER = {
@@ -123,6 +178,30 @@ const write = [
 
 const ai = [
   {
+    key: 'outside', duration: 12500,
+    start: { out: 'idle', diff: 'tail' },
+    final: text => ({ out: 'done', sent: true, prompt: text.ui.prompt2, agent: 'accepted', termN: 4 }),
+    async run({ set, sleep, type, point, click, text }) {
+      await point('compose')
+      await click(1)
+      await type('prompt', text.ui.prompt2, 50)
+      await sleep(350)
+      set({ sent: true, out: 'waiting', pointer: false })
+      await sleep(1300)
+      set({ termN: 1, out: 'taken' })
+      await sleep(900)
+      set({ termN: 2 })
+      await sleep(900)
+      set({ termN: 3, agent: 'proposal' })
+      await sleep(700)
+      set({ termN: 4, out: 'done' })
+      await sleep(1300)
+      await point('accept')
+      await click(1)
+      set({ agent: 'accepted' })
+    },
+  },
+  {
     key: 'ask', duration: 10500,
     final: text => ({ agent: 'accepted', sent: true, prompt: text.ui.prompt }),
     async run({ set, sleep, type, point, click, text }) {
@@ -160,30 +239,6 @@ const ai = [
     },
   },
   {
-    key: 'outside', duration: 12500,
-    start: { out: 'idle', diff: 'tail' },
-    final: text => ({ out: 'done', sent: true, prompt: text.ui.prompt2, agent: 'accepted', termN: 4 }),
-    async run({ set, sleep, type, point, click, text }) {
-      await point('compose')
-      await click(1)
-      await type('prompt', text.ui.prompt2, 50)
-      await sleep(350)
-      set({ sent: true, out: 'waiting', pointer: false })
-      await sleep(1300)
-      set({ termN: 1, out: 'taken' })
-      await sleep(900)
-      set({ termN: 2 })
-      await sleep(900)
-      set({ termN: 3, agent: 'proposal' })
-      await sleep(700)
-      set({ termN: 4, out: 'done' })
-      await sleep(1300)
-      await point('accept')
-      await click(1)
-      set({ agent: 'accepted' })
-    },
-  },
-  {
     key: 'review', duration: 10500,
     final: { panel: 'reviewer', rev: 'done', revN: 3, revFocus: true },
     async run({ set, sleep, point, click }) {
@@ -207,84 +262,76 @@ const ai = [
   },
 ]
 
-const LIBRARY = { ...PAPER, view: 'lib', paste: '', adding: false, added: false, clip: false, clipped: false, table: false, cells: 0, psel: false, hl: false, ask: 'idle', kept: false }
+const LIBRARY = { ...POINTER, query: '', detail: false, selected: 0, question: '', answered: false, evidence: false, choosing: false, added: false }
 
 const library = [
   {
-    key: 'save', duration: 10500,
-    final: { added: true, clip: true, clipped: true },
-    async run({ set, sleep, type, point, click }) {
-      await point('lib-paste')
-      await click(1)
-      await type('paste', ARXIV_ID, 95)
-      await sleep(300)
-      await point('lib-add')
-      await click(1)
-      set({ adding: true })
-      await sleep(900)
-      set({ adding: false, added: true, paste: '', pointer: false })
-      await sleep(2200)
-      set({ clip: true })
-      await sleep(1300)
-      set({ clipped: true })
-    },
-  },
-  {
-    key: 'read', duration: 11500,
-    start: { view: 'reader' },
-    final: { hl: true, ask: 'answered', kept: true },
-    async run({ set, sleep, point, click, text }) {
-      await sleep(400)
-      await point('pdf-sent')
-      set({ psel: true })
-      await sleep(700)
-      await point('pdf-hl')
-      await click(1)
-      set({ hl: true })
-      await sleep(700)
-      await point('pdf-explain')
-      await click(1)
-      set({ psel: false, ask: 'thinking' })
-      await sleep(1600)
-      set({ ask: 'answered' })
-      await sleep(1500)
-      await point('keep')
-      await click(1)
-      set({ kept: true, toast: text.ui.keptNote })
-    },
-  },
-  {
-    key: 'compare', duration: 10500,
-    start: { added: true, clipped: true },
-    final: { table: true, cells: 9 },
-    async run({ set, sleep, point, click, text }) {
-      await sleep(400)
-      await point('lib-table')
-      await click(1)
-      set({ table: true })
-      await sleep(700)
-      await point('lib-extract')
-      await click(1)
-      set({ pointer: false })
-      for (let n = 1; n <= 9; n++) { await sleep(n % 3 === 1 ? 520 : 300); set({ cells: n }) }
-      await sleep(500)
-      set({ toast: text.ui.extracted })
-    },
-  },
-  {
-    key: 'cite', duration: 9000,
-    start: { view: 'cite' },
-    final: { citeDone: true },
+    key: 'organize', duration: 7900,
+    final: text => ({ query: text.library.filter, detail: true }),
     async run({ set, sleep, type, point, click, text }) {
-      await point('cite-at')
+      await sleep(450)
+      await point('library-search')
       await click(1)
-      set({ cite: '', pointer: false }) // out of the way of the list that opens under the caret
+      await type('query', text.library.filter, 120)
+      await sleep(450)
+      await point('library-title')
+      await click(1)
+      set({ detail: true, pointer: false })
+    },
+  },
+  {
+    key: 'read', duration: 9200,
+    final: text => ({ question: text.library.readQuestion, answered: true, evidence: true }),
+    async run({ set, sleep, type, point, click, text }) {
+      await point('reader-question')
+      await click(1)
+      await type('question', text.library.readQuestion, 38)
+      await point('reader-send')
+      await click(1)
+      await sleep(650)
+      set({ answered: true, pointer: false })
+      await sleep(950)
+      await point('reader-citation')
+      await click(1)
+      set({ evidence: true, pointer: false })
+    },
+  },
+  {
+    key: 'compare', duration: 11600,
+    final: text => ({ selected: 2, detail: true, question: text.library.compareQuestion, answered: true }),
+    async run({ set, sleep, type, point, click, text }) {
+      await point('library-select-0')
+      await click(1)
+      set({ selected: 1 })
+      await point('library-select-1')
+      await click(1)
+      set({ selected: 2 })
+      await point('library-ask')
+      await click(1)
+      set({ detail: true, pointer: false })
       await sleep(400)
-      await type('cite', CITE_TYPED, 95)
-      await sleep(900)
-      await point('cite-pick')
+      await point('compare-question')
       await click(1)
-      set({ cite: null, citeDone: true, toast: text.ui.cited })
+      await type('question', text.library.compareQuestion, 30)
+      await point('compare-send')
+      await click(1)
+      await sleep(800)
+      set({ answered: true, pointer: false })
+    },
+  },
+  {
+    key: 'cite', duration: 7600,
+    start: { detail: true },
+    final: { added: true },
+    async run({ set, sleep, point, click }) {
+      await sleep(500)
+      await point('library-add-project')
+      await click(1)
+      set({ choosing: true })
+      await sleep(450)
+      await point('library-project')
+      await click(1)
+      set({ choosing: false, added: true, pointer: false })
     },
   },
 ]
@@ -535,6 +582,7 @@ const verify = [
 ]
 
 export const WINDOWS = {
+  'research-flow': { base: POINTER, scenes: research },
   write: { base: PAPER, scenes: write },
   ai: { base: PAPER, scenes: ai },
   library: { base: LIBRARY, scenes: library },

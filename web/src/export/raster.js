@@ -1,7 +1,5 @@
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { openPdf } from '../pdf.js'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 /**
  * Pictures Word cannot embed, made into PNGs in the browser: PDF figures and
@@ -24,7 +22,7 @@ function pixels(width, height) {
 
 /** Page 1 of a PDF as a PNG. `target(naturalWidth, naturalHeight)` gives the printed width; without it the natural size is used. */
 export async function rasterPdf(data, target) {
-  const task = pdfjs.getDocument({ data: data.slice() })
+  const task = openPdf({ data: data.slice() })
   try {
     const doc = await task.promise
     const page = await doc.getPage(1)

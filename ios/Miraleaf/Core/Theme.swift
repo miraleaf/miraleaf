@@ -10,23 +10,32 @@ enum Theme {
         })
     }
 
-    static let paper = dynamic(0xfbfaf6, 0x121311)
-    static let paper2 = dynamic(0xf4f2ec, 0x1b1c19)
-    static let card = dynamic(0xffffff, 0x1f201d)
-    static let ink = dynamic(0x1c1d1a, 0xecebe6)
-    static let ink2 = dynamic(0x4a4c46, 0xb9b8b1)
-    static let ink3 = dynamic(0x8a8b84, 0x85867f)
-    static let line = dynamic(0xe2ded3, 0x33342f)
-    static let line2 = dynamic(0xd3cec1, 0x45463f)
-    static let paper3 = dynamic(0xebe8df, 0x262723)
-    static let leafSoft = dynamic(0xe8e9f8, 0x2a2c4d)
-    static let amber = dynamic(0xb97a12, 0xe0a340)
-    static let red = dynamic(0xb23a2e, 0xe5786c)
+    static let paper = dynamic(0xf7f8fb, 0x10131c)
+    static let paper2 = dynamic(0xf2f4f9, 0x191e2b)
+    static let card = dynamic(0xffffff, 0x1d2331)
+    static let ink = dynamic(0x192039, 0xf1f3fc)
+    static let ink2 = dynamic(0x47516a, 0xc4cce1)
+    static let ink3 = dynamic(0x657089, 0x9ca9c3)
+    static let line = dynamic(0xe0e4ee, 0x31394e)
+    static let line2 = dynamic(0xcfd5e2, 0x424d66)
+    static let paper3 = dynamic(0xe9ecf4, 0x283045)
+    static let leafSoft = dynamic(0xebedff, 0x2b3157)
+    static let amber = dynamic(0x915c0a, 0xf4bd62)
+    static let red = dynamic(0xb23a2e, 0xff928a)
     static let redSoft = dynamic(0xfbe7e3, 0x40221e)
-    static let green = dynamic(0x2f7d3b, 0x79c585)
+    static let green = dynamic(0x217548, 0x76d6a9)
     static let greenSoft = dynamic(0xe2f3e4, 0x1d3521)
 
-    // MARK: Type — the client's own: Instrument Sans for the interface, Instrument Serif for titles, and for the
+    static let canvas = dynamic(0xe9edf4, 0x0d1017)
+    static let sheet = dynamic(0xffffff, 0x171c28)
+    static let primary = dynamic(0x3b3fa6, 0x545bc8)
+    static let teal = dynamic(0x17766e, 0x74d6c8)
+    static let blue = dynamic(0x305f9d, 0x91bcff)
+    static let violet = dynamic(0x7451ae, 0xc9aaff)
+    static let voice = dynamic(0xc03e49, 0xff878f)
+    static let shadow = Color(red: 0.07, green: 0.11, blue: 0.28)
+
+    // MARK: Type — the client's own: Instrument Sans for the interface, Instrument Serif for the wordmark, and for the
     // paper the Computer Modern of its Visual page (KaTeX_Main), with Songti for Chinese as on the desktop.
 
     private static func sansName(_ weight: Font.Weight) -> String {
@@ -42,9 +51,8 @@ enum Theme {
     static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .custom(sansName(weight), fixedSize: size) }
     static func sansUI(_ size: CGFloat, _ weight: Font.Weight = .regular) -> UIFont { UIFont(name: sansName(weight), size: size) ?? .systemFont(ofSize: size) }
 
-    /// Titles: a project's name, a paper's title in the library.
+    /// Miraleaf wordmark.
     static func display(_ size: CGFloat, italic: Bool = false) -> Font { .custom(italic ? "InstrumentSerif-Italic" : "InstrumentSerif-Regular", fixedSize: size) }
-    static func displayUI(_ size: CGFloat) -> UIFont { UIFont(name: "InstrumentSerif-Regular", size: size) ?? .systemFont(ofSize: size) }
 
     /// How large the paper is read: pinching the page changes it (1 = as designed).
     static var paperScale: CGFloat = 1
@@ -69,10 +77,12 @@ enum Theme {
     static func applyAppearance() {
         let ink = UIColor(Theme.ink)
         UINavigationBar.appearance().titleTextAttributes = [.font: sansUI(17, .semibold), .foregroundColor: ink]
-        UINavigationBar.appearance().largeTitleTextAttributes = [.font: displayUI(36), .foregroundColor: ink]
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: sansUI(32, .bold), .foregroundColor: ink, .kern: -0.55]
+        UISegmentedControl.appearance().selectedSegmentTintColor = UIColor(Theme.card)
+        UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).font = sansUI(16)
         UITabBarItem.appearance().setTitleTextAttributes([.font: sansUI(10.5, .medium)], for: .normal)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: sansUI(13.5, .medium)], for: .normal)
-        UISegmentedControl.appearance().setTitleTextAttributes([.font: sansUI(13.5, .semibold)], for: .selected)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: sansUI(13.5, .semibold), .foregroundColor: UIColor(Color.accentColor)], for: .selected)
         UIBarButtonItem.appearance().setTitleTextAttributes([.font: sansUI(16, .medium)], for: .normal)
     }
 }
@@ -114,14 +124,16 @@ struct ClientButtonStyle: ButtonStyle {
         let small = controlSize == .small || controlSize == .mini
         let destructive = configuration.role == .destructive
         return configuration.label
-            .font(.ui(small ? .footnote : .subheadline, .medium))
+            .font(.ui(small ? .footnote : .subheadline, .semibold))
             .padding(.horizontal, small ? 10 : 14)
-            .padding(.vertical, small ? 5.5 : 9)
+            .padding(.vertical, small ? 6 : 10)
+            .frame(minHeight: small ? 32 : 44)
             .foregroundStyle(primary ? Color.white : destructive ? Theme.red : Theme.ink)
-            .background(primary ? Color.accentColor : Theme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(primary ? Color.clear : destructive ? Theme.red.opacity(0.35) : Theme.line2, lineWidth: 1))
+            .background(primary ? (destructive ? Theme.red : Theme.primary) : Theme.card, in: RoundedRectangle(cornerRadius: small ? 9 : 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: small ? 9 : 12, style: .continuous).strokeBorder(primary ? Color.white.opacity(0.08) : destructive ? Theme.red.opacity(0.35) : Theme.line2, lineWidth: 0.75))
+            .shadow(color: Theme.shadow.opacity(primary ? 0.10 : 0.035), radius: 3, y: 1)
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: small ? 9 : 12, style: .continuous))
     }
 }
 
@@ -147,9 +159,9 @@ extension View {
     /// A card of the page: white on paper, with a hairline.
     func card(padding: CGFloat = 14) -> some View {
         self.padding(padding)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
-            .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Theme.line, lineWidth: 0.65))
+            .shadow(color: Theme.shadow.opacity(0.045), radius: 5, y: 2)
     }
 }
 
@@ -160,11 +172,12 @@ struct Chip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .font(.ui(.caption, .medium))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
             .foregroundStyle(tint)
-            .background(tint == Theme.ink2 ? Theme.paper3 : tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(tint == Theme.ink2 ? Theme.paper2 : tint.opacity(0.11), in: Capsule())
     }
 }
 

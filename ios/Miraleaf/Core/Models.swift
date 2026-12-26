@@ -31,6 +31,7 @@ struct ServerConfig: Decodable {
     let version: String?
     let ai: AI?
     let signupCode: Bool?
+    let passwordReset: Bool?
 }
 
 struct ProjectSummary: Decodable, Identifiable, Hashable {
@@ -247,6 +248,20 @@ struct AgentMessage: Decodable, Identifiable, Hashable {
         let text: String?
         let name: String?
         let note: String?
+
+        private enum CodingKeys: String, CodingKey { case text, name, note }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            text = try values.decodeIfPresent(String.self, forKey: .text)
+            name = try values.decodeIfPresent(String.self, forKey: .name)
+            // 外部助手用 note: true 标记进度，正文在 name。兼容直接写入 note 的文本。
+            if let progress = try? values.decode(Bool.self, forKey: .note) {
+                note = progress ? name : nil
+            } else {
+                note = try values.decodeIfPresent(String.self, forKey: .note)
+            }
+        }
     }
     let id: String
     let role: String
@@ -292,6 +307,11 @@ struct LibraryItem: Decodable, Identifiable, Hashable {
     let collectionId: String
     let kind: String?
     let key: String?
+    let citeKey: String?
+    let volume: String?
+    let issue: String?
+    let pages: String?
+    let publisher: String?
     let title: String
     let authors: [String]?
     let date: String?

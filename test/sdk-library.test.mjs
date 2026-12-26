@@ -57,21 +57,24 @@ test('one tool layer: what an outside agent, a full token and the built-in agent
   const names = who => schemasFor(who).map(tool => tool.name)
   const outside = names({ projectId: 'p', role: 'editor', scope: 'agent' })
   for (const name of ['propose_edit', 'cite', 'library_search', 'library_add', 'library_network', 'library_apply_extraction', 'review_start', 'submit_review']) assert.ok(outside.includes(name), name)
-  assert.deepEqual(names({ projectId: 'p', role: 'editor', scope: 'full' }).filter(name => !outside.includes(name)), ['accept_proposal', 'reject_proposal', 'library_remove'])
+  assert.deepEqual(names({ projectId: 'p', role: 'editor', scope: 'full' }).filter(name => !outside.includes(name)), ['accept_proposal', 'reject_proposal', 'library_remove', 'subscription_share', 'subscription_delete', 'project_create', 'project_join', 'project_library'])
   // The built-in agent: the same tools, less those that need the caller's own computer, play a review the server runs itself,
   // work through what was asked in the app while the server has no model (test/sdk-requests.test.mjs), or change the library
   // (it reads it only: what it reads may be written to steer it; test/security.test.mjs).
   const builtin = builtinSchemas({ projectId: 'p', user: {} }).map(tool => tool.name)
-  assert.deepEqual(outside.filter(name => !builtin.includes(name)), ['guide', 'review_start', 'review_comment', 'submit_review', 'list_requests', 'take_request', 'reply_request', 'finish_request', 'library_add', 'library_update', 'library_create_collection', 'library_copy', 'library_link', 'library_set_references', 'library_annotate', 'library_aspects', 'library_apply_extraction'])
+  assert.deepEqual(outside.filter(name => !builtin.includes(name)), ['guide', 'record_ai_message', 'review_start', 'review_comment', 'submit_review', 'list_requests', 'take_request', 'reply_request', 'finish_request', 'library_zotero_begin', 'library_zotero_write', 'library_import_folder_tree', 'library_import_references', 'library_import_records', 'library_add', 'library_update', 'library_create_collection', 'library_copy', 'library_link', 'library_set_references', 'library_annotate', 'library_aspects', 'library_apply_extraction',
+    'library_compare', 'library_list_requests', 'library_take_request', 'library_reply_request', 'library_finish_request',
+    'subscription_plan', 'subscription_confirm', 'subscription_list', 'subscription_run', 'subscription_issue', 'subscription_inbox',
+    'subscription_article', 'subscription_figure', 'subscription_seen', 'subscription_star', 'subscription_save', 'subscription_follow', 'build_status', 'export_project'])
   assert.deepEqual(builtin.filter(name => !outside.includes(name)), [])
   // A simulated reviewer keeps its own set.
   assert.ok(builtinSchemas({ review: {} }).some(tool => tool.name === 'review_comment'))
   // Without a project: the library, and nothing that writes into a paper.
   const alone = names({ projectId: null, role: 'viewer', scope: 'agent' })
-  assert.ok(alone.every(name => name.startsWith('library_') || name === 'guide' || name === 'identify_agent') && alone.includes('library_search') && !alone.includes('cite'))
+  assert.ok(alone.every(name => name.startsWith('library_') || name.startsWith('subscription_') || name === 'guide' || name === 'identify_agent') && alone.includes('library_search') && !alone.includes('cite'))
   // A viewer of the project still manages their own library.
   const viewer = names({ projectId: 'p', role: 'viewer', scope: 'agent' })
-  assert.ok(viewer.includes('library_add') && !viewer.includes('cite') && !viewer.includes('review_start'))
+  assert.ok(viewer.includes('library_add') && !viewer.includes('cite') && !viewer.includes('review_start') && !viewer.includes('record_ai_message'))
 })
 
 test('BibTeX entries are recognised by DOI, arXiv id and title', () => {
@@ -162,7 +165,7 @@ test('SDK library: search, classify, link and cite in one place', { timeout: 60_
     await assert.rejects(library.item(copied.id), error => error.status === 404)
     // The library answers without a project; citing needs one.
     assert.equal((await fetch(`${app.base}/api/sdk/tools/cite`, { method: 'POST', headers: { authorization: `Bearer ${agentToken}`, 'content-type': 'application/json' }, body: '{}' })).status, 400)
-    assert.ok((await (await fetch(`${app.base}/api/sdk/tools`, { headers: { authorization: `Bearer ${agentToken}` } })).json()).every(tool => tool.name.startsWith('library_') || tool.name === 'guide' || tool.name === 'identify_agent' || name === 'identify_agent'))
+    assert.ok((await (await fetch(`${app.base}/api/sdk/tools`, { headers: { authorization: `Bearer ${agentToken}` } })).json()).every(tool => tool.name.startsWith('library_') || tool.name === 'guide' || tool.name === 'identify_agent' || tool.name.startsWith('subscription_')))
 
     /* Citing. The paper already cites one of them under its own key: that key is used, nothing is proposed. */
     const refs = await text('refs.bib')
@@ -331,9 +334,12 @@ test('SDK library: the PDFs on this computer — import, read, search inside, ne
     const aspects = await library.aspects({ itemId: a.id })
     assert.deepEqual(aspects.aspects.map(aspect => aspect.key), ['base_model', 'training_data', 'data_processing', 'conditioning', 'evaluation'])
     assert.match(aspects.rules, /verbatim/)
+    const benchmark = await library.aspects({ itemId: a.id, researchType: 'benchmark' })
+    assert.ok(benchmark.aspects.some(aspect => aspect.key === 'benchmark_protocol'))
+    assert.match(benchmark.rules, /evaluated systems/)
     const pages = (await library.local.text(a.id)).pages
     const filed = await library.applyExtraction(a.id, {
-      pages,
+      researchType: 'model', pages,
       answers: [
         { key: 'evaluation', summary: 'One-shot miniImageNet shows the largest gain.', concepts: [{ name: 'miniImageNet', type: 'dataset' }, { name: 'internal video data', type: 'dataset' }], evidence: [{ page: 2, quote: 'The gain is largest on miniImageNet with one shot' }, { page: 1, quote: 'We recentre the class prototypes with a cosine margin and show that the bias of a prototype shrinks with the number of unlabelled queries' }, { page: 2, quote: 'The method wins on every benchmark by ten points' }] },
         { key: 'base_model', stated: false, summary: 'Not stated.' },
@@ -345,6 +351,8 @@ test('SDK library: the PDFs on this computer — import, read, search inside, ne
     assert.deepEqual([filed.answers, filed.conceptsCreated, filed.linked, filed.ignoredAspects, filed.droppedConcepts], [2, 2, 3, ['no_such_aspect'], ['internal video data']])
     assert.deepEqual([filed.quotes.checked, filed.quotes.exact, filed.quotes.close, filed.quotes.notFound], [3, 1, 1, ['The method wins on every benchmark by ten points']])
     const answered = await library.item(a.id)
+    assert.equal(answered.researchType, 'model')
+    assert.equal((await library.aspects({ itemId: a.id })).researchType, 'model')
     // Stored as the reader shows them: found, found with a word different, not found.
     assert.deepEqual(answered.answers.evaluation.evidence.map(quote => [quote.verified, quote.match]), [[true, undefined], [true, 'close'], [false, undefined]])
     assert.equal(answered.answers.base_model.stated, false)

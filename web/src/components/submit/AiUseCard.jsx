@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bot, Copy, Check, FileDown, Save } from 'lucide-react'
-import { get, put } from '../../api.js'
+import { get, post, put } from '../../api.js'
 import { useI18n } from '../../i18n.js'
 
 /**
@@ -19,6 +19,20 @@ export function AiUseCard({ projectId, refreshKey, canEdit = true }) {
   const [draft, setDraft] = useState(null)
   const [copied, setCopied] = useState(false)
   const [added, setAdded] = useState(null)
+  const [receipt, setReceipt] = useState('')
+  async function importFile(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const data = JSON.parse(await file.text())
+      const result = await post(`/api/projects/${projectId}/ai-use/import`, data)
+      setReceipt(lang === 'zh' ? `已导入 ${result.inserted} 条，跳过重复 ${result.skipped} 条` : `Imported ${result.inserted}, skipped ${result.skipped} duplicates`)
+      setSummary(await get(`/api/projects/${projectId}/ai-use`))
+    } catch (error) {
+      setReceipt(error instanceof SyntaxError ? t('aiUseInvalid') : error.message)
+    }
+  }
   const [saved, setSaved] = useState(0)
   useEffect(() => { get(`/api/projects/${projectId}/ai-use`).then(setSummary).catch(() => setSummary(null)) }, [projectId, refreshKey])
   useEffect(() => {
@@ -47,6 +61,15 @@ export function AiUseCard({ projectId, refreshKey, canEdit = true }) {
   return (
     <section className="ai-use" data-section="ai-use">
       <div className="export-kind"><Bot size={13} /><span className="strong">{t('aiUse')}</span></div>
+      {canEdit && <details className="small">
+        <summary>{t('aiUseImport')}</summary>
+        <p>{t('aiUseHook')}</p>
+        <code style={{ overflowWrap: 'anywhere' }}>node /path/miraleaf.mjs ai-hook --agent codex --project {projectId} --dir /path/paper</code>
+        <p>{t('aiUseFormat')}</p>
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify({ messages: [{ event_id: 'p1', client: 'Codex', role: 'user', text: '…' }, { event_id: 'a1', client: 'Codex', role: 'assistant', text: '…' }] }, null, 2)}</pre>
+        <label>{t('aiUseUpload')} <input type="file" accept=".json,application/json" onChange={importFile} /></label>
+        <p role="status">{receipt}</p>
+      </details>}
       {!any ? <p className="small muted">{t('aiUseNone')}</p> : (
         <>
           {summary.events > 0 && (
@@ -83,6 +106,7 @@ export function AiUseCard({ projectId, refreshKey, canEdit = true }) {
             </>
           )}
           <div className="row gap ai-use-pages">
+            <a className="button tiny" href={`/api/projects/${projectId}/ai-use/record?format=json`} download="ai-use.json"><FileDown size={12} />JSON</a>
             <a className="button tiny" data-page="record" href={page('record')} download><FileDown size={12} />{t('aiUsePage_record')}</a>
             <a className="button tiny" data-page="thesis" href={page('thesis')} download><FileDown size={12} />{t('aiUsePage_thesis')}</a>
             <a className="button tiny" data-page="dossier" href={page('dossier')} download><FileDown size={12} />{t('aiUsePage_dossier')}</a>

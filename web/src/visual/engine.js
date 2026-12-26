@@ -1,6 +1,4 @@
 import katex from 'katex'
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { cellFormats, citeLabel, commandArg, floatCaption, dimension, expandMacro, parseBib, parseDocument, parseInline, parseTabular, readGroup, sectionForms, setCellFormat, stripComments, tabularCells } from '@shared/texdoc.js'
 import { expandSpecial, specialMacros } from '@shared/texmath.js'
 import { colorValue, definedColors } from '@shared/docx/tex.js'
@@ -16,7 +14,6 @@ import { algorithmHead, captionHead, katexTrust } from './safe.js'
 import { movedRange, pasteCells } from '@shared/texedit.js'
 import { pdfSource } from '../components/PdfViewer.jsx'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 /**
  * Visual view engine: lays the LaTeX document out as pages that follow the
@@ -2949,6 +2946,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     showComment: id => marks.openComment(id, true),
     focusComment: id => marks.focusComment(id),
     editing: () => root.contains(document.activeElement) && document.activeElement.isContentEditable,
+    hasPendingEdits: () => Boolean(saves || composing || openEditor()?.dirty() || live?.hasPendingEdits()),
     showProposal: (id, index) => marks.showHunk(id, index),
     // Importing a reference can redraw the page. Compare the location, not the DOM node.
     citationPosition() {

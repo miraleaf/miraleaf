@@ -36,8 +36,8 @@ if [ "$MODE" = deploy ]; then
   cd "$(git rev-parse --show-toplevel)"
   [ -z "$(git status --porcelain --untracked-files=no)" ] || echo "note: uncommitted changes are NOT deployed (git archive HEAD)"
   echo "==> shipping $(git rev-parse --short HEAD) to $DEPLOY_USER@$DEPLOY_HOST:~/$DEPLOY_DIR"
-  # A full disk would fail the upload itself: drop untagged (superseded) images first.
-  "${SSH[@]}" 'd=docker; docker ps >/dev/null 2>&1 || d="sudo -n docker"; $d image prune -f >/dev/null 2>&1; [ "$(df -Pk / | awk "NR==2 { print int(\$4 / 1048576) }")" -ge 3 ] || $d builder prune -af >/dev/null 2>&1; df -h / | tail -1' </dev/null || true
+  # The host runs other sites. Report space without pruning their images or caches.
+  "${SSH[@]}" 'df -h / | tail -1' </dev/null
   git archive --format=tar HEAD | "${SSH[@]}" "mkdir -p ~/$DEPLOY_DIR && tar -x -C ~/$DEPLOY_DIR && git_rev=$(git rev-parse --short HEAD) && echo \$git_rev > ~/$DEPLOY_DIR/REVISION"
 fi
 
@@ -49,17 +49,7 @@ SUDO="sudo -n"; [ "$(id -u)" = 0 ] && SUDO=
 DOCKER=docker; docker ps >/dev/null 2>&1 || DOCKER="$SUDO docker"
 if $DOCKER compose version >/dev/null 2>&1; then DC="$DOCKER compose"; else DC="$SUDO docker-compose"; fi
 
-# Every rebuild leaves the previous image untagged. Remove untagged images and, if space is
-# still short, the build cache. Tagged images and containers of other services are not touched.
-free_gb() { df -Pk / | awk 'NR==2 { print int($4 / 1048576) }'; }
-say "disk: $(free_gb) GB free"
-$DOCKER image prune -f </dev/null >/dev/null 2>&1 || true
-if [ "$(free_gb)" -lt 5 ]; then
-  say "low disk: clearing the docker build cache"
-  $DOCKER builder prune -af </dev/null >/dev/null 2>&1 || true
-fi
-say "disk after cleanup: $(free_gb) GB free"
-
+say "disk: $(df -h / | awk 'NR==2 {print $4}') free"
 
 # Locate the vhost that serves $DOMAIN exactly (follow symlinks to the real file).
 VHOST=""
@@ -125,8 +115,18 @@ if command -v ss >/dev/null && ss -ltn | grep -q "127.0.0.1:$PORT " && ! $DOCKER
   echo "port $PORT is taken by something else; set DEPLOY_PORT"; exit 1
 fi
 
-say "building and starting the container (first build takes a few minutes)"
-$DC up -d --build </dev/null
+# A release image can be verified on this host ahead of the switch. Use it
+# only for the exact revision, and never fetch that local tag from a registry.
+REV=$(cat REVISION)
+CANDIDATE="miraleaf-local:verified-$REV"
+if [[ "$REV" =~ ^[a-f0-9]{7,40}$ ]] && [ "$($DOCKER image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$CANDIDATE" 2>/dev/null || true)" = "$REV" ]; then
+  say "starting the locally verified image for $REV"
+  $DOCKER image tag "$CANDIDATE" ghcr.io/miraleaf/miraleaf:latest
+  $DC up -d --no-build superleaf </dev/null
+else
+  say "building and starting the container (first build takes a few minutes)"
+  $DC up -d --build </dev/null
+fi
 
 say "waiting for health"
 for i in $(seq 1 90); do
@@ -135,7 +135,6 @@ for i in $(seq 1 90); do
   [ "$i" = 90 ] && { $DC logs --tail 80 </dev/null; echo "container did not become healthy"; exit 1; }
 done
 curl -fsS "http://127.0.0.1:$PORT/api/config"; echo
-$DOCKER image prune -f </dev/null >/dev/null 2>&1 || true
 $DC exec -T superleaf sh -c 'node -v' </dev/null
 
 if [ -z "$VHOST" ]; then

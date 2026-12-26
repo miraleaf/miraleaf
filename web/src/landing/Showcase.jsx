@@ -81,9 +81,9 @@ export function Pointer({ state, text }) {
  * screen, under a heading for its category, with a tab per scene. `children` draws the stage
  * from the state the running script has reached.
  */
-export function Showcase({ id, tone = 'dark', reveal = false, base, scenes, words, text, children }) {
+export function Showcase({ id, tone = 'dark', base, scenes, words, text, children }) {
   const [inView, setInView] = useState(false)
-  const [fit, setFit] = useState({ scale: 1, compact: false })
+  const [fit, setFit] = useState({ scale: null, compact: false })
   const frame = useRef(null)
   const { scene, setScene, run, state, stage, scaleRef, reduced } = usePlayer({ base, scenes, text, active: inView })
   const width = fit.compact ? 660 : 1080
@@ -111,18 +111,18 @@ export function Showcase({ id, tone = 'dark', reveal = false, base, scenes, word
   }
 
   return (
-    <section className={`lp-demo ${tone}${reveal ? ' lp-reveal' : ''}`} id={id}>
+    <section className={`lp-demo ${tone}`} id={id} aria-labelledby={id + '-title'}>
       <header className="lp-demo-head">
         <p>{words.label}</p>
-        <h2 className="serif">{words.title}</h2>
+        <h2 id={id + '-title'} className="serif">{words.title}</h2>
       </header>
-      <div className="lp-frame" data-nosnippet="" ref={frame} style={{ height: 600 * fit.scale }}>
-        <div className={`lp-stage${fit.compact ? ' compact' : ''} at-${scenes[scene].key}`} ref={stage} style={{ width, transform: `scale(${fit.scale})` }} aria-hidden="true">
+      <div className={fit.scale == null ? 'lp-frame pending' : 'lp-frame'} data-nosnippet="" ref={frame} style={fit.scale == null ? undefined : { height: 600 * fit.scale }}>
+        <div className={`lp-stage${fit.compact ? ' compact' : ''} at-${scenes[scene].key}`} ref={stage} style={fit.scale == null ? undefined : { width, transform: `scale(${fit.scale})` }} aria-hidden="true">
           {children(state, { compact: fit.compact, scene: scenes[scene].key })}
           <Pointer state={state} text={text} />
         </div>
       </div>
-      <div className={`lp-scenes n${scenes.length}`} role="tablist">
+      <div className={`lp-scenes n${scenes.length}`} role="tablist" aria-labelledby={id + '-title'}>
         {words.scenes.map(([title, body], index) => (
           <button key={title} type="button" role="tab" aria-selected={index === scene} className={index === scene ? 'on' : ''} onClick={() => show(index)}>
             <span className="lp-progress">{index === scene && !reduced && inView && <i key={run} style={{ animationDuration: `${scenes[index].duration}ms` }} />}</span>
@@ -131,6 +131,14 @@ export function Showcase({ id, tone = 'dark', reveal = false, base, scenes, word
           </button>
         ))}
       </div>
+      {words.more && <details className="lp-demo-more">
+        <summary>{words.more[0]}</summary>
+        <p>{words.more[1]}</p>
+      </details>}
+      {words.official && <details className="lp-demo-more">
+        <summary>{words.official[0]}</summary>
+        <p><a href={words.official[2]}>{words.official[1]}</a></p>
+      </details>}
     </section>
   )
 }

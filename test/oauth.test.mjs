@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { request } from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -33,6 +34,46 @@ function provider(redirectUrl, approve) {
     redirectToAuthorization: async url => { kept.code = await approve(url) },
   }
 }
+
+test('OAuth discovery and consent preserve an explicitly configured legacy origin', async t => {
+  const legacy = 'https://previous.example.org'
+  const host = new URL(legacy).host
+  const app = await boot({ MIRALEAF_PUBLIC_URL_ALIASES: legacy })
+  t.after(() => app.stop())
+  const alice = client(app.base)
+  await alice.register('alias-oauth@example.com', 'Alice')
+  const { data: registration } = await alice.post('/oauth/register', { redirect_uris: ['http://localhost/callback'] })
+  const query = {
+    response_type: 'code', client_id: registration.client_id, redirect_uri: 'http://localhost/callback',
+    code_challenge: 'a'.repeat(43), code_challenge_method: 'S256',
+  }
+  // fetch 以目标 URL 生成 Host，使用 HTTP 客户端模拟反向代理转发的 Host。
+  const throughProxy = (path, hostname = host, body) => new Promise((resolve, reject) => {
+    const req = request(app.base + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { host: hostname, cookie: alice.cookie, 'x-csrf-token': alice.csrf, 'content-type': 'application/json' },
+    }, res => {
+      let data = ''
+      res.setEncoding('utf8').on('data', chunk => { data += chunk })
+      res.on('end', () => {
+        try {
+          assert.equal(res.statusCode, 200)
+          resolve(JSON.parse(data))
+        } catch (error) { reject(error) }
+      }).on('error', reject)
+    }).on('error', reject)
+    req.end(body ? JSON.stringify(body) : undefined)
+  })
+  const metadata = await throughProxy('/.well-known/oauth-authorization-server')
+  assert.equal(metadata.issuer, legacy)
+  const resource = await throughProxy('/.well-known/oauth-protected-resource/api/sdk/mcp')
+  assert.equal(resource.resource, legacy + '/api/sdk/mcp')
+  assert.deepEqual(resource.authorization_servers, [legacy])
+  const denied = await throughProxy('/api/oauth/authorize', host, { ...query, approve: false })
+  assert.equal(new URL(denied.redirect).searchParams.get('iss'), legacy)
+  const foreign = await throughProxy('/.well-known/oauth-authorization-server', 'foreign.example.org')
+  assert.equal(foreign.issuer, app.base)
+})
 
 test('OAuth: discovery, registration, consent, token — as an MCP client and as the SDK does it', { timeout: 60_000 }, async t => {
   const app = await boot()
@@ -90,6 +131,69 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
   await t.test('an MCP client connects with nothing but the address', () => checkConnection(endpoint, approve))
   await t.test('the registry endpoint offers project tools after choosing a project at consent', () =>
     checkConnection(`${app.base}/api/sdk/mcp`, url => approve(url, { project_id: projectId })))
+
+  await t.test('the directory address uses the project chosen during OAuth consent', async () => {
+    const url = new URL('/api/sdk/mcp', app.base)
+    const auth = provider('https://claude.ai/api/mcp/auth_callback', target => approve(target, { project_id: projectId }))
+    const mcp = new Client({ name: 'directory-test', version: '1.0.0' })
+    const transport = new StreamableHTTPClientTransport(url, { authProvider: auth })
+    await assert.rejects(mcp.connect(transport), error => error instanceof UnauthorizedError)
+    const authorized = new StreamableHTTPClientTransport(url, { authProvider: auth })
+    await authorized.finishAuth(auth.kept.code)
+    await mcp.connect(authorized)
+    try {
+      const tools = (await mcp.listTools()).tools
+      assert.ok(tools.some(tool => tool.name === 'read_file' && tool.annotations?.readOnlyHint))
+      assert.ok(tools.some(tool => tool.name === 'propose_edit' && tool.annotations?.readOnlyHint === false))
+      assert.ok(!tools.some(tool => tool.name === 'accept_proposal' || tool.name === 'library_remove'))
+      const read = await mcp.callTool({ name: 'read_file', arguments: { path: 'main.tex' } })
+      assert.equal(read.isError, false)
+      assert.match(read.content[0].text, /documentclass/)
+    } finally {
+      await mcp.close()
+    }
+  })
+
+  await t.test('native OAuth clients can choose a new loopback port for each session', async () => {
+    const loopbackHosts = ['localhost', '127.0.0.1', '[::1]']
+    const registered = loopbackHosts.map(host => `http://${host}/callback?flow=mcp`)
+    const response = await fetch(`${app.base}/oauth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Desktop connector', redirect_uris: registered }),
+    })
+    assert.equal(response.status, 201)
+    const { client_id } = await response.json()
+    const code_verifier = 'v'.repeat(64)
+    const params = { response_type: 'code', client_id, code_challenge: createHash('sha256').update(code_verifier).digest('base64url'), code_challenge_method: 'S256' }
+    const inspect = redirect_uri => alice.get(`/api/oauth/authorize?${new URLSearchParams({ ...params, redirect_uri })}`)
+    for (const host of loopbackHosts) {
+      const redirect_uri = `http://${host}:43123/callback?flow=mcp`
+      const consent = await inspect(redirect_uri)
+      assert.deepEqual([consent.status, consent.data.local, consent.data.redirect], [200, true, `http://${host}:43123`])
+    }
+    assert.equal((await inspect('http://localhost:43123/callback?flow=another')).status, 400)
+    assert.equal((await inspect('http://localhost:43123/different?flow=mcp')).status, 400)
+
+    const redirect_uri = 'http://localhost:43123/callback?flow=mcp'
+    const authorize = async () => {
+      const decision = await alice.post('/api/oauth/authorize', { ...params, redirect_uri, approve: true, project_id: projectId })
+      assert.equal(decision.status, 200)
+      const redirect = new URL(decision.data.redirect)
+      assert.equal(redirect.port, '43123')
+      assert.equal(redirect.searchParams.get('flow'), 'mcp')
+      return redirect.searchParams.get('code')
+    }
+    const exchange = (code, redirect) => fetch(`${app.base}/oauth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id, code_verifier, redirect_uri: redirect }),
+    })
+    assert.equal((await exchange(await authorize(), registered[0])).status, 400, 'exchanging a code needs the redirect used for consent')
+    const granted = await exchange(await authorize(), redirect_uri)
+    assert.equal(granted.status, 200)
+    assert.equal((await granted.json()).scope, 'agent')
+  })
 
   await t.test('what is refused: other redirects, a wrong verifier, a code used twice, a refusal', async () => {
     const register = body => fetch(`${app.base}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

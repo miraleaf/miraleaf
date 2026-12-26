@@ -1,11 +1,12 @@
 # Roadmap
 
-Miraleaf 0.1 covers the day-to-day loop of a research group: write together, compile, review, ask the agent, and keep claims tied to experiments. This page lists what a full-featured collaborative LaTeX editor is expected to offer, what Miraleaf has today, and what comes next.
+Miraleaf brings paper subscriptions, reference management, and collaborative LaTeX writing into one open-source, self-hostable, AI-native platform. Researchers can follow new papers, manage and cite what they read, and work with their own agents through MCP.
 
 ## Feature status
 
-| Area | Miraleaf 0.1 |
+| Area | Status |
 |---|---|
+| Paper subscriptions | ✓ topic-based feeds, scheduled issues, reading and saving papers, and subscription management via MCP ([guide](SUBSCRIPTIONS.zh.md), [MCP workflow](SDK.md#research-subscriptions-and-delivery)) |
 | Real-time collaborative editing, cursors | ✓ (Yjs) |
 | pdfLaTeX / XeLaTeX / LuaLaTeX, latexmk | ✓ |
 | PDF preview, SyncTeX both directions | ✓ |
@@ -20,7 +21,7 @@ Miraleaf 0.1 covers the day-to-day loop of a research group: write together, com
 | Spell check | — browser spell check only; planned |
 | Track changes | agent edits are proposals with per-hunk review, shown word by word on the Visual page and in the review panel; people suggest edits the same way (suggesting mode on the Visual page and in the source editor) |
 | Templates gallery | ✓ by group on the project list: sample paper; application (personal statement, research proposal, academic CV); thesis (English, Chinese); contest (MCM/ICM, CUMCM); career (résumé, Europass sections, cover letter). Each names the panel that reads it: admissions, thesis examiners, contest judges, hiring (docs/TEMPLATES.md) |
-| Password reset by email | admin/CLI reset; SMTP planned |
+| Password reset by email | ✓ One-time email code with SMTP, administrator reset from the command line |
 | Word count, submission checks | ✓ Submit → Checks: words by part (CJK characters counted), limits and required statements by journal profile, figure files, undefined references (docs/SUBMISSION.md). Dark mode: planned |
 | Revision after peer review | ✓ Submit → Revision: a decision letter split into reviewer points, each a thread; the agent proposes and drafts responses; the response letter (LaTeX, Markdown, text, Word) quotes what was accepted; the marked-up manuscript built by the desktop app with latexdiff, word by word for CJK (docs/REVISION.md) |
 | Word export | ✓ Submit → Export: the paper as .docx made in the browser — Word equations, tables, figures, footnotes, citations and reference list (docs/EXPORT.md) |
@@ -41,6 +42,6 @@ Miraleaf 0.1 covers the day-to-day loop of a research group: write together, com
 3. **Visual view**: TeX-like float placement, footnotes split across pages and per-column in two-column text, more template presets.
 4. **Git sync** of a project with a repository branch, and linking `commit` nodes to file permalinks automatically.
 5. **Experiment trackers** (W&B, MLflow): their own MCP servers give an agent the runs, which it logs with `ontology_log_run` (the `results` playbook); a connector of Miraleaf's own only if that proves too loose.
-6. **Password resets** by mail (sign-up codes and invitations are mailed already); signing in with GitHub or ORCID.
+6. **Sign-in providers** including GitHub or ORCID.
 7. **Compile workers** behind a queue for the hosted service; per-project TeX Live images.
 8. **Per-keystroke history** from Yjs snapshots.

@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Ellipsis, FolderOpen, Search, AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
 import { connectEvents, get, patch, post } from '../api.js'
-import { bridge, compileProject, hasDesktop } from '../desktop.js'
+import { answerCompileRequest, bridge, compileProject, desktopSession, hasDesktop } from '../desktop.js'
 import { useI18n } from '../i18n.js'
+import { usage } from '../usage.js'
 import { useTexProgress } from '../texProgress.js'
+import { TexSetup, useTexSetup } from '../components/TexSetup.jsx'
 import { navigate } from '../main.jsx'
 import { Modal } from '../components/Modal.jsx'
+import { DesktopUpdate } from '../components/DesktopUpdate.jsx'
+import { DesktopWindowButton } from '../components/DesktopWindowButton.jsx'
+import { useVisitorLogin } from '../components/VisitorSession.jsx'
 import { QuickActions } from '../components/QuickActions.jsx'
 import './workspace.css'
 import { Editor, colorFor } from '../components/Editor.jsx'
@@ -13,6 +18,8 @@ import { FileTree } from '../components/FileTree.jsx'
 import { PdfViewer } from '../components/PdfViewer.jsx'
 import { VisualView } from '../components/VisualView.jsx'
 import { AgentPanel, ReviewPanel } from '../components/AgentPanel.jsx'
+import { AgentWaitNotice, useAgentReminder } from '../components/Collaboration.jsx'
+import { useWritingCli } from '../components/WritingCli.jsx'
 import { CommentsPanel } from '../components/CommentsPanel.jsx'
 import { OntologyPanel } from '../components/OntologyPanel.jsx'
 import { HistoryPanel } from '../components/HistoryPanel.jsx'
@@ -99,7 +106,8 @@ function Splitter({ axis = 'x', side = 'before', size, min, max, collapsed, onRe
 }
 
 export function Project({ projectId, me, config }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const visitorLogin = useVisitorLogin()
   const [project, setProject] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -148,7 +156,9 @@ export function Project({ projectId, me, config }) {
   const lastPanel = useRef(panel || 'agent')
   if (panel) lastPanel.current = panel
   const [build, setBuild] = useState(null)
-  const [compiling, setCompiling] = useState(false)
+  const [buildCount, setBuildCount] = useState(0)
+  const compiling = buildCount > 0
+  const manualBuild = useRef(false)
   const installing = useTexProgress(projectId, 'compile', compiling, t)
   const [pdfVersion, setPdfVersion] = useState(Date.now())
   const [pdfUrl, setPdfUrl] = useState(null)
@@ -167,6 +177,11 @@ export function Project({ projectId, me, config }) {
   const [symbols, setSymbols] = useState(null)
   const [online, setOnline] = useState([])
   const [connected, setConnected] = useState(null)
+  const interrupted = useRef(false)
+  useEffect(() => {
+    if (!project || !['visual','source','pdf'].includes(mode)) return
+    usage('writing.' + mode,'view')
+  }, [mode, project?.id])
   const [share, setShare] = useState(false)
   const [references, setReferences] = useState(false)
   const [historyKey, setHistoryKey] = useState(0)
@@ -186,6 +201,7 @@ export function Project({ projectId, me, config }) {
   }, [project?.name, config.siteName])
 
   const canEdit = project && project.role !== 'viewer'
+  const reminder = useAgentReminder(agent, canEdit && !me.user.visitor && connected !== false)
   const files = project?.files ?? []
   const current = files.find(file => file.id === currentId) ?? null
 
@@ -214,33 +230,74 @@ export function Project({ projectId, me, config }) {
     for (const id of ownTexts.current.keys()) if (!list.some(item => item.id === id)) ownTexts.current.delete(id)
     setProposals(whole)
   }, [projectId, me.user.id])
+  const cli = useWritingCli(projectId, me.user.id, !!canEdit && !me.user.visitor, loadProposals)
+  const [askingFix, setAskingFix] = useState(false)
   const loadOntology = useCallback(() => get(`/api/projects/${projectId}/ontology`).then(setOntology), [projectId])
   const loadSymbols = useCallback(() => get(`/api/projects/${projectId}/symbols`).then(setSymbols).catch(() => {}), [projectId])
-  const loadAgent = useCallback(() => get(`/api/projects/${projectId}/agent`).then(data => setAgent(state => ({ ...state, ...data }))), [projectId])
+  // The socket can report a listener joining or leaving before an older HTTP snapshot arrives.
+  const latestPresence = useRef(null)
+  const loadAgent = useCallback(async () => {
+    if (me.user.visitor) return
+    const before = latestPresence.current
+    const data = await get(`/api/projects/${projectId}/agent`)
+    const latest = latestPresence.current
+    if (latest && (latest !== before || latest.disconnected)) {
+      data.participants = latest.participants
+      if (data.outside) data.outside.seen = latest.seen
+    }
+    setAgent(state => ({ ...state, ...data }))
+  }, [projectId, me.user.visitor])
 
   useEffect(() => {
+    const started = performance.now()
     loadProject().then(data => {
+      usage('writing.load',data?'ok':'error',performance.now()-started)
       if (!data) return
       if (!data.files.some(file => file.id === currentId)) setCurrentId(data.files.find(file => file.path === data.main)?.id ?? data.files[0]?.id ?? null)
     })
     loadComments(); loadProposals(); loadOntology(); loadSymbols(); loadAgent()
     // The last PDF this computer built for the project, if any.
-    if (hasDesktop) bridge.pdfUrl(projectId).then(setPdfUrl).catch(() => {})
+    if (!hasDesktop) return
+    const readPdf = () => bridge.pdfUrl(projectId).then(setPdfUrl).catch(() => {})
+    const built = ({ data }) => {
+      if (data?.type === 'pdf' && data.projectId === projectId) readPdf()
+    }
+    readPdf()
+    desktopSession?.addEventListener('message', built)
+    return () => desktopSession?.removeEventListener('message', built)
   }, [projectId])
 
+  // 兼容旧桌面版保存的缺少 TeX 报告。每台电脑单独检测，不根据另一台电脑的失败判断。
+  const missingTex = build?.noTex || build?.issues?.some(issue => /^(No TeX distribution found|未找到 TeX 发行版|没有找到 TeX 发行版)/i.test(issue.message))
+  const setup = useTexSetup(projectId, missingTex, setIssuesOpen)
+  const { phase: texSetup, checkTex, prepare, setPhase } = setup
+  const preparing = texSetup === 'installing' || texSetup === 'waiting'
+  const setupTitle = { ready: 'texReady', failed: 'texFailed', installing: 'texPreparing', waiting: 'texAwaiting' }[texSetup] ?? 'texFirst'
+
   /** Compile on this computer (desktop app); `requestId` answers a compile the agent asked for. */
-  const runCompile = useCallback(async requestId => {
+  const runCompile = useCallback(async (requestId, action = 'check') => {
     if (!hasDesktop) { setMode('pdf'); return }
-    setCompiling(true)
+    // 安装期间即使多次按下快捷键，也只续编一次。Agent 请求单独返回结果。
+    if (!requestId && manualBuild.current) return
+    if (!requestId) manualBuild.current = true
+    if (!requestId) usage('compile.start','start')
+    setBuildCount(count => count + 1)
     try {
+      if (!requestId && !await prepare(action)) return
       const result = await compileProject(projectId, { requestId, share: shareRef.current })
       setBuild(result)
+      if (!requestId || !manualBuild.current) setPhase(result.noTex ? 'missing' : null)
       if (result.pdfUrl) { setPdfUrl(result.pdfUrl); setPdfVersion(Date.now()) }
       setVisualKey(key => key + 1)
-      if (result.issues.some(issue => issue.level === 'error')) setIssuesOpen(true)
-      if (result.noTex) bridge.openSettings()
-    } catch (problem) { setError(problem.message) } finally { setCompiling(false) }
-  }, [projectId])
+      if (result.status === 'failure' || result.status === 'partial') setIssuesOpen(true)
+    } catch (problem) {
+      if (!requestId) usage('compile.start','error')
+      setError(problem.message)
+    } finally {
+      if (!requestId) manualBuild.current = false
+      setBuildCount(count => count - 1)
+    }
+  }, [projectId, prepare, setPhase])
   const shareRef = useRef(false)
   shareRef.current = Boolean(canEdit && project?.sharePdf)
   const runCompileRef = useRef(runCompile)
@@ -249,8 +306,21 @@ export function Project({ projectId, me, config }) {
   // One event stream drives every panel.
   useEffect(() => connectEvents(projectId, event => {
     switch (event.type) {
-      case 'connected': setConnected(true); break
-      case 'disconnected': setConnected(false); break
+      case 'connected':
+        if (interrupted.current) { usage('system.sync'); interrupted.current = false }
+        setConnected(true)
+        if (latestPresence.current?.disconnected) {
+          latestPresence.current = null
+          loadAgent().catch(() => {})
+        }
+        break
+      case 'disconnected':
+        interrupted.current = true
+        usage('system.sync','error')
+        setConnected(false)
+        latestPresence.current = { disconnected: true, participants: [], seen: null }
+        setAgent(state => ({ ...state, participants: [], outside: state.outside && { seen: null } }))
+        break
       case 'files': case 'project': loadProject(); loadSymbols(); setVisualKey(key => key + 1); break
       case 'reload': loadProject(); setEditorKey(key => key + 1); break
       // A file's text changed (someone typing in the source editor, a block saved on another Visual page or on a phone):
@@ -267,7 +337,7 @@ export function Project({ projectId, me, config }) {
       case 'compile.done': setBuild(event.build); break
       case 'pdf': setSharedPdf(event.pdf ?? null); break
       // The agent wants a compile: only the desktop app can run one.
-      case 'compile.request': if (hasDesktop) runCompileRef.current(event.requestId); break
+      case 'compile.request': if (hasDesktop) answerCompileRequest(event.requestId, runCompileRef.current); break
       case 'agent': {
         const inner = event.event
         if (inner.type === 'message') setAgent(state => ({ ...state, messages: [...state.messages.filter(message => message.id !== inner.message.id), inner.message] }))
@@ -282,7 +352,10 @@ export function Project({ projectId, me, config }) {
             messages: inner.drop ? state.messages.filter(message => message.id !== inner.drop) : state.messages,
           }))
           if (!open) { loadProposals(); loadOntology() }
-        } else if (inner.type === 'outside') setAgent(state => ({ ...state, outside: { ...state.outside, seen: inner.seen } }))
+        } else if (inner.type === 'outside') {
+          latestPresence.current = inner
+          setAgent(state => ({ ...state, participants: inner.participants ?? [], outside: state.outside && { seen: inner.seen } }))
+        }
         break
       }
       default: break
@@ -299,6 +372,7 @@ export function Project({ projectId, me, config }) {
   // Keep the agent's view of "what the user is looking at" current.
   const contextTimer = useRef(null)
   useEffect(() => {
+    if (me.user.visitor) return
     clearTimeout(contextTimer.current)
     contextTimer.current = setTimeout(() => {
       post(`/api/projects/${projectId}/agent/context`, {
@@ -362,7 +436,7 @@ export function Project({ projectId, me, config }) {
     return () => clearInterval(timer)
   }, [])
 
-  const compile = () => runCompileRef.current()
+  const compile = action => runCompileRef.current(undefined, action)
 
   useEffect(() => {
     const onKey = event => {
@@ -408,6 +482,13 @@ export function Project({ projectId, me, config }) {
 
   /** Send a request straight to the agent with an exact selection (from the Visual page); its proposal shows in place. */
   async function askAgentAbout({ text, selection: about }) {
+    if (visitorLogin) return visitorLogin()
+    if (cli?.name) {
+      if (cli.busy || cli.picking) throw new Error(t('thinking'))
+      setPanel('agent')
+      void cli.send(text, { file: about?.file, line: about?.fromLine, selection: about }, true)
+      return
+    }
     clearTimeout(contextTimer.current)
     try {
       if (about) await post(`/api/projects/${projectId}/agent/context`, { file: about.file, line: about.fromLine, selection: { file: about.file, fromLine: about.fromLine, toLine: about.toLine, text: about.text.slice(0, 20000) } })
@@ -462,13 +543,42 @@ export function Project({ projectId, me, config }) {
   if (!project) return <div className="splash"><span className="brand-mark" /></div>
 
   const errors = build?.issues?.filter(issue => issue.level === 'error') ?? []
+  const failedBuild = build?.status === 'failure' || build?.status === 'partial'
+  const canAskFix = failedBuild && canEdit && !me.user.visitor && !missingTex
+  const fixTarget = assignment.assignee || (agent.status?.ready ? 'builtin' : 'queue')
+  const queueFix = !cli?.name && fixTarget === 'queue' && !agent.participants?.length
+  const fixBusy = askingFix || compiling || (cli?.name ? cli.busy || cli.picking : !agent.status || (fixTarget === 'builtin' && agent.busy))
+
+  // 仅从按钮发起，不占用输入框，不把无关选区当成改稿目标。
+  async function askBuildFix() {
+    if (!canAskFix || fixBusy) return false
+    setAskingFix(true)
+    try {
+      if (cli?.name) {
+        setPanel('agent')
+        if (!cli.available?.includes(cli.name)) return false
+        const text = lang === 'zh'
+          ? '请用 diagnose_compile 诊断最近一次编译的首个错误，核实源码后用 propose_edit 提出最小修复，留给我审阅。'
+          : 'Use diagnose_compile to check the last build. Explain the first error and propose a minimal verified fix with propose_edit for review.'
+        await cli.send(text, { file: errors[0]?.file, line: errors[0]?.line }, true)
+      } else {
+        await post(`/api/projects/${projectId}/agent/compile-fix`, { buildId: build.id, target: fixTarget })
+        setPanel('agent')
+      }
+      return true
+    } catch (problem) {
+      setError(problem.message)
+      if (problem.code === 'build_changed') loadProject()
+      return false
+    } finally { setAskingFix(false) }
+  }
   // What was asked of an outside agent about the text (a review round is followed in its own panel).
   const asked = (agent.requests ?? []).filter(request => request.kind !== 'review')
   const warnings = build?.issues?.filter(issue => issue.level !== 'error') ?? []
   const openCount = { review: proposals.filter(proposal => proposal.status === 'open').length, comments: comments.filter(comment => !comment.resolved).length }
   const tabs = [
-    ['agent', Bot, t('agent')], ['review', GitPullRequestArrow, t('review'), openCount.review], ['comments', MessageSquareText, t('comments'), openCount.comments], ['refs', BookMarked, t('refs')],
-    ['ontology', Network, t('ontology'), ontology?.lint?.issues?.filter(issue => issue.level !== 'info').length], ['insights', GraduationCap, t('insights')], ['submit', Send, t('submit')], ['history', History, t('history')],
+    ['refs', BookMarked, t('refs')], ['agent', Bot, t('agent')], ['comments', MessageSquareText, t('comments'), openCount.comments], ['review', GitPullRequestArrow, t('review'), openCount.review],
+    ['history', History, t('history')], ['submit', Send, t('submit')], ['insights', GraduationCap, t('insights')], ['ontology', Network, t('ontology'), ontology?.lint?.issues?.filter(issue => issue.level !== 'info').length],
   ]
 
   // The desktop app always shows the PDF it compiled itself. A plain browser cannot compile, so it previews what a member shared.
@@ -508,7 +618,7 @@ export function Project({ projectId, me, config }) {
     { label: t(focus ? 'uxExitFocus' : 'uxFocus'), Icon: focus ? Minimize2 : Maximize2, run: () => setFocus(!focus) },
     { label: t('files'), Icon: FolderOpen, run: () => setSideHidden(false) },
     ...tabs.map(([key, Icon, label]) => ({ label, Icon, keywords: key, run: () => setPanel(key) })),
-    { label: t('share'), Icon: Share2, run: () => setShare(true) },
+    { label: t('share'), Icon: Share2, run: visitorLogin || (() => setShare(true)) },
     { label: t('downloadZip'), Icon: Download, keywords: 'zip', run: () => { location.href = download } },
     { label: t('visual'), Icon: Eye, run: () => setMode('visual') },
     { label: t('source'), Icon: FileCode2, run: () => setMode('source') },
@@ -539,6 +649,10 @@ export function Project({ projectId, me, config }) {
           {online.map(person => <span key={person.id} className="avatar" style={{ background: colorFor(person.id) }} title={person.name}>{person.name.slice(0, 1).toUpperCase()}</span>)}
         </div>
         <span className="grow" />
+        <DesktopUpdate busy={compiling || cli?.busy || !connected}
+          draft={agentText || cli?.draft || commentText || reviewNote || Object.values(replies).some(Boolean)}
+          canRestart={() => !visualApi.current?.hasPendingEdits() && !editorApi.current?.hasPendingEdits()} />
+        <DesktopWindowButton href="/library" label="desktopLibraryWindow"><span>{t('library')}</span></DesktopWindowButton>
         <button className="ghost small focus-toggle" aria-pressed={focus} title={t(focus ? 'uxExitFocus' : 'uxFocus')} onClick={() => setFocus(!focus)}>
           {focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
         </button>
@@ -548,15 +662,16 @@ export function Project({ projectId, me, config }) {
         {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : <WifiOff size={14} className="danger" aria-label={t('uxOffline')} />}
         <div className="project-engine">{engineChoice}</div>
         {hasDesktop ? (
-          <button className="compile-button" disabled={compiling} onClick={compile} title={installing?.title || '⌘/Ctrl + S'}>
-            {compiling ? <Loader2 size={15} className="spin" /> : <Play size={15} />}{compiling ? installing?.label ?? t('compiling') : t('recompile')}
+          <button className="compile-button" disabled={compiling} onClick={() => compile('compile')} title={installing?.title || '⌘/Ctrl + S'}>
+            {compiling ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
+            {preparing ? t(setupTitle) : compiling ? installing?.label ?? t('compiling') : t(pdfUrl ? 'recompile' : 'texBuildPdf')}
           </button>
         ) : (
           <a className="button compile-button" href={config?.desktopDownload} target="_blank" rel="noreferrer" title={t('needDesktop')}><MonitorDown size={15} />{t('getDesktop')}</a>
         )}
         <a className="button ghost small" href={download} title={t('downloadZip')}><Download size={14} /></a>
         <button className="ghost small refs-trigger" onClick={() => setPanel('refs')} title={t('libReferences')}><Library size={14} /></button>
-        <button className="small share-trigger" onClick={() => setShare(true)}><Share2 size={14} />{t('share')}</button>
+        <button className="small share-trigger" onClick={visitorLogin || (() => setShare(true))}><Share2 size={14} />{t('share')}</button>
       </header>
 
       {connected === false && <div className="connection-note" role="status">{t('uxOffline')}</div>}
@@ -609,7 +724,7 @@ export function Project({ projectId, me, config }) {
                 onJump={(path, line) => jumpTo(path, line)}
                 onFocusBlock={block => { setVisualFocus(block) }}
                 comments={comments} activeComment={activeComment} proposals={proposals} apiRef={visualApi}
-                agentBusy={agent.busy || asked.some(request => request.status === 'taken')} agentQueued={asked.some(request => request.status === 'waiting')}
+                agentBusy={cli?.name ? cli.busy : agent.busy || asked.some(request => request.status === 'taken')} agentQueued={!cli?.name && asked.some(request => request.status === 'waiting')}
                 onAskAgent={askAgentAbout} onSelection={setVisualSelection} onActiveComment={setActiveComment} />
             )}
             {mode === 'pdf' && (
@@ -621,20 +736,30 @@ export function Project({ projectId, me, config }) {
             )}
             {!current && mode === 'source' && <div className="pdf-empty muted">—</div>}
           </div>
-          {issuesOpen && <Splitter axis="y" side="after" size={issuesHeight} min={90} max={() => window.innerHeight - 220} collapsed={false} onResize={setIssuesHeight} onCollapse={hidden => hidden && setIssuesOpen(false)} label={t('issues')} />}
-          <div className={`issues ${issuesOpen ? 'open' : ''}`} hidden={!build && !issuesOpen} style={issuesOpen ? { height: issuesHeight } : undefined}>
-            <button aria-expanded={issuesOpen} className="issues-head small" onClick={() => setIssuesOpen(!issuesOpen)}>
-              {build ? <span className={`build-status ${build.status}`}>{build.status}</span> : null}
-              {errors.length > 0 && <span className="danger"><AlertTriangle size={12} /> {errors.length} {t('errors')}</span>}
-              <span className="muted">{warnings.length} {t('warnings')}</span>
-              {build?.pages ? <span className="muted">· {build.pages} p · {(build.durationMs / 1000).toFixed(1)} s</span> : null}
-              <span className="grow" />
-              {errors.length > 0 && canEdit && <span className="link" onClick={event => { event.stopPropagation(); askAgent('请编译项目，解释每个错误的原因，并为能修复的错误提出修改。') }}>{t('quickExplain')}</span>}
-              {issuesOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-            </button>
-            {issuesOpen && (
+          {issuesOpen && !texSetup && <Splitter axis="y" side="after" size={issuesHeight} min={90} max={() => window.innerHeight - 220} collapsed={false} onResize={setIssuesHeight} onCollapse={hidden => hidden && setIssuesOpen(false)} label={t('issues')} />}
+          <div className={`issues ${issuesOpen ? 'open' : ''}`} hidden={!build && !issuesOpen && !texSetup} style={issuesOpen ? { height: texSetup ? 'auto' : issuesHeight } : undefined}>
+            <div className="issues-toolbar">
+              <button aria-expanded={issuesOpen} className="issues-head small" onClick={() => setIssuesOpen(!issuesOpen)}>
+                {texSetup ? <strong>{t(setupTitle)}</strong> : <>
+                {build ? <span className={`build-status ${build.status}`}>{build.status}</span> : null}
+                {errors.length > 0 && <span className="danger"><AlertTriangle size={12} /> {errors.length} {t('errors')}</span>}
+                <span className="muted">{warnings.length} {t('warnings')}</span>
+                {build?.pages ? <span className="muted">· {build.pages} p · {(build.durationMs / 1000).toFixed(1)} s</span> : null}
+                <span className="grow" />
+                </>}
+                {issuesOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              </button>
+              {!texSetup && canAskFix && <button className="compile-fix small" disabled={fixBusy} onClick={askBuildFix}>
+                {askingFix ? <Loader2 className="spin" size={14}/> : <Bot size={14}/>}
+                {t(queueFix ? 'compileFixQueue' : 'compileFix')}
+              </button>}
+            </div>
+            {issuesOpen && (texSetup ? (
+              <TexSetup setup={setup} compile={compile} busy={compiling} t={t}
+                openSettings={() => bridge.openSettings().catch(problem => setError(problem.message))} />
+            ) : (
               <div className="issues-list">
-                {!build?.issues?.length && <p className="muted small pad">{t('noIssues')}</p>}
+                {!build?.issues?.length && <p className="muted small pad">{t(failedBuild ? 'compileCheckLog' : 'noIssues')}</p>}
                 {build?.issues?.map((issue, index) => (
                   <button key={index} className={`issue ${issue.level}`} onClick={() => issue.file && jumpTo(issue.file, issue.line)}>
                     <span className="issue-loc">{issue.file ?? '—'}{issue.line ? `:${issue.line}` : ''}</span>
@@ -643,17 +768,22 @@ export function Project({ projectId, me, config }) {
                 ))}
                 {build && <a className="small link pad" href={`/api/projects/${projectId}/builds/${build.id}/log`} target="_blank" rel="noreferrer">raw log ↗</a>}
               </div>
-            )}
+            ))}
           </div>
         </section>
 
         <Splitter side="after" size={drawerWidth} min={280} max={() => Math.max(320, window.innerWidth - 380)} collapsed={!panel} onResize={setDrawerWidth} onCollapse={hidden => setPanel(hidden ? null : lastPanel.current)} label={t(lastPanel.current)} />
         <WorkspacePane compact={compact} open={Boolean(panel)} close={() => setSheet(null)} label={t(panel || 'agent')}
           className={`drawer ${panel ? 'open' : ''}`} width={drawerWidth}>
-          {panel === 'agent' && (
-            <AgentPanel assignment={assignment} setAssignment={setAssignment} comments={comments} onShowComment={showComment} refresh={loadAgent} text={agentText} setText={setAgentText} projectId={projectId} state={agent} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onOpenReview={() => setPanel('review')} presetRef={agentPreset}
+          {visitorLogin && ['agent', 'insights'].includes(panel) && <div className="pad">
+            <p>{t('visitorProtected')}</p>
+            <button className="primary" onClick={visitorLogin}>{t('visitorSave')}</button>
+          </div>}
+          {panel === 'agent' && !visitorLogin && (
+            <AgentPanel cli={cli} desktopDownload={config.desktopDownload} assignment={assignment} setAssignment={setAssignment} comments={comments} onShowComment={showComment} refresh={loadAgent} text={agentText} setText={setAgentText} projectId={projectId} state={agent} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onOpenReview={() => setPanel('review')} presetRef={agentPreset}
               context={mode === 'visual' && visualSelection ? { file: visualSelection.file, line: visualSelection.fromLine, selection: visualSelection }
-                : mode === 'visual' && visualFocus ? { file: visualFocus.file, line: visualFocus.line, selection: { fromLine: visualFocus.line, toLine: visualFocus.line + visualFocus.text.split('\n').length - 1 } } : { file: current?.path, line: cursorLine, selection }}
+                : mode === 'visual' && visualFocus ? { file: visualFocus.file, line: visualFocus.line, selection: { fromLine: visualFocus.line, toLine: visualFocus.line + visualFocus.text.split('\n').length - 1, text: visualFocus.text } } : { file: current?.path, line: cursorLine, selection }}
+              reminder={reminder} checkTex={checkTex} fixBuild={canAskFix ? askBuildFix : null} fixBusy={fixBusy}
               onClearSelection={() => { setSelection(null); setVisualFocus(null); setVisualSelection(null) }} />
           )}
           {panel === 'review' && <ReviewPanel projectId={projectId} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onShowComment={showComment} />}
@@ -665,7 +795,7 @@ export function Project({ projectId, me, config }) {
               onJump={(path, line, comment) => { setSheet(null); setActiveComment(comment?.id); if (mode === 'visual' && comment && visualApi.current) visualApi.current.focusComment(comment.id); else if (comment?.start != null && comment.fileId === currentId) editorApi.current?.select(comment.start, comment.end); else jumpTo(path, line) }} />
           )}
           {panel === 'ontology' && <OntologyPanel projectId={projectId} data={ontology} selection={selectedText} currentFile={selectedFile} canEdit={canEdit} onJump={jumpTo} onAskAgent={askAgent} />}
-          {panel === 'insights' && <ReviewerPanel note={reviewNote} setNote={setReviewNote} projectId={projectId} canEdit={canEdit} refreshKey={insightsKey} onAskAgent={askAgent} onOpenComments={() => setPanel('comments')} />}
+          {panel === 'insights' && !visitorLogin && <ReviewerPanel note={reviewNote} setNote={setReviewNote} projectId={projectId} canEdit={canEdit} refreshKey={insightsKey} onAskAgent={askAgent} onOpenComments={() => setPanel('comments')} />}
           {panel === 'submit' && (
             <SubmitPanel submissionDrafts={submissionDrafts.current} projectId={projectId} project={project} files={files} comments={comments} proposals={proposals} canEdit={canEdit} me={me} hasDesktop={hasDesktop} refreshKey={submitKey}
               onJump={jumpTo} onShowComment={showComment} onAskAgent={askAgent} onOpenPanel={setPanel}
@@ -687,6 +817,8 @@ export function Project({ projectId, me, config }) {
       </div>
       {error && <div role="alert" className="toast error-box" onClick={() => setError('')}>{error}</div>}
       {notice && !error && <div className="toast warn-box notice-toast" role="status" onClick={() => setNotice('')}>{notice}</div>}
+      {reminder && panel !== 'agent' && !agent.busy && !error && !notice &&
+        <AgentWaitNotice reminder={reminder} lang={lang} onOpen={() => setPanel('agent')} />}
       {quick && <QuickActions items={actions} onClose={() => setQuick(false)} />}
       {references && <ProjectLibrary project={{ ...project, id: projectId }} onClose={() => setReferences(false)} />}
       {share && <ShareDialog project={project} me={me} config={config} onClose={() => { setShare(false); loadProject() }} />}

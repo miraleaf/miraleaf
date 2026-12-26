@@ -36,8 +36,8 @@ private struct Row<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.ui(.subheadline, .medium)).foregroundStyle(Theme.ink)
-                if !detail.isEmpty { Text(detail).font(.ui(.caption)).foregroundStyle(Theme.ink3) }
+                Text(title).font(.ui(.callout, .semibold)).foregroundStyle(Theme.ink)
+                if !detail.isEmpty { Text(detail).font(.ui(.footnote)).lineSpacing(2).foregroundStyle(Theme.ink2) }
             }
             Spacer(minLength: 0)
             trailing
@@ -67,19 +67,21 @@ struct RefsPanel: View {
     let store: PaperStore
     @State private var search = ""
     @State private var copied: String?
+    @State private var research = false
 
     var body: some View {
         PanelLoader(store: store, path: "bibliography", watch: ["files", "text"]) { data, _ in
             let entries = data.entries.list.filter { entry in search.isEmpty || "\(entry.title.text) \(entry.authors.list.map(\.text).joined(separator: " ")) \(entry.key.text)".localizedCaseInsensitiveContains(search) }
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    Button("Collections and audit", systemImage: "checklist") { research = true }.buttonStyle(.client)
                     // Where the paper is going: what its references are formatted for.
                     HStack { Chip(text: data.targets.list.first { $0.id.text == data.target.text }?.name.text ?? data.target.text, tint: .accentColor); Spacer() }
                     if data.entries.list.isEmpty { PanelEmpty(title: "No references", icon: "refs") }
                     ForEach(entries, id: \.self) { entry in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(entry.title.text).font(.ui(.subheadline, .medium)).foregroundStyle(Theme.ink)
-                            Text(byline(entry)).font(.ui(.caption)).foregroundStyle(Theme.ink3)
+                            Text(entry.title.text).font(.ui(.body, .semibold)).foregroundStyle(Theme.ink)
+                            Text(byline(entry)).font(.ui(.footnote)).foregroundStyle(Theme.ink3)
                             HStack(spacing: 6) {
                                 Button {
                                     UIPasteboard.general.string = "\\cite{\(entry.key.text)}"
@@ -99,6 +101,7 @@ struct RefsPanel: View {
                 .padding(16)
             }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic))
+            .sheet(isPresented: $research) { ProjectResearch(store: store) }
         }
     }
 
@@ -115,17 +118,34 @@ struct RefsPanel: View {
 struct GraphPanel: View {
     let store: PaperStore
 
+    private func kindName(_ kind: String) -> String {
+        switch kind {
+        case "claim": String(localized: "Claims")
+        case "artifact": String(localized: "Artifacts")
+        case "run": String(localized: "Runs")
+        case "code": String(localized: "Code files")
+        case "commit": String(localized: "Commits")
+        case "dataset": String(localized: "Datasets")
+        default: kind
+        }
+    }
+
     var body: some View {
         PanelLoader(store: store, path: "ontology", watch: ["ontology"]) { data, _ in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     let stats = data.lint.stats
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(["claim", "run", "artifact", "code", "commit", "dataset"], id: \.self) { kind in
-                                let count = stats[kind].int ?? 0
-                                Chip(text: "\(kind) \(count)", tint: count > 0 ? Color.accentColor : Theme.ink2)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 10)], spacing: 10) {
+                        ForEach(["claim", "artifact", "run", "code", "commit", "dataset"], id: \.self) { kind in
+                            let count = stats[kind].int ?? 0
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(kindName(kind)).font(.ui(.footnote, .medium)).foregroundStyle(Theme.ink2)
+                                Text(count.formatted()).monospacedDigit().font(.ui(.title3, .semibold))
+                                    .foregroundStyle(count > 0 ? Color.accentColor : Theme.ink3)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: 12)
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     ForEach(data.lint.issues.list, id: \.self) { issue in
@@ -136,7 +156,7 @@ struct GraphPanel: View {
                     }
                     if data.nodes.list.isEmpty { PanelEmpty(title: "Nothing recorded", icon: "graph") }
                     ForEach(data.nodes.list, id: \.self) { node in
-                        Row(title: node.title.text, detail: node.summary.text) { Chip(text: node.kind.text, tint: node.kind.text == "claim" ? .accentColor : Theme.ink2) }
+                        Row(title: node.title.text, detail: node.summary.text) { Chip(text: kindName(node.kind.text), tint: node.kind.text == "claim" ? .accentColor : Theme.ink2) }
                             .card(padding: 12)
                     }
                 }
@@ -227,11 +247,11 @@ private struct RoundCard: View {
                 if !detail.error.isEmpty {
                     Text(localized(serverMessage: detail.error)).font(.ui(.footnote)).foregroundStyle(Theme.red)
                 }
-                if !detail.summary.isEmpty { Text(detail.summary).font(.ui(.footnote)).foregroundStyle(Theme.ink) }
+                if !detail.summary.isEmpty { AIReply(detail.summary, size: 13).foregroundStyle(Theme.ink) }
                 if !detail.actions.isEmpty {
                     Text("Revision plan").font(.ui(.footnote, .semibold))
                     ForEach(detail.actions.indices, id: \.self) { index in
-                        Text("• " + detail.actions[index]).font(.ui(.footnote)).foregroundStyle(Theme.ink2)
+                        AIReply("- " + detail.actions[index], size: 13).foregroundStyle(Theme.ink2)
                     }
                 }
                 ForEach(detail.reports.indices, id: \.self) { index in
@@ -242,8 +262,8 @@ private struct RoundCard: View {
                         if !report.error.isEmpty {
                             Text(localized(serverMessage: report.error)).font(.ui(.caption)).foregroundStyle(Theme.red)
                         }
-                        if !report.summary.isEmpty { Text(report.summary).font(.ui(.footnote)).foregroundStyle(Theme.ink2) }
-                        if !report.verdict.isEmpty { Text(report.verdict).font(.ui(.footnote, .medium)).foregroundStyle(Theme.ink) }
+                        if !report.summary.isEmpty { AIReply(report.summary, size: 13).foregroundStyle(Theme.ink2) }
+                        if !report.verdict.isEmpty { AIReply(report.verdict, size: 13).foregroundStyle(Theme.ink) }
                     }
                 }
             }
@@ -257,26 +277,35 @@ private struct RoundCard: View {
 /// The checks of the client's Submit panel: counts against the limits of where the paper goes, and what is found.
 struct SubmitPanel: View {
     let store: PaperStore
+    @State private var revisions = false
 
     var body: some View {
         PanelLoader(store: store, path: "submission", watch: ["files", "text", "comments", "proposals", "versions"]) { data, reload in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    HStack { Chip(text: data.profile.preset.text, tint: .accentColor); Spacer() }
-                    VStack(spacing: 8) {
+                    Button("Revision rounds", systemImage: "text.badge.checkmark") { revisions = true }.buttonStyle(.client)
+                        .sheet(isPresented: $revisions) { RevisionRounds(store: store) }
+                    VStack(spacing: 12) {
+                        HStack {
+                            SectionLabel(title: "Word count")
+                            Chip(text: data.profile.preset.text == "custom" ? String(localized: "Custom") : data.profile.preset.text, tint: .accentColor)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        Divider()
                         ForEach(["title", "abstract", "body", "headings", "captions", "footnotes", "total"], id: \.self) { part in
                             if let words = data.counts[part].words.int {
+                                if part == "total" { Divider() }
                                 HStack {
-                                    Text(LocalizedStringKey(part.capitalized)).font(.ui(.subheadline)).foregroundStyle(Theme.ink)
+                                    Text(LocalizedStringKey(part.capitalized)).font(.ui(.callout, part == "total" ? .semibold : .regular)).foregroundStyle(Theme.ink)
                                     Spacer()
-                                    Text("\(words)").font(.system(size: 14, weight: .medium, design: .monospaced)).foregroundStyle(Theme.ink2)
+                                    Text("\(words)").font(.ui(.callout, .semibold)).monospacedDigit().foregroundStyle(part == "total" ? Color.accentColor : Theme.ink2)
                                 }
                             }
                         }
                     }
                     .card(padding: 12)
                     if data.findings.list.isEmpty {
-                        HStack(spacing: 8) { Image(systemName: "checkmark.circle").foregroundStyle(Theme.green); Text("Nothing found").font(.ui(.subheadline)).foregroundStyle(Theme.ink2) }
+                        Label("Nothing found", systemImage: "checkmark.circle.fill").font(.ui(.subheadline, .medium)).foregroundStyle(Theme.green).padding(.horizontal, 4)
                     }
                     ForEach(data.findings.list, id: \.self) { finding in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -305,31 +334,81 @@ struct HistoryPanel: View {
     @State private var naming = false
     @State private var label = ""
     @State private var restoring: JSON?
+    @State private var comparing: JSON?
     @State private var error: String?
     @State private var activity: [JSON] = []
+
+    // 只有系统自动命名的版本才使用双语格式。保留用户写入的斜杠和空格。
+    private func versionName(_ version: JSON) -> String {
+        let name = version.label.text
+        if version.auto.bool || ["自动保存 / autosave", "AI 修改前 / before the first AI edit", "AI 修改之后 / after the latest AI edit"].contains(name) {
+            return localized(serverMessage: name)
+        }
+        return name
+    }
+
+    private func activityName(_ key: String) -> String {
+        switch key {
+        case "project.create": String(localized: "Created the project")
+        case "member.join": String(localized: "Joined the project")
+        case "file.create": String(localized: "Created a file")
+        case "file.update": String(localized: "Updated a file")
+        case "file.visual-edit": String(localized: "Edited a file on the page")
+        case "file.rename": String(localized: "Renamed a file")
+        case "file.delete": String(localized: "Deleted a file")
+        case "version.restore": String(localized: "Restored a version")
+        case "comment.add": String(localized: "Added a comment")
+        case "revision.create": String(localized: "Started a revision")
+        case "proposal.create": String(localized: "Suggested an edit")
+        case "proposal.accept": String(localized: "Accepted an edit")
+        case "proposal.reject": String(localized: "Rejected an edit")
+        case "proposal.amend": String(localized: "Amended a suggestion")
+        case "proposal.supersede": String(localized: "Replaced an earlier suggestion")
+        case "file-proposal.create": String(localized: "Proposed a file")
+        case "file-proposal.accept": String(localized: "Accepted a file")
+        case "file-proposal.reject": String(localized: "Rejected a file")
+        case "submission.profile": String(localized: "Updated submission settings")
+        case "ontology.node": String(localized: "Updated a graph node")
+        case "ontology.verify": String(localized: "Checked evidence")
+        case "ontology.ingest": String(localized: "Imported a run")
+        case "ontology.scan": String(localized: "Scanned a project")
+        case "review.round": String(localized: "Updated a review round")
+        case "agent.request": String(localized: "Requested agent help")
+        case "agent.request.closed": String(localized: "Closed an agent request")
+        default: key
+        }
+    }
 
     var body: some View {
         PanelLoader(store: store, path: "versions", watch: ["versions"]) { data, reload in
             List {
                 Section("Versions") {
                     ForEach(data.list, id: \.self) { version in
-                        Row(title: version.label.text.components(separatedBy: " / ").last ?? "", detail: [version.author.text, Dates.ago(version.created.text)].filter { !$0.isEmpty }.joined(separator: " · ")) {
-                            if store.canEdit { Button("Restore") { restoring = version }.buttonStyle(.client).controlSize(.small) }
+                        Row(title: versionName(version), detail: [version.author.text, Dates.ago(version.created.text)].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                            Menu {
+                                Button("Compare with current", systemImage: "doc.text.magnifyingglass") { comparing = version }
+                                if store.canEdit { Button("Restore", systemImage: "arrow.counterclockwise") { restoring = version } }
+                            } label: { Label("Version actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
+                            .buttonStyle(.borderless)
                         }
                     }
                 }
                 Section("Activity") {
                     ForEach(activity, id: \.self) { event in
-                        Row(title: event.action.text, detail: [event.actor.text, event.detail.path.text, Dates.ago(event.created.text)].filter { !$0.isEmpty }.joined(separator: " · ")) { EmptyView() }
+                        HStack(spacing: 12) {
+                            let file = event.action.text.hasPrefix("file.")
+                            SymbolTile(icon: file ? "doc.text" : "clock.arrow.circlepath", color: file ? Theme.blue : Theme.teal, size: 34)
+                            Row(title: activityName(event.action.text), detail: [event.actor.text, event.detail.path.text, Dates.ago(event.created.text)].filter { !$0.isEmpty }.joined(separator: " · ")) { EmptyView() }
+                        }.padding(.vertical, 4)
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .workspaceList()
             .toolbar {
                 if store.canEdit { ToolbarItem(placement: .topBarTrailing) { Button("Save version") { label = ""; naming = true } } }
             }
             .alert("Save version", isPresented: $naming) {
-                TextField("Name", text: $label)
+                TextField("Version name", text: $label)
                 Button("Save") {
                     let name = label.trimmingCharacters(in: .whitespaces)
                     guard !name.isEmpty else { return }
@@ -348,7 +427,71 @@ struct HistoryPanel: View {
                 }
             }
             .task { if let events: [JSON] = try? await store.api.get("/api/projects/\(store.projectId)/history") { activity = Array(events.prefix(60)) } }
+            .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
+                if let comparing {
+                    VersionComparison(store: store, versionID: comparing.id.text)
+                }
+            }
             .errorAlert($error)
         }
+    }
+}
+
+private struct VersionComparison: View {
+    let store: PaperStore
+    let versionID: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            PanelLoader(store: store, path: "versions/\(versionID)/diff", watch: ["versions", "files"]) { snapshot, reload in
+                List {
+                    if snapshot.list.isEmpty {
+                        Text("No changes from this version").foregroundStyle(.secondary)
+                    }
+                    ForEach(snapshot.list, id: \.path.text) { file in
+                        if file.added.exists || file.path.text.hasSuffix(".tex") || file.path.text.hasSuffix(".bib") {
+                            NavigationLink {
+                                let encoded = file.path.text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+                                fileDiff(file.path.text, query: encoded)
+                            } label: { change(file) }
+                        } else { change(file) }
+                    }
+                }
+                .workspaceList().refreshable { await reload() }
+            }
+            .navigationTitle("Compare with current")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func change(_ file: JSON) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(file.path.text).font(.system(.callout, design: .monospaced))
+            switch file.status.text {
+            case "added": Text("Added file").font(.caption).foregroundStyle(Theme.green)
+            case "deleted": Text("Deleted file").font(.caption).foregroundStyle(Theme.red)
+            default:
+                if let adds = file.added.int, let removes = file.removed.int {
+                    Text("+\(adds)  −\(removes)").font(.caption).foregroundStyle(.secondary)
+                } else { Text("Modified file").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func fileDiff(_ name: String, query: String) -> some View {
+        PanelLoader(store: store, path: "versions/\(versionID)/diff?path=\(query)", watch: ["versions", "files"]) { diff, reload in
+            let lines = diff.lines.list
+            List(lines.indices, id: \.self) { index in
+                let line = lines[index]
+                let prefix = line.kind.text == "add" ? "+ " : line.kind.text == "del" ? "− " : "  "
+                Text(prefix + line["text"].text)
+                    .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .foregroundStyle(line.kind.text == "add" ? Theme.green : line.kind.text == "del" ? Theme.red : Theme.ink)
+            }.workspaceList().refreshable { await reload() }
+        }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

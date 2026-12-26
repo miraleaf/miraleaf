@@ -1,6 +1,6 @@
 # systemd unit for a bare-metal install (git clone → npm ci → npm run build).
 [Unit]
-Description=Miraleaf collaborative LaTeX editor
+Description=Miraleaf paper subscriptions, reference management, and collaborative LaTeX writing
 After=network.target
 
 [Service]

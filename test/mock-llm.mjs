@@ -83,7 +83,8 @@ export async function startMockLlm() {
     const available = (request.tools ?? []).map(tool => tool.name)
     if (step?.fail) return { content: [], stop: 'end_turn', fail: step.fail, delay: step.delay }
     if (step) {
-      const name = available.find(candidate => candidate === step.tool || candidate.endsWith(`__${step.tool}`))
+      // Deliberately exercise server-side enforcement when a model invents a tool.
+      const name = step.unadvertised ? step.tool : available.find(candidate => candidate === step.tool || candidate.endsWith(`__${step.tool}`))
       if (!name) return { content: [{ type: 'text', text: `MOCK ERROR: tool ${step.tool} not offered (have: ${available.join(', ')})` }], stop: 'end_turn' }
       const call = { type: 'tool_use', id: `toolu_${requests.length}_${done}`, name, input: step.input ?? {} }
       return { content: script.quiet ? [call] : [{ type: 'text', text: `Calling ${step.tool}.` }, call], stop: 'tool_use', delay: step.delay }

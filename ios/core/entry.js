@@ -1,5 +1,8 @@
 import { flowDocument } from '../../shared/flowdoc.js'
+import { subscriptionClient } from '../../shared/subscription-client.js'
+import { parseReferences } from '../../shared/capture.js'
 import { createCollab } from './collab.js'
+import { aiBlocks } from './ai-reply.js'
 
 /**
  * What the iOS app runs in JavaScriptCore: the paper's files in, the flow of
@@ -12,6 +15,11 @@ import { createCollab } from './collab.js'
  */
 const collab = createCollab()
 globalThis.MiraleafCollab = { call: (name, args) => JSON.stringify(collab[name](...JSON.parse(args)) ?? null) }
+
+const research = { ...subscriptionClient, aiBlocks, parseReferences }
+globalThis.MiraleafResearch = {
+  call: (name, args) => JSON.stringify(research[name](...JSON.parse(args))),
+}
 
 globalThis.MiraleafCore = {
   flow(textsJson, main, optionsJson) {

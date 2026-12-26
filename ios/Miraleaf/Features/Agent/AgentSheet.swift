@@ -17,11 +17,18 @@ struct AgentPanel: View {
                     // Who answers: the server's model, or (without one) one's own agent taking the requests.
                     Chip(text: store.agentReady ? (store.agentModel ?? "AI") : String(localized: "Your agent"), tint: .accentColor)
                     if store.messages.isEmpty && store.requests.isEmpty {
-                        VStack(spacing: 10) {
-                            ClientIcon("agent", size: 34).foregroundStyle(Color.accentColor)
-                            Text("Ask about the paper").font(.ui(.subheadline)).foregroundStyle(Theme.ink3)
+                        VStack(spacing: 14) {
+                            ClientIcon("agent", size: 30).foregroundStyle(Color.accentColor)
+                                .frame(width: 62, height: 62).background(Theme.leafSoft, in: Circle())
+                            Text("Ask about the paper").font(.ui(.title3, .bold)).foregroundStyle(Theme.ink)
+                            if store.canEdit && draft.isEmpty && store.agentQuote == nil {
+                                VStack(spacing: 10) {
+                                    prompt(String(localized: "Summarize this paper"), icon: "text.alignleft")
+                                    prompt(String(localized: "Check the argument for gaps"), icon: "checklist")
+                                }.padding(.top, 6)
+                            }
                         }
-                        .frame(maxWidth: .infinity).padding(.top, 30)
+                        .frame(maxWidth: 440).frame(maxWidth: .infinity).padding(.top, 32)
                     }
                     ForEach(store.messages) { message in MessageView(message: message).id(message.id) }
                     ForEach(store.requests) { request in
@@ -45,15 +52,22 @@ struct AgentPanel: View {
             .onAppear { proxy.scrollTo("end") }
         }
         .safeAreaInset(edge: .bottom) { composer }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Clear conversation", systemImage: "trash", role: .destructive) { Task { try? await store.resetAgent() } }
-                } label: { Image(systemName: "ellipsis") }
-            }
-        }
         .errorAlert($error)
         .task { await store.loadAgent() }
+    }
+
+    private func prompt(_ text: String, icon: String) -> some View {
+        Button {
+            draft = text
+            focused = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                Text(text).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName: "arrow.up.left").foregroundStyle(Theme.ink3)
+            }.font(.ui(.subheadline, .medium)).card()
+        }.buttonStyle(TilePress())
     }
 
     private var composer: some View {
@@ -69,9 +83,9 @@ struct AgentPanel: View {
                     .lineLimit(1...5).focused($focused)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.line, lineWidth: 0.5))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.55) : Theme.line2, lineWidth: 1))
                 Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 35)).frame(width: 44, height: 44)
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending || store.agentBusy || !store.canEdit)
             }
@@ -100,7 +114,7 @@ struct MessageView: View {
             Text(message.content.text ?? "")
                 .font(.ui(.callout))
                 .padding(.horizontal, 13).padding(.vertical, 8)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
@@ -110,8 +124,7 @@ struct MessageView: View {
         case "error":
             Label(localized(serverMessage: message.content.text ?? ""), systemImage: "exclamationmark.circle").font(.ui(.footnote)).foregroundStyle(Theme.red)
         default:
-            Text(markdown(message.content.text ?? ""))
-                .font(.ui(.callout)).foregroundStyle(Theme.ink).textSelection(.enabled)
+            AIReply(message.content.text ?? "").foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 24)
         }
@@ -121,7 +134,4 @@ struct MessageView: View {
         name.replacingOccurrences(of: "mcp__miraleaf__", with: "").replacingOccurrences(of: "_", with: " ")
     }
 
-    private func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-    }
 }

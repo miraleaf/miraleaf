@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boot, client, waitFor } from './helpers.mjs'
@@ -200,7 +201,7 @@ test('what is asked of an agent outside the server, and what it answers, is in t
     assert.deepEqual(kept.filter(entry => entry.action !== 'called').map(entry => [entry.action, entry.text]), [['asked', 'Is the abstract too long?'], ['answered', 'It is 96 words: within most limits.']])
     assert.deepEqual(kept.filter(entry => entry.action === 'called').map(entry => entry.name), ['take_request', 'finish_request'])
     assert.equal(kept[0].person, 'Alice')
-    assert.match(kept.find(entry => entry.action === 'answered').tool, /Claude Code|Miraleaf SDK/)
+    assert.match(kept.find(entry => entry.action === 'answered').tool, /Claude Code|Miraleaf SDK|Codex/)
 
     /* Over MCP: a call that only reads, one that fails, one that writes — each is in the record under the client that made it. */
     const mcp = new Client({ name: 'claude-code', version: '9.9.9' })
@@ -208,7 +209,6 @@ test('what is asked of an agent outside the server, and what it answers, is in t
     assert.equal((await mcp.callTool({ name: 'read_file', arguments: { path: 'sections/method.tex', start_line: 1, end_line: 3 } })).isError ?? false, false)
     assert.equal((await mcp.callTool({ name: 'read_file', arguments: { path: 'no/such/file.tex' } })).isError, true)
     assert.equal((await mcp.callTool({ name: 'add_comment', arguments: { path: 'sections/method.tex', quote: 'masking ratio', text: 'Say why 0.75.' } })).isError ?? false, false)
-    await mcp.close()
     const viaMcp = (await entries()).slice(-4)
     assert.deepEqual(viaMcp.map(entry => [entry.action, entry.name, entry.ok]), [['called', 'read_file', true], ['called', 'read_file', false], ['called', 'add_comment', true], ['commented', undefined, undefined]])
     for (const entry of viaMcp) assert.match(entry.tool, /^Claude Code 9\.9\.9/)
@@ -219,6 +219,44 @@ test('what is asked of an agent outside the server, and what it answers, is in t
     assert.match(html, /Tools: [^<]*Claude Code 9\.9\.9/)
     assert.ok(html.includes('<code>read_file</code> <span class="todo">failed</span>'))
     assert.match(html, /\d+ tool calls by AI/)
+
+    const prompt = { event_id: 'external-1', turn_id: 'missing-answer', role: 'user', text: '  <script>no</script>' + '长'.repeat(21000) + ' END  ', usage: '检查术语', section: '方法' }
+    const result = await mcp.callTool({ name: 'record_ai_message', arguments: prompt })
+    await mcp.close()
+    assert.equal(result.isError ?? false, false, JSON.stringify(result.content).slice(0, 250))
+    assert.equal((await paper.recordAiMessage(prompt)).skipped, 1)
+    assert.equal((await entries()).at(-1).text, prompt.text)
+    assert.equal((await entries()).filter(e => e.name === 'record_ai_message').length, 0)
+    const endpoint = `/api/projects/${projectId}/ai-use/import`
+    const reply = { event_id: 'external-2', client: 'Other', role: 'assistant', text: '保留原词。', at: '2026-01-01T09:00:00+08:00' }
+    assert.equal((await alice.post(endpoint, { messages: [reply, { ...reply, text: 'conflict' }] })).status, 409)
+    assert.ok(!(await entries()).some(e => e.source === 'import'))
+    assert.equal((await alice.post(endpoint, { messages: [reply, reply] })).data.inserted, 1)
+    assert.equal((await entries()).find(e => e.source === 'import').at, '2026-01-01T01:00:00.000Z')
+    for (const kind of ['record', 'thesis', 'dossier']) {
+      const page = (await alice.get(`/api/projects/${projectId}/ai-use/record?format=html&kind=${kind}&language=zh`)).data.toString()
+      if (kind === 'thesis') assert.match(page, /1 轮仅有单侧记录/)
+      for (const token of ['&lt;script&gt;', '长 END', '检查术语', '保留原词。', '外部回传', '文件导入', 'Is the abstract too long?']) assert.ok(page.includes(token), token)
+    }
+    const viewer = client(app.base)
+    await viewer.register('viewer-messages@example.com', 'Viewer')
+    await viewer.post(`/api/invites/${(await alice.post(`/api/projects/${projectId}/invites`, { role: 'viewer' })).data.token}/accept`)
+    assert.equal((await viewer.post(endpoint, { messages: [reply] })).status, 403)
+    assert.ok(!(await viewer.get(`/api/projects/${projectId}/ai-use/record`)).data.entries.some(e => e.source))
+    const hook = (agent, event) => new Promise((resolve, reject) => {
+      const child = execFile(process.execPath, ['sdk/miraleaf.mjs', 'ai-hook', '--agent', agent, '--project', projectId, '--dir', process.cwd()], {
+        env: { ...process.env, MIRALEAF_TOKEN: paper.client.token, MIRALEAF_URL: app.base },
+      }, error => error ? reject(error) : resolve())
+      child.stdin.end(JSON.stringify({ cwd: process.cwd(), turn_id: 't1', session_id: 's', ...event }))
+    })
+    const question = { hook_event_name: 'UserPromptSubmit', prompt: '  exact prompt  ' }
+    for (const agent of ['codex', 'claude']) {
+      await hook(agent, { ...question, cwd: '/' })
+      await hook(agent, question)
+      await hook(agent, question)
+      await hook(agent, { hook_event_name: 'Stop', last_assistant_message: 'visible reply' })
+    }
+    assert.deepEqual((await entries()).filter(e => e.turnId === 't1').map(e => e.text), [question.prompt, 'visible reply', question.prompt, 'visible reply'])
   } finally { await app.stop() }
 })
 

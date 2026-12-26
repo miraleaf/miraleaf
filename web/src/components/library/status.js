@@ -12,8 +12,11 @@ export function citeStatus(item, target = 'plain') {
   return { ...issues, venue: issues.preprint ? (item.ids?.arxiv ? 'arXiv' : venue || 'preprint') : venue || item.publisher || '', year }
 }
 
+export const addedDate = item => item.originalAdded || item.folderImport?.sourceAdded || item.created || ''
+
 export const SORTS = {
-  added: (a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0),
+  added: (a, b) => addedDate(b).localeCompare(addedDate(a)),
+  date: (a, b) => (b.date ?? '').localeCompare(a.date ?? '') || a.title.localeCompare(b.title),
   year: (a, b) => (b.date ?? '').slice(0, 4).localeCompare((a.date ?? '').slice(0, 4)) || a.title.localeCompare(b.title),
   title: (a, b) => a.title.localeCompare(b.title),
   author: (a, b) => family(a).localeCompare(family(b)) || (a.date ?? '').localeCompare(b.date ?? ''),

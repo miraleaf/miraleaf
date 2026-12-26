@@ -1,10 +1,15 @@
+import { usage } from '../usage.js'
 import { Modal } from './Modal.jsx'
+import { AgentSetup } from './AgentSetup.jsx'
 import { useEffect, useState } from 'react'
+import { localizedPath } from '@shared/public-pages.js'
 import { BookOpen, Check, Copy, FileText, KeyRound, Plug, Trash2, X } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
+import { bridge } from '../desktop.js'
 
-const AGENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['mcp', 'MCP']]
+const AGENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'Gemini CLI'], ['mcp', 'MCP']]
+const endpoint = (origin, projectId) => origin + (projectId ? '/api/sdk/projects/' + projectId + '/mcp' : '/api/sdk/mcp')
 
 /**
  * What to paste where, for an agent and a way of connecting. `pdfs`: the
@@ -12,9 +17,14 @@ const AGENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['mcp', 'MCP']]
  * agent can also search and read the library's PDFs there.
  */
 export function connectSnippets({ agent, pdfs, origin, projectId, token, labels }) {
-  const url = `${origin}/api/sdk/projects/${projectId}/mcp`
+  const url = endpoint(origin, projectId)
   const fetchClient = { label: labels.terminal, code: `curl -fsSLO ${origin}/sdk/miraleaf.mjs` }
   const local = `MIRALEAF_URL=${origin} -e MIRALEAF_TOKEN=${token}`
+  if (agent === 'gemini') {
+    return pdfs
+      ? [fetchClient, { label: labels.terminal, code: `gemini mcp add --scope user -e ${local} miraleaf node "$PWD/miraleaf.mjs" mcp` }]
+      : [{ label: labels.terminal, code: `gemini mcp add --scope user --transport http --header "Authorization: Bearer ${token}" miraleaf ${url}` }]
+  }
   if (agent === 'claude') {
     return pdfs
       ? [fetchClient, { label: labels.terminal, code: `claude mcp add miraleaf -e ${local} -- node "$PWD/miraleaf.mjs" mcp` }]
@@ -32,14 +42,15 @@ export function connectSnippets({ agent, pdfs, origin, projectId, token, labels 
 
 /** Connecting by the address alone: the agent asks for a token itself and the person approves it in the browser (OAuth). */
 export function oauthSnippets({ agent, origin, projectId, labels }) {
-  const url = `${origin}/api/sdk/projects/${projectId}/mcp`
+  const url = endpoint(origin, projectId)
+  if (agent === 'gemini') return [{ label: labels.terminal, code: `gemini mcp add --scope user --transport http miraleaf ${url}` }]
   if (agent === 'claude') return [{ label: labels.terminal, code: `claude mcp add --transport http miraleaf ${url}` }]
   if (agent === 'codex') return [{ label: labels.terminal, code: `codex mcp add miraleaf --url ${url}\ncodex mcp login miraleaf` }]
   return [{ label: 'URL (OAuth)', code: url }]
 }
 
 /** Connect an agent of the person's own (Claude Code, Codex, any MCP client) to this project: a token, and what to paste. */
-export function ConnectAgent({ projectId, onClose }) {
+export function ConnectAgent({ projectId, desktopDownload, builtinReady, participants = [], onClose }) {
   const { t, lang } = useI18n()
   const [agent, setAgent] = useState('claude')
   const [pdfs, setPdfs] = useState(false)
@@ -48,10 +59,22 @@ export function ConnectAgent({ projectId, onClose }) {
   const [copied, setCopied] = useState(-1)
   const [error, setError] = useState('')
 
-  const load = () => get('/api/tokens').then(list => setTokens(list.filter(token => token.projectId === projectId && ['agent', 'full'].includes(token.scope)))).catch(() => {})
-  // A token shows as connected once the agent has called with it.
+  const load = () => get('/api/tokens').then(list => setTokens(list.filter(token => projectId
+    ? (token.scope === 'agent' && !token.projectId) || (token.projectId === projectId && ['agent', 'full'].includes(token.scope))
+    : !token.projectId && ['agent', 'full'].includes(token.scope)))).catch(() => {})
+  // Last use includes discovery. Only the project's live queue listeners can take assignments.
+  const listening = new Set(participants.map(agent => agent.id))
+  function projectStatus(token) {
+    if (listening.has(token.id)) return <strong>{t('agentReadyForTasks')}</strong>
+    if (!token.lastUsed) return <>{t('agentAuthorized')} · {t('agentAwaitingAccess')}</>
+    // 普通访问只能证明连接成功过。只有服务端确认本项目的监听后才能指派。
+    const recent = Date.now() - Date.parse(token.lastUsed) < 90_000
+    return <>{t(recent ? 'agentConnected' : 'agentPreviouslyConnected')} · {t('agentAwaitingQueue')}
+      <div>{t('agentLastUsed')} · {relativeTime(token.lastUsed, lang)}</div></>
+  }
   useEffect(() => {
     load()
+    usage('agent.setup','view')
     const timer = setInterval(load, 4000)
     return () => clearInterval(timer)
   }, [projectId])
@@ -72,34 +95,58 @@ export function ConnectAgent({ projectId, onClose }) {
       <div className="modal connect-agent" onClick={event => event.stopPropagation()}>
         <div className="row gap-s">
           <Plug size={16} /><span className="strong grow">{t('connectAgent')}</span>
-          <a className="ghost-link small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentGuide')}</a>
+          <a className="ghost-link small" href={localizedPath('/help/agents', lang)} target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentGuide')}</a>
           <button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button>
         </div>
+        {projectId && !bridge?.writing && <div className="small">
+          {lang === 'zh' ? '在桌面端的写作助手菜单选择 Codex、Claude Code 或 Gemini CLI，即可在论文旁对话并添加实验文件夹。' :
+            'Choose Codex, Claude Code or Gemini CLI in the desktop writing assistant menu to chat beside your paper and add experiment folders.'}
+          {desktopDownload && <> <a className="link" href={desktopDownload} target="_blank" rel="noreferrer">{t('getDesktop')} ↗</a></>}
+        </div>}
+        {projectId && builtinReady && <div className="small">{t('agentSetupIntro')}</div>}
+        <div className="muted small">{t(projectId ? 'agentAccessNote' : 'libAgentAccess')}</div>
         <div className="row gap wrap">
           <div className="segmented">
             {AGENTS.map(([key, label]) => <button key={key} className={agent === key ? 'on' : ''} onClick={() => { setAgent(key); setCopied(-1) }}>{label}</button>)}
           </div>
           <label className="check small"><input type="checkbox" checked={pdfs} onChange={event => { setPdfs(event.target.checked); setCopied(-1) }} /><FileText size={13} /> {t('agentLocalPdfs')}</label>
           <span className="grow" />
-          {!fresh && <button className="primary small" onClick={create}><KeyRound size={13} /> {t('agentNewToken')}</button>}
+          {!fresh && <button className={projectId && !pdfs ? 'ghost small' : 'primary small'} onClick={create}>
+            <KeyRound size={13} /> {t('agentNewToken')}
+          </button>}
         </div>
         {error && <div className="error-box small">{error}</div>}
-        {snippets.map((snippet, index) => (
-          <div key={`${agent}-${pdfs}-${index}`} className="connect-snippet">
-            <span className="muted small">{snippet.label}</span>
-            <pre>{snippet.code}</pre>
-            <button className="ghost tiny" title={t('copy')} onClick={() => { navigator.clipboard?.writeText(snippet.code); setCopied(index) }}>{copied === index ? <Check size={13} /> : <Copy size={13} />}</button>
+        {projectId ? <>
+          <AgentSetup key={`${agent}-${pdfs}-${fresh?.id}-${lang}`} agent={agent} name={AGENTS.find(([key]) => key === agent)[1]}
+            pdfs={pdfs} tokenMode={!!fresh} snippets={snippets} />
+          <div className="agent-stages small">
+            <strong>{t('agentConnectionStatus')}</strong>
+            <span>{t('agentAuthorized')} → {t('agentConnected')} → {t('agentReadyForTasks')}</span>
           </div>
-        ))}
+        </> : <>
+          {snippets.map((snippet, index) => (
+            <div key={`${agent}-${pdfs}-${index}`} className="connect-snippet">
+              <span className="muted small">{snippet.label}</span>
+              <pre>{snippet.code}</pre>
+              <button className="ghost tiny" title={t('copy')} onClick={() => { navigator.clipboard?.writeText(snippet.code); setCopied(index) }}>{copied === index ? <Check size={13} /> : <Copy size={13} />}</button>
+            </div>
+          ))}
+          <div className="muted small">{t('libAgentSetup')}</div>
+          <div className="connect-snippet">
+            <pre>{t('libAgentListen')}</pre>
+            <button className="ghost tiny" title={t('copy')} onClick={() => { navigator.clipboard?.writeText(t('libAgentListen')); setCopied(3) }}>{copied === 3 ? <Check size={13} /> : <Copy size={13} />}</button>
+          </div>
+        </>}
         {tokens.length > 0 && (
           <table className="mini-table">
             <tbody>
               {tokens.map(token => (
                 <tr key={token.id}>
-                  <td><span className={`status-dot ${token.lastUsed ? 'ok' : ''}`} /></td>
-                  <td>{token.name}</td>
-                  <td className="muted small">{token.lastUsed ? `${t('agentConnected')} · ${relativeTime(token.lastUsed, lang)}` : t('agentNotUsed')}</td>
-                  <td><button className="ghost tiny danger" title={t('agentRevoke')} onClick={async () => { await del(`/api/tokens/${token.id}`); if (fresh?.id === token.id) setFresh(null); load() }}><Trash2 size={13} /></button></td>
+                  <td><span className={`status-dot ${listening.has(token.id) ? 'ok' : ''}`} /></td>
+                  <td>{token.name}{projectId && !token.projectId && <div className="small muted">{t('agentAccountWide')}</div>}</td>
+                  <td className="muted small">{projectId && token.scope === 'agent' ? projectStatus(token) : listening.has(token.id) ? t('agentListening')
+                    : token.lastUsed ? `${t('agentLastUsed')} · ${relativeTime(token.lastUsed, lang)}` : t('agentNotUsed')}</td>
+                  <td>{(!projectId || token.projectId) && <button className="ghost tiny danger" title={t('agentRevoke')} onClick={async () => { await del(`/api/tokens/${token.id}`); if (fresh?.id === token.id) setFresh(null); load() }}><Trash2 size={13} /></button>}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,0 +1,25 @@
+.modal.minutes-reader { width: min(840px,96vw); height: min(92dvh,1080px); overflow: hidden; padding: 0; gap: 0; }
+.minutes-tools { display: flex; align-items: center; padding: 11px 16px; gap: 9px; flex: none; border-bottom: 1px solid var(--line); }
+.minutes-tools:last-child { border-top: 1px solid var(--line); border-bottom: 0; }
+.minutes-tools button { min-height: 33px; }
+.minutes-tools .segmented button.on { background: var(--leaf); }
+.minutes-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.minutes-body textarea { height: 100%; padding: 24px; border: 0; resize: none; line-height: 1.75; font: 14px/1.8 var(--mono); }
+.minutes-record { font-size: 15px; padding: 12px 6%; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.minutes-record mark { background: var(--amber-soft); color: var(--ink); }
+.library-detail button.minutes-open { background: var(--leaf-soft); color: var(--leaf); border-color: transparent; padding: 10px; }
+.mn-print { display: none; }
+@media (max-width: 580px) {
+  .modal.minutes-reader { width: 100vw; height: 100dvh; border-radius: 0; }
+  .minutes-tools { gap: 4px; padding: 8px; flex-wrap: wrap; }
+  .minutes-tools .segmented button { padding: 5px 7px; }
+  .minutes-tools button { font-size: 12px; padding: 5px 7px; min-height: 36px; }
+  .minutes-body textarea { font-size: 16px; }
+}
+@media print {
+  html:has(.mn-print), body:has(.mn-print) { height: auto !important; overflow: visible !important; background: white !important; margin: 0; }
+  body:has(.mn-print) > :not(.mn-print), body:has(.mn-print) dialog::backdrop { display: none !important; }
+  /* macOS Chromium 可能把苹方里的汉字映射到同形部首，影响复制和搜索。 */
+  .mn-print { --sans: 'Instrument Sans Variable', 'Instrument Sans', 'Arial Unicode MS', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; display: block; page: minutes; }
+  @page minutes { size: A4; margin: 17mm 17mm 18mm; }
+}

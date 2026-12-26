@@ -131,9 +131,54 @@ struct QuoteView: View {
 
     var body: some View {
         Text(text.replacingOccurrences(of: "\n", with: " "))
-            .font(Theme.display(15.5, italic: true)).foregroundStyle(Theme.ink2).lineLimit(lines)
+            .font(.ui(.subheadline)).lineSpacing(3).foregroundStyle(Theme.ink2).lineLimit(lines)
             .padding(.leading, 10)
             .overlay(alignment: .leading) { Capsule().fill(Theme.amber).frame(width: 3) }
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SuggestionSheet: View {
+    let target: EditTarget
+    let store: PaperStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var reason = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                QuoteView(text: target.original)
+                TextEditor(text: $draft).scrollContentBackground(.hidden).card()
+                TextField("Reason (optional)", text: $reason, axis: .vertical).lineLimit(1...3).textFieldStyle(.roundedBorder)
+            }
+            .padding().background(Theme.paper)
+            .navigationTitle("Suggest").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Submit for review") {
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do {
+                                let range = NSRange(location: target.start, length: target.end - target.start)
+                                let proposed = (target.base as NSString).replacingCharacters(in: range, with: draft)
+                                try await store.api.raw("POST", "/api/projects/\(store.projectId)/proposals",
+                                    json: ["fileId": target.fileId, "base": target.base, "proposed": proposed, "rationale": reason])
+                                await store.loadProposals()
+                                store.selected = nil
+                                dismiss()
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }.disabled(draft == target.original || busy)
+                }
+            }
+            .disabled(busy).interactiveDismissDisabled(busy)
+            .onAppear { draft = target.original }
+            .errorAlert($error)
+        }
     }
 }

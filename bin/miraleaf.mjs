@@ -219,20 +219,23 @@ async function user(argv) {
     },
   })
   if (!values.email || !values.password) {
-    console.log('Usage: miraleaf user --email E --password P [--name N] [--admin]\n  Creates the user, or resets the password if it exists. Uses MIRALEAF_DATA_DIR.')
+    console.log('Usage: miraleaf user --email E --password P [--name N] [--admin]\n  Creates a user or resets an existing password (8–200 characters). Resets revoke sessions and access tokens. Uses MIRALEAF_DATA_DIR.')
     process.exit(1)
   }
   const { loadDotEnv, readConfig } = await import('../lib/config.mjs')
   const { openStore } = await import('../lib/store.mjs')
-  const { hashPassword } = await import('../lib/auth.mjs')
+  const { hashPassword, invalidateSessions } = await import('../lib/auth.mjs')
+  const { email: emailSchema, password: passwordSchema, parse } = await import('../lib/model.mjs')
+  const email = parse(emailSchema, values.email.trim())
+  const hash = await hashPassword(parse(passwordSchema, values.password))
   loadDotEnv()
   const sql = openStore(readConfig().dataDir)
-  const email = values.email.toLowerCase()
-  const hash = await hashPassword(values.password)
   const existing = sql.get('SELECT id FROM users WHERE email=?', email)
   if (existing) {
-    sql.run('UPDATE users SET password=?, is_admin=MAX(is_admin, ?) WHERE id=?', hash, values.admin ? 1 : 0, existing.id)
-    sql.run('DELETE FROM sessions WHERE user_id=?', existing.id)
+    sql.transaction(() => {
+      sql.run('UPDATE users SET password=?, is_admin=MAX(is_admin, ?) WHERE id=?', hash, values.admin ? 1 : 0, existing.id)
+      invalidateSessions(sql, existing.id, { revokeTokens: true })
+    })
     console.log(`updated ${email}`)
   } else {
     sql.addUser({ email, name: values.name ?? email.split('@')[0], password: hash, isAdmin: values.admin, verified: true })

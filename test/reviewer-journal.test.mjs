@@ -154,7 +154,7 @@ const script = decision => ({
     { tool: 'project_overview' },
     { tool: 'read_file', input: { path: 'sections/experiments.tex' } },
     { tool: 'review_comment', input: { path: 'sections/experiments.tex', quote: 'Masked pretraining improves', severity: 'major', category: 'methods', text: 'One split, no variance.', suggestion: 'Report seeds and an interval.', needs_experiment: true } },
-    { tool: 'propose_edit', input: { path: 'sections/method.tex', rationale: 'x', edits: [{ old_text: 'We use', new_text: 'We adopt' }] } },
+    { tool: 'propose_edit', unadvertised: true, input: { path: 'sections/method.tex', rationale: 'x', edits: [{ old_text: 'We use', new_text: 'We adopt' }] } },
     // Filed the conference way first: refused, then filed as a journal report.
     { tool: 'submit_review', input: { ...report, scores: { ...report.scores, rating: 5 } } },
     { tool: 'submit_review', input: { ...report, decision, actions: [{ priority: 'must', text: 'Report variance over seeds (R1).', needs_experiment: true }, { priority: 'could', text: 'Shorten Section 2 (R3).' }] } },
@@ -190,6 +190,8 @@ test('a journal round with the built-in agent: three referees file decisions, th
 
     // Every role ran with the journal methodology of the field, none with the conference one.
     const systems = llm.requests.map(request => request.body.system)
+    assert.ok(llm.requests.every(({ body }) => !body.tools.some(tool => tool.name === 'propose_edit')))
+    assert.ok(llm.requests.some(({ body }) => JSON.stringify(body.messages).includes('propose_edit is not available to reviewers')))
     assert.ok(systems.every(system => COMMON_MARK.test(system) && /Field supplement: economics, finance and quantitative social science/.test(system) && !CONFERENCE_MARK.test(system)))
     assert.ok(systems.some(system => system.includes('You are Referee 2, a senior economist')) && systems.some(system => system.startsWith('You are the handling editor')))
     assert.ok(llm.requests.some(request => JSON.stringify(request.body.messages).includes('<reviews>') && JSON.stringify(request.body.messages).includes('major_revision')), 'the editor is given the referees\' decisions')

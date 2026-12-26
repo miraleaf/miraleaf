@@ -8,7 +8,7 @@ COPYFILE_DISABLE=1 tar --format=ustar -cf - --exclude=node_modules --exclude=.DS
   LICENSE extension/*.{js,mjs,html,css,json} extension/icons extension/_locales \
   package.json package-lock.json vite.config.mjs docs/THIRD_PARTY_NOTICES.md \
   agent lib sdk shared templates web/src web/public web/index.html \
-  e2e/*.mjs test/mock-llm.mjs |
+  e2e/*.mjs test/mock-llm.mjs test/helpers.mjs |
   docker run --rm --init -i --shm-size=1g -e CI=1 -w /app \
     "mcr.microsoft.com/playwright:v${version}-noble" \
     sh -ec 'tar -xf - && npm ci --no-fund --no-audit && npm run test:e2e -- "$@"' sh "$@"

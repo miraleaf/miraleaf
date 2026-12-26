@@ -1,6 +1,8 @@
+import { usage } from '../usage.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BookMarked, Check, FileDown, Library as LibraryIcon, Link2, Loader2, Quote, RefreshCw, Search, Settings2, ShieldCheck, X } from 'lucide-react'
-import { get, post, put } from '../api.js'
+import { get, post, put, watchAccount } from '../api.js'
+import { DesktopWindowButton } from './DesktopWindowButton.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import { bridge } from '../desktop.js'
@@ -61,17 +63,30 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
   const audited = useMemo(() => new Map((audit?.entries ?? []).map(entry => [`${entry.file}:${entry.key}`, entry])), [audit])
   const auditCall = async (path, body) => { try { setAudit(await post(`/api/projects/${projectId}/bibliography/audit${path}`, body)) } catch (problem) { setError(problem.message) } }
   useEffect(() => {
-    get('/api/library').then(data => {
+    let request = 0
+    const load = async () => {
+      const ticket = ++request
+      const data = await get('/api/library')
+      if (ticket !== request) return
       setCollections(data.collections)
       setCollection(value => data.collections.some(entry => entry.id === value) ? value : data.personal)
-    }).catch(problem => setError(problem.message))
+    }
+    const refresh = () => load().catch(problem => setError(problem.message))
+    refresh()
+    // 另一窗口刚收藏的论文应当可以直接引用，保留当前搜索词和页码。
+    const stop = bridge?.multiWindow && watchAccount(['library'], refresh)
+    return () => { request++; if (stop) stop() }
   }, [])
   useEffect(() => {
     if (!collection) return
+    let active = true
     remember(`miraleaf.refs.collection.${projectId}`, collection)
-    setItems(null)
-    get(`/api/library/collections/${collection}/items`).then(list => setItems(list.filter(item => item.kind !== 'concept'))).catch(problem => setError(problem.message))
-  }, [collection, projectId])
+    get(`/api/library/collections/${collection}/items`).then(list => {
+      if (active) setItems(list.filter(item => item.kind !== 'concept'))
+    }).catch(problem => { if (active) setError(problem.message) })
+    return () => { active = false }
+  }, [collection, collections, projectId])
+  useEffect(() => setItems(null), [collection])
   useEffect(() => remember('miraleaf.refs.tab', tab), [tab])
   useEffect(() => remember('miraleaf.refs.command', command), [command])
 
@@ -127,6 +142,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
     if (busy[item.id]) return
     const place = key => {
       const state = onCite(citeCommand(key, { command, pages: pages[item.id] ?? '', target: bib?.target }), { save: !entry })
+      if (state === 'inserted') usage('writing.cite')
       say(t(state === 'armed' ? 'refsArmed' : state === 'copied' ? 'refsCopied' : 'refsInserted'))
     }
     if (entry) return place(entry.key)
@@ -134,7 +150,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
     // A lookup can take seconds. Never insert into a different selection when it finishes.
     const start = citationPosition()
     const result = await importItem(item)
-    if (!result || !position.current) return
+    if (!result || !position.current) { usage('writing.cite','error'); return }
     if (position.current() !== start) return note(item.id, 'warn', t('refsCaretMoved'))
     place(result.key)
   }
@@ -215,7 +231,9 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
       {tab === 'library' ? (
         <div className="panel-scroll refs-list">
           {items === null && <div className="muted small refs-empty"><Loader2 size={13} className="spin" /></div>}
-          {items?.length === 0 && <div className="muted small refs-empty">{t('refsEmpty')} · <button className="link small" onClick={() => navigate('/library')}>{t('refsOpenLibrary')}</button></div>}
+          {items?.length === 0 && <div className="muted small refs-empty">{t('refsEmpty')} · {bridge?.multiWindow
+            ? <a className="link small" href="/library" target="_blank" rel="noopener noreferrer">{t('desktopLibraryWindow')}</a>
+            : <button className="link small" onClick={() => navigate('/library')}>{t('refsOpenLibrary')}</button>}</div>}
           {items?.length > 0 && shown.length === 0 && <div className="muted small refs-empty">{t('refsNoMatch')}</div>}
           {shown.slice(0, 200).map(item => {
             const entry = entryOf(item)
@@ -231,6 +249,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
                   {entry && <span className="refs-tag ok" title={entry.file}><Check size={10} />{entry.key}{entry.cited ? ` ×${entry.cited}` : ''}</span>}
                   <span className="grow" />
                   {busy[item.id] && <Loader2 size={13} className="spin muted" />}
+                  <DesktopWindowButton href={`/library/read/${item.id}`} label="desktopReadWindow" name={item.title} className="tiny">{t('libRead')}</DesktopWindowButton>
                   {/* A page for the citation: always at hand for a book, on the way for anything else. */}
                   {canEdit && <input className={`tiny refs-pages ${book || pages[item.id] ? 'shown' : ''}`} value={pages[item.id] ?? ''} placeholder={book ? '33-35' : 'p.'} title={t('refsPages')} aria-label={t('refsPages')} onChange={event => setPages(old => ({ ...old, [item.id]: event.target.value }))}
                     onKeyDown={event => { if (event.key === 'Enter') cite(item, entry) }} />}

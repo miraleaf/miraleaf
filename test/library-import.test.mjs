@@ -469,7 +469,7 @@ test('library: importing files — dedupe, roles, books in BibTeX', async () => 
     const friend = client(app.base)
     await friend.register('friend@example.com', 'Friend')
     const { data: { personal } } = await owner.get('/api/library')
-    const send = (who, collection, text, filename) => who.post(`/api/library/collections/${collection}/import`, { text, filename })
+    const send = (who, collection, text, filename) => who.post('/api/sdk/tools/library_import_references', { collection_id: collection, text, filename })
     const list = async collection => (await owner.get(`/api/library/collections/${collection}/items`)).data
 
     // Saved earlier from its DOI page, with a note: the import completes it and keeps what was written.
@@ -491,7 +491,7 @@ test('library: importing files — dedupe, roles, books in BibTeX', async () => 
     assert.deepEqual([result.data.added, result.data.existing], [0, 1], 'the same DOI from Crossref')
     assert.equal((await list(personal)).length, 4)
 
-    // Every format through the one route.
+    // Every format through the same tool.
     const { data: { id: shelf } } = await owner.post('/api/library/collections', { name: 'Shelf' })
     for (const [text, name, format, added] of [[fixture('cnki.enw'), 'CNKI-20231010.txt', 'endnote', 5], [ENDNOTE_XML, 'library.xml', 'endnote-xml', 3], [fixture('pubmed.nbib'), 'pubmed-99017442.nbib', 'medline', 1], [BIBTEX, 'refs.bib', 'bibtex', 5], [fixture('springer-chapter.ris'), 'chapter.ris', 'ris', 0]]) {
       result = await send(owner, shelf, text, name)
@@ -518,7 +518,7 @@ test('library: importing files — dedupe, roles, books in BibTeX', async () => 
     assert.match(bib, /@inproceedings\{brandao2017translation,[\s\S]*?booktitle = \{Advances in Neural Information Processing Systems 30\},\n {2}year = \{2017\},\n {2}pages = \{4410--4421\},\n {2}eprint = \{1706\.90417\}/)
     assert.match(bib, /@article\{[^,]+,\n {2}title = \{Layered inference\},[\s\S]*?journal = \{Nature\},\n {2}year = \{2015\},\n {2}volume = \{519\},\n {2}number = \{7541\},\n {2}pages = \{412--20\},\n {2}doi = \{10\.5555\/nature99539\},\n {2}pmid = \{99017442\}/)
 
-    // What is not such a file is refused whole; a viewer cannot import; the clipper's token can.
+    // What is not such a file is refused whole; a viewer and a clipper token cannot import through the agent tool.
     assert.equal((await send(owner, shelf, 'Dear all,\nplease find the minutes attached.', 'minutes.txt')).status, 400)
     assert.equal((await send(owner, shelf, '', 'empty.ris')).status, 400)
     await owner.post(`/api/library/collections/${shelf}/members`, { email: 'friend@example.com', role: 'viewer' })
@@ -528,7 +528,11 @@ test('library: importing files — dedupe, roles, books in BibTeX', async () => 
     assert.deepEqual([(result = await send(friend, shelf, fixture('pubmed.nbib'), 'x.nbib')).status, result.data.existing], [200, 2])
     const { data: { token } } = await owner.post('/api/tokens', { name: 'clipper', scope: 'library' })
     const bearer = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
-    assert.equal((await real(`${app.base}/api/library/collections/${shelf}/import`, { method: 'POST', headers: bearer, body: JSON.stringify({ text: fixture('pubmed.nbib') }) })).status, 200)
+    const sdkImport = `${app.base}/api/sdk/tools/library_import_references`
+    const input = JSON.stringify({ collection_id: shelf, text: fixture('pubmed.nbib') })
+    assert.equal((await real(sdkImport, { method: 'POST', headers: bearer, body: input })).status, 403)
+    const { data: { token: agent } } = await owner.post('/api/tokens', { name: 'external importer', scope: 'agent' })
+    assert.equal((await real(sdkImport, { method: 'POST', headers: { ...bearer, authorization: `Bearer ${agent}` }, body: input })).status, 200)
     const { data: { token: ontology } } = await owner.post('/api/tokens', { name: 'runs', scope: 'ontology' })
     assert.equal((await real(`${app.base}/api/library/lookup`, { method: 'POST', headers: { ...bearer, authorization: `Bearer ${ontology}` }, body: '{"pmid":"99017442"}' })).status, 403)
 

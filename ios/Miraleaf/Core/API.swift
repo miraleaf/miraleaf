@@ -57,9 +57,14 @@ final class API: @unchecked Sendable {
         return components.url!
     }
 
-    private func request(_ method: String, _ path: String, json: Any? = nil, body: Data? = nil, contentType: String? = nil) throws -> URLRequest {
+    private func request(_ method: String, _ path: String, json: Any? = nil, body: Data? = nil, contentType: String? = nil, timeout: TimeInterval? = nil) throws -> URLRequest {
         var request = URLRequest(url: url(path))
         request.httpMethod = method
+        // A look-up or document import may wait for several sources. Keep ordinary navigation responsive.
+        if let timeout { request.timeoutInterval = timeout }
+        else if method == "POST" && ["/subscriptions/adjust", "/published", "/import", "/figure", "/captures/minutes"].contains(where: { path.hasSuffix($0) }) {
+            request.timeoutInterval = 180
+        }
         if let json {
             request.httpBody = try JSONSerialization.data(withJSONObject: json)
             request.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -73,14 +78,32 @@ final class API: @unchecked Sendable {
 
     @discardableResult
     func raw(_ method: String, _ path: String, json: Any? = nil) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: try request(method, path, json: json))
+        try await perform(request(method, path, json: json))
+    }
+
+    /// A path may contain spaces, &, +, non-ASCII text and #. Encode it as a single query value.
+    func upload<T: Decodable>(_ path: String, query: String, name: String, bytes: Data) async throws -> T {
+        let value = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        var upload = try request("POST", "\(path)?\(query)=\(value)", body: bytes)
+        upload.setValue("*", forHTTPHeaderField: "If-None-Match")
+        return try JSONDecoder().decode(T.self, from: try await perform(upload).0)
+    }
+
+    /// 捕获文件分块上传，单次请求只在内存中保留一个密文分块。
+    func capturePart<T: Decodable>(_ path: String, bytes: Data) async throws -> T {
+        let data = try await perform(request("PUT", path, body: bytes)).0
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError(status: 0, message: "No answer") }
         guard (200..<300).contains(http.statusCode) else {
             let text = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
             throw APIError(status: http.statusCode, message: localized(serverMessage: text ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)))
         }
         // Signing in, signing up and changing the password start a session: its token comes in the answer.
-        if method != "GET", let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let token = object["csrf"] as? String { csrf = token }
+        if request.httpMethod != "GET", let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let token = object["csrf"] as? String { csrf = token }
         return (data, http)
     }
 
@@ -89,8 +112,8 @@ final class API: @unchecked Sendable {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    func send<T: Decodable>(_ method: String, _ path: String, _ json: Any = [String: Any]()) async throws -> T {
-        let (data, _) = try await raw(method, path, json: json)
+    func send<T: Decodable>(_ method: String, _ path: String, _ json: Any = [String: Any](), timeout: TimeInterval? = nil) async throws -> T {
+        let (data, _) = try await perform(request(method, path, json: json, timeout: timeout))
         return try JSONDecoder().decode(T.self, from: data)
     }
 
@@ -126,4 +149,53 @@ enum Dates {
         if abs(date.timeIntervalSinceNow) < 60 { return String(localized: "now") }
         return relative.localizedString(for: date, relativeTo: Date())
     }
+}
+
+extension API {
+    /// 粘贴的邀请链接只用于同一实例。请求始终发给当前登录的服务器。
+    func shareToken(_ raw: String, route: String) -> String? {
+        guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme?.lowercased() == base.scheme?.lowercased(),
+              url.host?.lowercased() == base.host?.lowercased(),
+              url.port == base.port, url.user == nil, url.password == nil,
+              url.pathComponents.count == 3, url.pathComponents[1] == route,
+              url.lastPathComponent.range(of: #"^[A-Za-z0-9_-]{32}$"#, options: .regularExpression) != nil else { return nil }
+        return url.lastPathComponent
+    }
+
+    /// Check again for older servers too. Current servers also check If-None-Match at creation.
+    @discardableResult
+    func createFile(project: String, name: String, bytes: Data) async throws -> Created {
+        let path = "/api/projects/\(project)"
+        let latest: ProjectDetail = try await get(path)
+        guard !latest.files.contains(where: { $0.path.caseInsensitiveCompare(name) == .orderedSame }) else {
+            throw APIError(status: 412, message: String(localized: "File already exists. Choose another name."))
+        }
+        return try await upload(path + "/files", query: "path", name: name, bytes: bytes)
+    }
+
+    func importReference(project: String, item: String) async throws -> String {
+        struct Imported: Decodable {
+            struct Entry: Decodable { let key: String }
+            let results: [Entry]
+        }
+        let imported: Imported = try await send("POST", "/api/projects/\(project)/bibliography/import", ["itemIds": [item], "lookup": false] as [String: Any])
+        guard let key = imported.results.first?.key, !key.isEmpty else { throw APIError(status: 0, message: String(localized: "No citation key")) }
+        return key
+    }
+}
+
+/// A Files picker grants access for the duration of this read. Do not retain external URLs.
+func readPickedFile(_ url: URL, limit: Int) async throws -> Data {
+    try await Task.detached(priority: .userInitiated) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard try handle.seekToEnd() <= limit else { throw APIError(status: 413, message: String(localized: "File too large")) }
+        try handle.seek(toOffset: 0)
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw APIError(status: 413, message: String(localized: "File too large")) }
+        return data
+    }.value
 }

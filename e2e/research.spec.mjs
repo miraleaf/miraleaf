@@ -247,29 +247,30 @@ test('a real read-only invitation opens the shared paper without editing control
   } finally { await reader.close() }
 })
 
-const records = {
-  name: 'kites.bib', mimeType: 'text/plain',
-  buffer: Buffer.from('@article{flock,title={Wind tunnel fin shapes},author={Lake, Tim},year={2025},journal={Kite reports}}\n@article{craft,title={Card wing designs},author={Sky, Panda},year={2026},journal={Card designs}}'),
-}
+const records = '@article{flock,title={Wind tunnel fin shapes},author={Lake, Tim},year={2025},journal={Kite reports}}\n@article{craft,title={Card wing designs},author={Sky, Panda},year={2026},journal={Card designs}}'
 
-test('import and compare references, switch items without losing notes, save on mobile, cite in Visual and check the ZIP', async ({ page }) => {
+test('read references imported by an agent, open the paper map, switch items without losing notes, save on mobile, cite in Visual and check the ZIP', async ({ page }) => {
   await page.goto('/library')
-  const file = page.locator('.library-import-file')
-  await file.setInputFiles(records)
+  const { csrf: importCsrf } = await (await page.request.get('/api/me')).json()
+  const importRecords = () => page.request.post('/api/sdk/tools/library_import_references', {
+    headers: { 'x-csrf-token': importCsrf }, data: { filename: 'kites.bib', text: records },
+  })
+  const imported = await importRecords()
+  expect(imported.ok()).toBeTruthy()
+  expect((await imported.json()).added).toBe(2)
   const rows = page.locator('.lib-row[data-id]')
   await expect(rows).toHaveCount(2)
-  await file.setInputFiles(records)
-  await expect(page.getByText(/0 added.*2 already/)).toBeVisible()
+  const repeated = await importRecords()
+  expect(await repeated.json()).toMatchObject({ added: 0, existing: 2 })
+  await page.reload()
+  await expect(page.locator('.library-import-file')).toHaveCount(0)
   await expect(rows).toHaveCount(2)
-  await page.locator('[title="Comparison table"]').click()
+  await expect(page.locator('.library-view-actions .segmented button')).toHaveCount(2)
+  await page.locator('[title="Paper map"]').click()
   await page.setViewportSize(phone)
-  await expect(page.locator('.aspect-table tbody tr')).toHaveCount(2)
-  expect(await page.locator('.aspect-table-head span').first().evaluate(el => el.clientWidth)).toBeGreaterThan(220)
-  const csv = await download(page, button(page, 'CSV'))
-  expect(csv.toString()).toContain('Card wing designs')
-  expect(csv.toString()).toContain('Wind tunnel fin shapes')
+  await expect(page.locator('.paper-map')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 880 })
-  await page.locator('.library-filter .segmented button').first().click()
+  await page.locator('.library-view-actions .segmented button').first().click()
   const item = title => button(page, title)
   await item('Card wing designs').click()
   const note = page.locator('.library-detail textarea[rows="4"]')
@@ -372,6 +373,7 @@ test('recover from a broken PDF, annotate a local page, ask while drafting, and 
   if (printer !== browser) await printer.close()
   await page.goto('/library')
   await page.setViewportSize(phone)
+  await page.locator('.library-add-trigger').click()
   await page.locator('.library-add input').fill('A short study of folded wings in a wind tunnel')
   await page.locator('.library-add input').press('Enter')
   await button(page, 'Read').click()
@@ -382,9 +384,11 @@ test('recover from a broken PDF, annotate a local page, ask while drafting, and 
   await file.setInputFiles({ name: 'wings.pdf', mimeType: 'application/pdf', buffer: pdf })
   const word = page.locator('.reader-pdf-page .textLayer span').filter({ hasText: 'Stability' }).first()
   await expect(word).toBeVisible()
-  await word.dblclick({ position: { x: 8, y: 4 } })
+  await expect(page.locator('.reader-side')).toBeHidden()
   await button(page, 'Highlight').click({ timeout: 6000 })
+  await word.dblclick({ position: { x: 8, y: 4 } })
   await expect(page.locator('.reader-mark').first()).toBeVisible()
+  await button(page, 'Show reading tools').click()
   await expect(page.locator('.reader-side')).toBeInViewport()
   for (const selector of ['.reader', '.reader-side', '.reader-input']) {
     expect(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)

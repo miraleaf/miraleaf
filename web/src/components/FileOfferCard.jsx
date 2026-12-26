@@ -1,3 +1,4 @@
+import { AiReply } from './AiReply.jsx'
 import { useEffect, useState } from 'react'
 import { Check, FileImage, FileText, X } from 'lucide-react'
 import { get, post } from '../api.js'
@@ -38,7 +39,7 @@ export function FileOfferCard({ projectId, offer, canEdit }) {
           </>
         )}
       </div>
-      {offer.rationale && <p className="review-rationale small">{offer.rationale}</p>}
+      {offer.rationale && <AiReply className="review-rationale small">{offer.rationale}</AiReply>}
       {error && <div className="error-box small">{error}</div>}
       {IMAGE.test(offer.type) ? (
         <div className="file-sides">

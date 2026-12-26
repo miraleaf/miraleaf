@@ -1,0 +1,119 @@
+/* 订阅示例沿用其他演示的 1080 / 660 两种舞台宽度。 */
+.lp-feed { height: 100%; display: flex; flex-direction: column; container-type: inline-size; background: var(--card); font-size: 15px; line-height: 1.45; }
+.lp-feed .lp-bar { flex: none; }
+.lp-feed h3, .lp-feed h4, .lp-feed p, .lp-feed figure { margin: 0; }
+
+.lp-research-action, .lp-research-save { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; padding: 7px 12px; border-radius: 7px; font-weight: 550; white-space: nowrap; }
+.lp-research-action { color: #fff; background: var(--leaf); }
+.lp-research-save, .lp-research-action[data-done=true] { color: var(--leaf); background: var(--leaf-soft); }
+.lp-research-save[data-done=true], .lp-research-action[data-done=true] { animation: lp-pop .25s; }
+
+/* 对应订阅页的对话框和可确认的定时方案。 */
+.lp-research-plan { width: min(740px, calc(100% - 44px)); margin: auto; display: grid; gap: 13px; }
+.lp-research-invite { text-align: center; margin-bottom: 10px; }
+.lp-research-invite > span { display: inline-flex; padding: 12px; color: var(--leaf); background: var(--leaf-soft); border-radius: 12px; }
+.lp-research-invite h3 { margin: 14px 0 6px; font-size: 29px; line-height: 1.25; }
+.lp-research-invite p, .lp-research-answer { color: var(--ink-2); }
+.lp-research-compose { display: flex; align-items: end; gap: 12px; min-height: 76px; padding: 11px; border: 1px solid var(--line-2); border-radius: 13px; box-shadow: var(--shadow); }
+.lp-research-compose > :first-child { flex: 1; min-width: 0; align-self: stretch; padding: 6px; color: var(--ink-2); }
+.lp-research-compose .lp-caret { margin-inline-start: 2px; }
+.lp-research-message { justify-self: end; max-width: 85%; padding: 10px 16px; border-radius: 12px 12px 3px 12px; background: var(--leaf-soft); color: var(--ink); animation: lp-fade .22s; }
+.lp-research-answer { display: flex; align-items: center; gap: 8px; }
+.lp-research-plan-card { border: 1px solid var(--line-2); border-radius: 13px; padding: 16px 19px; animation: lp-fade .22s; }
+.lp-research-plan-card :is(header, footer) { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lp-research-plan-card header > span { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--leaf); }
+.lp-research-plan-card small { color: var(--ink-2); }
+.lp-research-plan-card h3 { margin: 10px 0 12px; font-size: 24px; }
+.lp-research-plan-card dl { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: 8px 22px; margin: 0 0 14px; }
+.lp-research-plan-card dt { color: var(--ink-2); }
+.lp-research-plan-card dd { margin: 0; font-variant-numeric: tabular-nums; }
+.lp-research-sources { display: flex; gap: 6px; }
+.lp-research-sources span { padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.lp-research-plan-card footer { padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* 与订阅收件箱相同，简报按天分组，打开论文后左侧缩成列表。 */
+.lp-research-topics { display: flex; align-items: center; gap: 10px; flex: none; min-height: 56px; padding: 8px 22px; border-bottom: 1px solid var(--line); }
+.lp-research-topics strong { display: flex; align-items: center; gap: 6px; flex: none; }
+.lp-research-search { display: flex; align-items: center; gap: 7px; width: 330px; min-width: 0; padding: 8px 10px; border-radius: 7px; background: var(--paper); color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.lp-research-search svg { flex: none; }
+.lp-research-search span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lp-research-filter { flex: none; display: inline-flex; padding: 7px; border-radius: 7px; color: var(--ink-2); }
+.lp-research-filter.on { color: var(--leaf); background: var(--leaf-soft); }
+.lp-research-topics .lp-research-action { margin-left: auto; }
+.lp-research-brief { flex: 1; overflow: hidden; padding: 0 24px; }
+.lp-research-day { display: flex; align-items: center; gap: 14px; padding: 17px 0 7px; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.lp-research-day::before, .lp-research-day::after { content: ''; height: 1px; flex: 1; background: var(--line-2); }
+.lp-research-row { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: 24px; padding: 18px 0; }
+.lp-research-row.secondary { display: block; border-top: 1px solid var(--line); }
+.lp-research-figure { display: grid; place-items: center; min-height: 187px; padding: 15px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.lp-feed .lp-research-byline { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--ink-3); font-size: 13px; }
+.lp-research-byline b { color: var(--leaf); font-weight: 600; }
+.lp-research-row h3 { margin: 7px 0 8px; font-size: 23px; line-height: 1.23; }
+.lp-research-reason { color: var(--ink-2); }
+.lp-research-reason strong { color: var(--ink); }
+.lp-research-brief-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; color: var(--ink-2); }
+.lp-research-brief-tools .lp-research-save { margin-left: auto; }
+
+.lp-research-reader { flex: 1; display: flex; min-height: 0; overflow: hidden; animation: lp-fade .22s; }
+.lp-research-list { width: 275px; flex: none; border-right: 1px solid var(--line-2); }
+.lp-research-list .lp-research-day { padding: 15px 12px 7px; gap: 8px; }
+.lp-research-list > div:not(:first-child) { padding: 13px 14px; border-bottom: 1px solid var(--line); }
+.lp-research-list > .on { background: var(--leaf-soft); box-shadow: inset 3px 0 var(--leaf); }
+.lp-research-list strong, .lp-research-list small { display: block; }
+.lp-research-list small { color: var(--ink-2); margin-top: 5px; }
+.lp-research-document { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lp-research-doc-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 47px; padding: 5px 13px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+.lp-research-doc-bar > span:not(.lp-research-save) { padding: 4px 7px; white-space: nowrap; }
+.lp-research-doc-bar .lp-research-back { display: inline-flex; align-items: center; gap: 5px; color: var(--leaf); }
+.lp-research-doc-bar .on { color: var(--leaf); background: var(--leaf-soft); border-radius: 6px; }
+.lp-research-doc-bar > svg { margin-left: auto; flex: none; }
+.lp-research-abstract { overflow: hidden; padding: 30px 34px; }
+.lp-research-abstract h3 { margin-top: 11px; font-size: 28px; line-height: 1.18; }
+.lp-research-abstract h4, .lp-research-pdf h4 { margin: 20px 0 6px; }
+.lp-feed .lp-research-authors { color: var(--ink-2); font-size: .82em; margin-top: 8px; }
+.lp-research-pdf { flex: 1; overflow: hidden; padding: 16px 25px 0; background: var(--paper-2); }
+.lp-feed-sheet { max-width: 640px; min-height: 100%; margin: 0 auto; padding: 26px 38px; background: white; color: #181b2a; box-shadow: var(--shadow); font: 19px/1.5 'Times New Roman', var(--serif); }
+.lp-feed-sheet h3 { font-size: 26px; text-align: center; line-height: 1.2; }
+.lp-feed-sheet .lp-research-authors { text-align: center; }
+
+.lp-pressure { display: flex; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.lp-feed-sheet .lp-pressure { margin-top: 16px; }
+.lp-pressure > div { min-width: 0; }
+.lp-pressure span { display: block; width: 120px; height: 76px; border-radius: 5px;
+  background: radial-gradient(ellipse 62% 94% at calc(36% + var(--shift)) 50%, #ffbb4a 4%, #ef7879 22%, #9b6bd1 42%, #202655 80%);
+  mask-image: radial-gradient(circle, #000 2.4px, transparent 3px); mask-size: 7px 7px;
+}
+.lp-pressure i { color: var(--ink-2); font: italic 14px/1.5 var(--serif); }
+
+/* 第四幕使用现有写作演示的顶栏、文件树和稿纸布局。 */
+.lp-research-draft { flex: 1; min-height: 0; }
+.lp-research-outline { width: 145px; }
+.lp-research-draft .lp-desk { flex: 1; min-width: 0; overflow: hidden; padding: 24px 24px 0; }
+.lp-research-draft .lp-feed-sheet { padding: 34px 35px; }
+.lp-research-draft h4 { margin: 25px 0 8px; }
+.lp-research-draft mark { color: var(--leaf); background: var(--leaf-soft); }
+.lp-feed-citation { font-size: .9em; animation: lp-fade .3s; }
+.lp-research-refs { width: 250px; flex: none; border-left: 1px solid var(--line-2); background: white; }
+.lp-research-refs header, .lp-research-collection { display: flex; align-items: center; gap: 8px; padding: 11px 13px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.lp-research-collection svg:last-child { margin-left: auto; }
+.lp-research-refs article { padding: 14px 13px; border-bottom: 1px solid var(--line); }
+.lp-research-refs article small { display: block; color: var(--ink-2); margin: 6px 0 12px; }
+
+@container (width <= 660px) {
+  .lp-feed { font-size: 17px; }
+  .lp-feed .lp-bar { height: 50px; }
+  .lp-feed .lp-tabs { font-size: 15px; }
+  .lp-research-plan { gap: 12px; }
+  .lp-research-topics { padding-inline: 14px; gap: 6px; }
+  .lp-research-topics .lp-research-extra { display: none; }
+  .lp-research-search { flex: 1; width: auto; }
+  .lp-research-brief { padding-inline: 18px; }
+  .lp-research-row { grid-template-columns: 1fr; gap: 12px; padding-block: 11px; }
+  .lp-research-row .lp-research-figure { min-height: 132px; }
+  .lp-research-list, .lp-research-outline { display: none; }
+  .lp-research-doc-bar { padding-inline: 8px; gap: 5px; }
+  .lp-research-doc-bar > span:not(.lp-research-save) { padding-inline: 5px; }
+  .lp-research-refs { width: 200px; }
+  .lp-research-draft .lp-desk { padding: 16px 12px 0; }
+  .lp-research-draft .lp-feed-sheet { padding: 23px 20px; }
+}

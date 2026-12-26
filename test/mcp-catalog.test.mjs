@@ -47,4 +47,13 @@ test('the optional catalog returns static descriptions only and preserves OAuth 
   assert.equal(library.status, 200)
   const names = (await library.json()).result.tools.map(tool => tool.name)
   assert.ok(names.includes('library_search') && !names.includes('read_file'))
+
+  const imported = await post(app.base, {
+    ...list, method: 'tools/call', params: { name: 'library_import_references',
+      arguments: { text: 'TY  - JOUR\nTI  - Synthetic sediment study\nER  - ', filename: 'references.ris' } },
+  }, auth)
+  const { result } = await imported.json()
+  assert.equal(result.isError, false, result.content[0].text)
+  assert.deepEqual(JSON.parse(result.content[0].text).added, 1)
+  assert.ok(!names.includes('library_import_zotero') && !names.includes('library_import_reference_file'))
 })

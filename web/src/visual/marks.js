@@ -2,6 +2,7 @@ import { align, wordChanges } from '@shared/align.js'
 import { placeProposals } from '@shared/proposal-place.js'
 import { byline } from '../commentIdentity.js'
 import { api } from '../api.js'
+import { aiMarkup } from '../aiMarkup.js'
 
 /**
  * Comments and edit proposals on the Visual pages.
@@ -31,7 +32,7 @@ export const marksCss = `
 .vx-card .head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #666a85; margin-bottom: 4px; }
 .vx-card .head b { color: #1c1d2b; } .vx-card .head .grow { flex: 1; }
 .vx-card .x { border: 0; background: none; color: #8a8ea8; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
-.vx-card blockquote { margin: 4px 0 8px; padding: 2px 8px; border-left: 3px solid #e2b93a; color: #555872; font-size: 12px; max-height: 5.8em; overflow: hidden; }
+.vx-card > blockquote { margin: 4px 0 8px; padding: 2px 8px; border-left: 3px solid #e2b93a; color: #555872; font-size: 12px; max-height: 5.8em; overflow: hidden; }
 .vx-card p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .vx-card.vx-discussion { width: 365px; padding:15px; border-radius:14px; font:14px/1.48 var(--sans,system-ui); }
 .vx-card.vx-discussion .head {margin-bottom:10px;gap:9px}
@@ -379,6 +380,12 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
   }
 
   const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node }
+  function replyBody(text, agent, className = '') {
+    if (!agent) return el('p', className, text)
+    const node = el('div', 'ai-markdown ' + className)
+    node.innerHTML = aiMarkup(text)
+    return node
+  }
   const action = (label, className, run) => {
     const button = el('button', `act ${className}`, label)
     button.type = 'button'
@@ -461,7 +468,7 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
       head.querySelector('b').after(...(entry.byAgent ? [el('small', '', 'AI')] : []), stamp)
       if (!first) head.querySelector('.x').remove()
       const node = el('div', first ? '' : 'reply')
-      node.append(head, el('p', '', entry.content))
+      node.append(head, replyBody(entry.content, entry.byAgent))
       return node
     }
     openCard(anchorOf(id), box => {
@@ -499,7 +506,7 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
       const hunk = proposal?.hunks[Number(index)]
       if (!hunk) { closeCard(); return }
       box.replaceChildren(header(proposal.agentLabel || (proposal.source === 'agent' || !proposal.authorName ? L('修改建议', 'Proposed change') : L(`${proposal.authorName} 的建议`, `Suggested by ${proposal.authorName}`)), `${proposal.path}:${hunk.oldStart + 1}`))
-      if (proposal.rationale) box.append(el('p', 'muted', proposal.rationale))
+      if (proposal.rationale) box.append(replyBody(proposal.rationale, proposal.source === 'agent', 'muted'))
       const thread = proposal.commentId && comments.find(comment => comment.id === proposal.commentId)
       if (thread) box.append(action(L(`💬 回应评论：${thread.content.slice(0, 60)}`, `💬 Answers: ${thread.content.slice(0, 60)}`), 'answer', async () => { openComment(thread.id) }))
       const diff = el('div', 'diff')

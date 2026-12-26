@@ -852,7 +852,7 @@ test('over HTTP, sixth pass: an import that lets other requests in, one at a tim
 
   await t.test('POST library import: a second one meanwhile is refused, other requests are answered', async () => {
     const { data: { id: shelf } } = await ada.post('/api/library/collections', { name: 'Shelf' })
-    const send = (who, collection, text) => who.post(`/api/library/collections/${collection}/import`, { text, filename: 'refs.bib' })
+    const send = (who, collection, text) => who.post('/api/sdk/tools/library_import_references', { collection_id: collection, text, filename: 'refs.bib' })
     // 30,000 made-up entries (about 2.6 MB): 5,000 are saved, the rest reported as too many.
     const text = Array.from({ length: 30_000 }, (_, index) => `@article{key${index},\n  title = {A Made-up Title About Topic ${index}},\n  author = {Person${index}, Alex},\n  year = {${1990 + index % 30}}\n}\n`).join('')
     const first = send(ada, shelf, text)
@@ -872,7 +872,7 @@ test('over HTTP, sixth pass: an import that lets other requests in, one at a tim
       await new Promise(resolve => setTimeout(resolve, 5))
     }
     const summary = (await first).data
-    assert.deepEqual([(await first).status, summary.format, summary.added, summary.skipped.length, summary.skipped[0].reason], [200, 'bibtex', 5000, 25_000, 'too-many'])
+    assert.deepEqual([(await first).status, summary.format, summary.added, summary.skippedCount, summary.skippedByReason['too-many'], summary.skipped[0].reason], [200, 'bibtex', 5000, 25_000, 25_000, 'too-many'])
     assert.ok(asked > 5 && slowest < 500, `${asked} requests meanwhile, the slowest ${Math.round(slowest)} ms`)
     assert.equal((await ada.get(`/api/library/collections/${shelf}/items`)).data.length, 5000)
     // Finished: the next import is taken, and one that fails leaves room for the next too.

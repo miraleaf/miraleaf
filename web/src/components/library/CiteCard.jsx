@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, FileDown, Loader2, RefreshCw } from 'lucide-react'
-import { get, post } from '../../api.js'
+import { usage } from '../../usage.js'
+import { Check, Copy, Loader2, RefreshCw, X } from 'lucide-react'
+import { post } from '../../api.js'
+import { ProjectPicker } from './ProjectPicker.jsx'
 import { useI18n } from '../../i18n.js'
 import { followIdentity } from '../../desktop.js'
 import { BIB_TARGETS, bibEntry, entryIssues, targetName } from '@shared/bibformat.js'
 
 const stored = (key, initial) => { try { return localStorage.getItem(key) ?? initial } catch { return initial } }
 const remember = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode */ } }
-const copy = text => navigator.clipboard?.writeText(text).catch(() => {})
 
 /**
  * How one item is cited: its key, the entry it makes for a chosen submission
@@ -18,7 +19,7 @@ const copy = text => navigator.clipboard?.writeText(text).catch(() => {})
 export function CiteCard({ item, canEdit, onChanged, onNotice, onError }) {
   const { t, lang } = useI18n()
   const [target, setTarget] = useState(() => stored('miraleaf.lib.target', 'plain'))
-  const [projects, setProjects] = useState(null)
+  const [manualCopy, setManualCopy] = useState('')
   const [busy, setBusy] = useState('')
   const [found, setFound] = useState(null)
   const [copied, setCopied] = useState('')
@@ -26,28 +27,36 @@ export function CiteCard({ item, canEdit, onChanged, onNotice, onError }) {
   useEffect(() => { setFound(null) }, [item.id])
   const entry = useMemo(() => bibEntry(item, { target }), [item, target])
   const issues = useMemo(() => entryIssues(item, { target }), [item, target])
-  const flash = what => { setCopied(what); setTimeout(() => setCopied(''), 1400) }
+  async function copy(what, text) {
+    setManualCopy('')
+    setCopied('')
+    try {
+      await navigator.clipboard.writeText(text)
+      usage('library.cite')
+      setCopied(what)
+      setTimeout(() => setCopied(''), 1400)
+    } catch { usage('library.cite','error'); setManualCopy(text) }
+  }
 
   async function lookUp(apply) {
     setBusy('lookup')
     try {
       const answer = await post(`/api/library/items/${item.id}/published`, { apply })
       // Its identity is its DOI now: a PDF this computer keeps for it follows.
-      if (answer.applied) { await followIdentity(answer.item); onNotice(t('libUpdated')); onChanged() }
+      if (answer.applied) { await followIdentity(answer.item); onNotice(t('libUpdated')); await onChanged() }
       setFound(answer)
     } catch (problem) { onError(problem.message) } finally { setBusy('') }
   }
 
-  async function addTo(projectId) {
-    if (!projectId) return
+  async function addTo(project) {
     setBusy('project')
     try {
-      const answer = await post(`/api/projects/${projectId}/bibliography/import`, { itemIds: [item.id] })
+      const answer = await post(`/api/projects/${project.id}/bibliography/import`, { itemIds: [item.id] })
       const result = answer.results[0]
       if (result.previousKey) await followIdentity({ item: { key: result.itemKey }, previousKey: result.previousKey })
-      remember('miraleaf.lib.project', projectId)
-      onNotice(`${result.status === 'existing' ? t('refsExisting') : t('libAddedTo').replace('{project}', projects.find(project => project.id === projectId)?.name ?? '').replace('{file}', answer.file)} · \\cite{${result.key}}`)
-      if (result.published) onChanged()
+      remember('miraleaf.lib.project', project.id)
+      onNotice(`${result.status === 'existing' ? t('refsExisting') : t('libAddedTo').replace('{project}', project.name).replace('{file}', answer.file)} · \\cite{${result.key}}`)
+      if (result.published) await onChanged()
     } catch (problem) { onError(problem.message) } finally { setBusy('') }
   }
 
@@ -55,7 +64,7 @@ export function CiteCard({ item, canEdit, onChanged, onNotice, onError }) {
   return (
     <div className="lib-cite">
       <div className="row gap-s">
-        <button className="lib-key" title={t('libCopyKey')} onClick={() => { copy(`\\cite{${entry.key}}`); flash('key') }}>
+        <button className="lib-key" title={t('libCopyKey')} onClick={() => copy('key', `\\cite{${entry.key}}`)}>
           {copied === 'key' ? <Check size={11} /> : <Copy size={11} />}<code>{entry.key}</code>
         </button>
         <span className="grow" />
@@ -79,19 +88,23 @@ export function CiteCard({ item, canEdit, onChanged, onNotice, onError }) {
         </div>
       )}
       <div className="row gap-s">
-        <select className="tiny" value={target} title={t('refsTarget')} onChange={event => setTarget(event.target.value)}>
+        <select className="tiny" value={target} title={t('refsTarget')} onChange={event => { setTarget(event.target.value); setManualCopy(''); setCopied('') }}>
           {BIB_TARGETS.map(option => <option key={option.id} value={option.id}>{targetName(option, lang)}</option>)}
         </select>
         <span className="grow" />
-        <button className="ghost tiny" onClick={() => { copy(entry.text); flash('bib') }}>{copied === 'bib' ? <Check size={11} /> : <Copy size={11} />}BibTeX</button>
-        <select className="tiny lib-project" value="" disabled={busy === 'project'} title={t('libToProject')}
-          onFocus={() => { if (!projects) get('/api/projects').then(list => setProjects(list.filter(project => project.role !== 'viewer'))).catch(problem => onError(problem.message)) }}
-          onChange={event => addTo(event.target.value)}>
-          <option value="">{busy === 'project' ? '…' : `→ ${t('libToProject')}`}</option>
-          {(projects ?? []).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-        </select>
+        <button className="ghost tiny" title={t('libCopyBib')} onClick={() => copy('bib', entry.text)}>{copied === 'bib' ? <Check size={11} /> : <Copy size={11} />}BibTeX</button>
+        <ProjectPicker busy={!!busy} onPick={addTo} />
       </div>
-      <pre className="lib-entry">{entry.text}</pre>
+      {manualCopy && <>
+        <div className="row gap-s small"><span className="grow" role="alert">{t('libManualCopy')}</span>
+          <button className="tiny ghost" aria-label={t('uxClose')} onClick={() => setManualCopy('')}><X size={12}/></button>
+        </div>
+        <textarea className="lib-entry" readOnly autoFocus onFocus={event => event.target.select()} aria-label={t('libManualCopy')} value={manualCopy} />
+      </>}
+      <details className="lib-source">
+        <summary>{t('libBibSource')}</summary>
+        <pre className="lib-entry">{entry.text}</pre>
+      </details>
     </div>
   )
 }

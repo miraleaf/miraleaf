@@ -2,7 +2,7 @@
 
 Miraleaf splits the work in two:
 
-| On the server (miraleaf.org or self-hosted) | In the desktop app (macOS / Windows) |
+| On the server (miraleaf.org or self-hosted) | In the desktop app (macOS / Windows / Linux) |
 |---|---|
 | accounts, projects, files, Yjs collaboration | `latexmk` / pdfLaTeX / XeLaTeX / LuaLaTeX |
 | comments, proposals, history, ontology | the PDF you look at, with SyncTeX data |
@@ -12,7 +12,7 @@ Miraleaf splits the work in two:
 
 ## Download
 
-Get the macOS or Windows installer from the [Miraleaf download page](https://miraleaf.org/download/). It lists the version and SHA-256 for each build. On [GitHub Releases](https://github.com/miraleaf/miraleaf/releases), look for a tag starting with `desktop-v`. Self-hosters can set `MIRALEAF_DESKTOP_DOWNLOAD_URL` to choose where the download button leads.
+Get your installer from the [Miraleaf download page](https://miraleaf.org/download/). It lists the version and SHA-256 for each build. On [GitHub Releases](https://github.com/miraleaf/miraleaf/releases), look for a tag starting with `desktop-v`. Self-hosters can set `MIRALEAF_DESKTOP_DOWNLOAD_URL` to choose where the download button leads.
 
 | | File |
 |---|---|
@@ -20,10 +20,47 @@ Get the macOS or Windows installer from the [Miraleaf download page](https://mir
 | macOS, Intel | `Miraleaf-<version>-mac-x64.dmg` |
 | Windows, x64 | `Miraleaf-<version>-win-x64.exe` |
 | Windows, ARM | `Miraleaf-<version>-win-arm64.exe` |
+| Linux, x64 | `Miraleaf-<version>-linux-x64.AppImage` |
+| Linux, ARM64 | `Miraleaf-<version>-linux-arm64.AppImage` |
 
-Check the release notes for signing details. On macOS, open the disk image and drag Miraleaf to Applications. On Windows, run the installer for your processor. Verify the SHA-256 on the download page before installing. To build locally, see *Develop and package* below.
+Check the release notes for signing details. On macOS, open the disk image and drag Miraleaf to Applications. On Windows, run the installer for your processor. On Linux, make the AppImage executable in its file properties or with `chmod +x filename.AppImage`, then open it. Verify the SHA-256 on the download page before installing. To build locally, see *Develop and package* below.
 
 On first start the app asks for the server's address (*Server and TeX settings…*, ⌘, or Ctrl+,): your own instance's, or the hosted service's, which it offers. It then finds the TeX on the computer, or installs TinyTeX for you (below).
+
+## Read and write side by side
+
+Use **File → New Window** (⌘N on macOS, Ctrl+N on Windows and Linux) for a separate workspace, or **File → Open Library in New Window** (⌘⇧N or Ctrl+Shift+N) to find a paper while writing. Move the windows to separate displays or tile them side by side. ⌘W or Ctrl+W closes just the active window.
+
+With the updated web interface, select **Library** in the project toolbar or **Read** beside an item in **Refs** to open it separately. In the PDF reader, the window button opens your projects. You can also hold ⌘ or Ctrl while clicking a navigation tab, project name or the reading button in the library list.
+
+Windows share the server, signed-in account, local PDF library and TeX installation. Signing out affects all windows. Each window keeps its own navigation, drafts and CLI folder grants. A document opened in two windows still uses live collaboration.
+
+## Restart to update
+
+Release builds check for updates on launch and every four hours. Downloads run in the background. Once the update is ready, **Restart to update** appears in the toolbar. Hover for the version number. You can keep working for as long as you like. An ordinary quit does not request installation.
+
+Click the button to install and reopen Miraleaf. Wait for project sync and compilation to finish first. If you have an unsaved library, subscription or writing draft, you can cancel the restart to save it. Restart closes all windows. After the upgrade, the app reopens only the workspace that requested the restart on the same server. It does not restore unsent messages or selections.
+
+The server must serve the updated web interface. Earlier installers, including 0.1.5, need one manual upgrade. On a server with the download mirror, they show **Get update** when a newer build for the platform is available. Browsers have no desktop update prompt.
+
+## Write with a local CLI
+
+1. Install and sign in to [Codex](https://developers.openai.com/codex/cli/), [Claude Code](https://code.claude.com/docs/en/setup) or [Gemini CLI](https://geminicli.com/docs/get-started/installation/). The desktop app looks for `codex`, `claude` and `gemini` on its PATH and in common installation folders. Use **Detect CLIs again** after installation.
+2. Open a paper you can edit. In **Agent**, change **Project agent** to your CLI. Select a passage in Visual or Source. **Ask AI** on a Visual selection goes to the same CLI. Choose **Add folder** to share one or more experiment directories for this project.
+3. Try “Check the results paragraph against trial.csv. Cite the rows you used and propose corrections.” Check the program, project and folder paths in the native confirmation dialog. The CLI uses its own account and may send the conversation, manuscript and experiment data to its model provider. Choose only trusted programs and data you can share.
+4. Follow tool activity in the panel. Review, accept or reject edits in the paper or the Review panel. A new text file starts empty until its proposed contents are accepted. **Stop** ends the current run. Proposals already submitted remain available.
+
+The CLI reads the live project through a temporary MCP connection. An allowlist limits it to manuscript and evidence lookup, proposals and new text file drafts. The desktop keeps the login cookie and CSRF token. Each turn has its own working directory and loopback connection, with no persistent Miraleaf access token. These turns do not use the Miraleaf server model or its task queue. Editors need both the updated desktop app and server. Browser users can still use **Connect an agent** for [external MCP setup](SDK.md).
+
+The local MCP tools list folders and read regular UTF-8 text files (including CSV, JSON and logs) in chunks. They skip dotfiles and symbolic links, reject paths outside selected directories and provide no local write operations. These restrictions apply to Miraleaf's tools. Installed programs run with your OS account and can have their own settings, logs and retention policies. The CLI starts in a private temporary workspace with built-in file and shell tools disabled. Codex uses its existing sign-in with user configuration disabled for the run.
+
+Each CLI keeps its own draft and conversation in the open editor. A turn includes up to 12 recent messages and the selection at send time. Folder choices are shared across CLI choices in this project and shown for confirmation on each turn. Remove a folder with **×** to stop sharing it and exclude earlier messages from subsequent prompts. Leaving or reloading the project clears the local conversations and folder choices.
+
+## Mobile captures
+
+The **Mobile captures** section in desktop settings lists the types this computer can process for a signed-in iOS device. Use the same account and server, leave the desktop running, and enable automatic processing on the phone. Original files and results travel through an encrypted queue. The desktop uses local MCP tools for OCR and speech recognition. The phone displays the returned LaTeX or timestamped notes in the original capture. See [tool requirements and retention](SDK.md#automatic-processing) for setup and cleanup.
+
+For a note in the library, open **Organize on this device → Meeting minutes**. Use **Original** to review an extract in context and **Edit** to correct the Markdown. The PDF button opens the system print dialog. Use its PDF option to keep a typeset copy without the app controls or the original transcript. Applying a draft updates the editor. Save the note to sync it. For existing structured minutes use **Read meeting minutes**.
 
 ## Sharing the PDF
 
@@ -41,24 +78,28 @@ The server therefore needs no TeX at all (the Docker image dropped TeX Live), an
 
 ## How it works
 
-The desktop app is an Electron shell (`desktop/`). It opens the configured server's web UI in a locked-down window and adds one bridge, `window.miraleafDesktop` (`desktop/preload.cjs`). The main process answers bridge calls only from pages of the configured server.
+The desktop app is an Electron shell (`desktop/`). One process handles each profile. Only the top-level page from the configured server in a workspace window can use `window.miraleafDesktop` (`desktop/preload.cjs`). Ordinary popups such as raw files and build logs have no desktop bridge.
 
 Compiling (`web/src/desktop.js`):
 
 1. `GET /api/projects/:id/manifest` — path and SHA-1 of every file (text files from the live Yjs document).
 2. The app compares it with the manifest of its local build directory and asks only for changed files (`/files/:id/raw`).
 3. `latexmk` runs locally (`desktop/compiler.mjs`) with TeX's sandbox: `shell_escape=f`, `openin_any=p`, `openout_any=p` — project files come from co-authors.
-4. `POST /api/projects/:id/builds` stores the summary for this user; the agent reads compile errors from it.
+4. `POST /api/projects/:id/builds` stores the summary and the manifest fingerprint for this user. A failed or partial build shows **Ask AI for a fix** in the issues bar. Only clicking it sends a repair request. A changed project needs a fresh build before you can request a fix.
 
 The PDF and snippets are served to the page through the `miraleaf-build://` scheme straight from the build directory. Build directories live in the app's data folder (`~/Library/Application Support/Miraleaf/builds`, `%APPDATA%\Miraleaf\builds`), one per server and project.
 
-When the agent calls `compile_project`, the server sends `compile.request` to that user's open project tabs; the desktop app compiles and answers with its report. A browser-only user gets a message that a desktop app is needed.
+When the agent calls `compile_project`, the server sends `compile.request` to that user's open project tabs. One window per desktop profile handles the request. Sibling windows on the same project can display the resulting local PDF. A browser-only user gets a message that a desktop app is needed.
 
 ## Library PDFs
 
 The app also keeps the PDFs of library items (papers saved with the browser clipper or in the Library): downloaded from where the item says it comes from, or imported from a file, into a content-addressed store in the data folder or in a folder the user chooses — a folder synced by iCloud Drive, Dropbox, OneDrive or 坚果云 syncs them between computers — and optionally mirrored to a WebDAV server. They are read in the Library's reader through the `miraleaf-library://` scheme and never uploaded to the Miraleaf server. See [LIBRARY.md](LIBRARY.md).
 
 ## TeX
+
+Click **Compile** to use an existing TeX installation. If TeX is missing, the desktop app asks once before downloading TinyTeX (about 100 MB). Choose **Install and compile** and keep writing. The current project compiles automatically when setup finishes. You can cancel or resume the automatic build while setup continues. Leaving the project cancels its pending build. On older desktop versions, open **TeX settings** from the project and choose **Install TinyTeX**. The project checks for completion while it stays open.
+
+Only the local settings page or an explicit native confirmation can start a download. Opening a project, reading a previous build report and receiving an agent request never trigger setup. Concurrent windows share the same installation.
 
 At start the app looks for `pdflatex` in, in order: its own TinyTeX, `PATH`, `/Library/TeX/texbin` and `/usr/local/texlive/*` (macOS), `C:\texlive\*`, MiKTeX and TinyTeX folders (Windows). A folder can also be chosen by hand in *Settings* (⌘, / Ctrl+,).
 
@@ -87,7 +128,17 @@ The app is built on Electron 45: macOS 13 or newer, 64-bit Windows 10 or newer. 
 
 The app icon is in `desktop/resources`: `icon.svg` (the site's logo), `icon.png` (1024 px, used for Windows and Linux; `rsvg-convert -w 1024 -h 1024 icon.svg -o icon.png`) and `icon.icns` (macOS, the same artwork on an 824 px tile).
 
-Push a tag named `desktop-v<version>` to stage the Windows installers in a draft release. Windows signing uses `WIN_CERT_P12_BASE64` and `WIN_CERT_PASSWORD` when configured. For macOS, distribute the matching archives through Xcode with Developer ID signing and notarization. Validate the stapled apps and attach both disk images to the draft. Verify the version, architecture and checksums of all four installers before publishing. Manual workflow artifacts are for testing only.
+Push a tag named `desktop-v<version>` to stage the Windows installers in a draft release. Windows signing uses `WIN_CERT_P12_BASE64` and `WIN_CERT_PASSWORD` when configured. For macOS, distribute the matching archives through Xcode with Developer ID signing and notarization. Validate the stapled apps and attach both disk images to the draft. Verify the version, architecture and checksums of the installers before publishing.
+
+The desktop workflow builds and tests Linux AppImages on Ubuntu x64 and ARM64. Publish both tested AppImages with the corresponding release.
+
+### Publishing updates
+
+The update feed is built into release packages independently of the server chosen at sign-in. The default is `https://miraleaf.org/download/` in `desktop/scripts/build-config.mjs`. Local builds without an update signing key skip update checks. A downstream distributor should change the feed address and use its own release key.
+
+1. Generate an Ed25519 key once with `npm run update:key -- --out /secure/path/outside/the/repository.pem` from `desktop/`. Back it up securely. Use the same private PEM file for every release on a channel. Point `ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE` at it for local builds. For the release workflow, store its single-line base64 encoding in the GitHub Actions secret `ELECTRON_BUILDER_UPDATE_SIGN_KEY`. Only the public key travels with the app.
+2. Increment the desktop version and build the installers. The builder signs the update manifests. Include the Windows installers and `latest.yml`, the AppImages and `latest-linux.yml` / `latest-linux-arm64.yml`, and both macOS installer images and ZIPs with `latest-mac.yml`. Preserve the exact filenames, including `x86_64` on Linux. The ZIPs must contain the final Developer ID signed and notarized apps. If Xcode changes the apps after packaging, recreate the ZIPs with `ditto -c -k --keepParent` and run `npm run update:sign -- dist/latest-mac.yml --rehash` with the release key and final files in place.
+3. Attach the files to the same desktop release, including both Linux manifests alongside the AppImages. Check the signed manifests and file URLs on the public mirror, then test the upgrade from the previous signed release on each platform. The existing `manifest.json` is for manual downloads only.
 
 ## Upgrading from Superleaf
 

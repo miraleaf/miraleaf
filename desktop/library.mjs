@@ -88,7 +88,7 @@ export function reusablePassword(saved, savedPassword, next) {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
 /** A response body, read until `limit` bytes and no further (a server that sends no length, or lies about it, is cut off). */
-async function readCapped(response, limit) {
+export async function readCapped(response, limit, message = 'PDF larger than 200 MB') {
   if (!response.body) return Buffer.alloc(0)
   const reader = response.body.getReader()
   const chunks = []
@@ -99,7 +99,7 @@ async function readCapped(response, limit) {
     size += value.byteLength
     if (size > limit) {
       await reader.cancel().catch(() => {})
-      throw new Error('PDF larger than 200 MB')
+      throw new Error(message)
     }
     chunks.push(Buffer.from(value))
   }
@@ -375,7 +375,7 @@ export function createPdfStore({ root, fetch = globalThis.fetch, davFetch = fetc
     // Zotero's own sync folder is not a place for ours: its PDFs are imported, not synced into.
     const top = await dav('PROPFIND', '', { headers: { depth: '1' } })
     if (top.status === 401 || top.status === 403) throw new Error(`WebDAV: sign-in refused (${top.status})`)
-    if (top.ok && /<(?:[\w-]+:)?href>[^<]*\/[A-Z0-9]{8}\.prop<\//.test(await top.text())) throw new Error('WebDAV: this is a Zotero folder — choose another folder for Miraleaf, and use "Import from Zotero" for its PDFs / 这是 Zotero 的文件夹，请为 Miraleaf 另选文件夹，并用"从 Zotero 导入"导入其中的 PDF')
+    if (top.ok && /<(?:[\w-]+:)?href>[^<]*\/[A-Z0-9]{8}\.prop<\//.test(await top.text())) throw new Error('Choose a separate WebDAV folder for Miraleaf sync. Zotero folders can be imported with library_import_zotero. / 请为 Miraleaf 同步另选 WebDAV 文件夹。Zotero 文件夹可通过 library_import_zotero 导入。')
     await ensureRemote()
     await remoteList('index/')
     return true

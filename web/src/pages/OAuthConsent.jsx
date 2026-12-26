@@ -40,6 +40,7 @@ export function OAuthConsent() {
             <h2 className="serif"><Bot size={18} /> {info.local === false ? new URL(info.redirect).host : info.client.name}</h2>
             <p className="muted">{t('oauthAsks')}</p>
             {info.local === false && <div className="error-box">{t('oauthRemote')}</div>}
+            <div className="muted small">{t('agentAccessNote')}</div>
             <label className="radio-row"><input type="radio" checked={scope === 'agent'} onChange={() => setScope('agent')} /> {t('oauthScope_agent')}</label>
             <label className="radio-row"><input type="radio" checked={scope === 'full'} onChange={() => setScope('full')} /> {t('oauthScope_full')}</label>
             {info.project ? <p className="small">{t('oauthProject')}: <strong>{info.project.name}</strong></p> : (

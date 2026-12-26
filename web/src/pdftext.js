@@ -1,4 +1,4 @@
-import * as pdfjs from 'pdfjs-dist'
+import { openPdf } from './pdf.js'
 import { paperText, parseReferences } from '../../shared/capture.js'
 import { put } from './api.js'
 import { pdfSource } from './components/PdfViewer.jsx'
@@ -19,7 +19,7 @@ export async function readDocument(doc) {
 
 /** The same, from a URL (miraleaf-library://…) or a File picked by the user. */
 export async function readPdf(input) {
-  const task = input instanceof Blob ? pdfjs.getDocument({ data: new Uint8Array(await input.arrayBuffer()) }) : pdfSource(input)
+  const task = input instanceof Blob ? openPdf({ data: new Uint8Array(await input.arrayBuffer()) }) : pdfSource(input)
   try { return await readDocument(await task.promise) } finally { task.destroy?.() }
 }
 

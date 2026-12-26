@@ -32,4 +32,5 @@ nsis:
 linux:
   target: [AppImage]
   category: Office
+  artifactName: Miraleaf-${version}-linux-${arch}.${ext}
 publish: null

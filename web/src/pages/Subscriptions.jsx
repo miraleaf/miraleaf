@@ -1,20 +1,28 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, BookmarkPlus, Check, ChevronRight, Clock3, ExternalLink, History, Image, Maximize2, ZoomIn, ZoomOut, Loader2, MailOpen, MessageCircle, Pause, Play, Plus, RefreshCw, Rss, Send, SlidersHorizontal, Trash2, X } from 'lucide-react'
-import { BookOpen, CheckCheck, ChevronLeft, Inbox, Keyboard, List, Mail, Search, Star, Undo2 } from 'lucide-react'
-import { del, get, post, put } from '../api.js'
+import { usage } from '../usage.js'
+import { AiReply } from '../components/AiReply.jsx'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowDownWideNarrow, Mail, MailOpen, BookOpen, BookmarkPlus, Check, ChevronDown, ChevronRight, Clock3, ExternalLink, History, Image, Loader2, MessageCircle, Pause, Play, Plus, RefreshCw, Rss, Search, Send, Share2, SlidersHorizontal, Star, Trash2, WifiOff, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { api, del, get, post, put, watchAccount } from '../api.js'
+import { localizedPath, subscriptionDirectoryPath } from '@shared/public-pages.js'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import { followIdentity } from '../desktop.js'
 import { Header } from './Dashboard.jsx'
 import { Modal } from '../components/Modal.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.jsx'
+import { inboxDefaults, inboxPath, inboxSearchLimit, inboxSorts, inboxViews, readBatches } from '@shared/subscription-inbox.js'
+import { articleChange, articlePresentation, articleScore, canConfirm, planRequest, savePlanRequest } from '@shared/subscription-client.js'
 import { arxivSchedule, nextRun, subscriptionDraft } from '@shared/discovery.js'
 import { beforeBatch, deviceZone, stamp as zonedStamp, suggestedTime } from '@shared/subscription-time.js'
 import { sourceNames, sourceSites } from '@shared/subscription-sources.js'
-import { approxTokens, quotaShare, subscriptionCost, moduleEnabled, moduleKeys, checkKeys } from '@shared/subscription-cost.js'
+import { approxTokens, quotaShare, subscriptionCost, moduleEnabled, moduleKeys, checkKeys, publicSubscriptionCharge } from '@shared/subscription-cost.js'
+import { SubscriptionShare } from './SubscriptionShare.jsx'
+import { PaperCredits, DocumentPane, Editions, editions } from './SubscriptionDocument.jsx'
 import './subscriptions.css'
+import './subscription-flow.css'
 
 const base = '/api/subscriptions'
+const networkFailure = e => e instanceof TypeError && /failed to fetch|networkerror|load failed|network request failed/i.test(e.message)
 const zones = Intl.supportedValuesOf?.('timeZone') ?? ['America/New_York','America/Los_Angeles','Asia/Shanghai','Asia/Tokyo','Europe/London','Europe/Paris']
 const label = source => sourceNames[source] || source
 const frequency = (config, t) => config.weekday === -2 ? t('subWorkLabel') : config.weekday === -1 ? t('subDaily') : t('subWeek').split(',')[config.weekday]
@@ -86,7 +94,7 @@ function Verification({data,zone}) {
   </div>
 }
 
-function Cost({config,now,weight,allowance,usage,changeChecks,existing=false}) {
+function Cost({config,now,weight,allowance,usage,changeChecks,existing=false,rate=1}) {
   const {lang,t} = useI18n()
   const [reference,setReference] = useState('')
   const [scenario,setScenario] = useState({})
@@ -97,11 +105,12 @@ function Cost({config,now,weight,allowance,usage,changeChecks,existing=false}) {
   const number = values => range(values,tokens)+' token'
   const share = values => base>0 && Number.isFinite(base) ? ' · '+t(unlimited ? 'subReference' : 'subMonthlyQuota')+' '+range(values,n=>quotaShare(n,base)) : ''
   const {first,delta,n,picks,cap,runs,monthly} = subscriptionCost(config,now,weight,scenario)
-  const measured = usage && [usage.screening+usage.reading]
+  const measured = usage && [usage.charged ?? usage.screening+usage.reading]
   const active = config.semantic && config.research
   const estimate = existing ? delta.total : first.total
-  const title = usage ? t('subUsed') : t(existing ? 'subDeltaEstimate' : 'subEstimate')
+  const title = usage ? t(usage.charged===undefined ? 'subUsed' : 'subBilled') : t(existing ? 'subDeltaEstimate' : 'subEstimate')
   const price = values => number(values)+share(values)
+  const expectedPrice = values => price(rate < 1 ? values.map(cost => publicSubscriptionCharge(cost, rate)) : values)
   const budget = (key,values) => <span key={key}>{range(values,tokens)}</span>
   const row = key => {
     const on = moduleEnabled(config,key)
@@ -118,14 +127,15 @@ function Cost({config,now,weight,allowance,usage,changeChecks,existing=false}) {
   if (!usage && !first.total[1]) return <small>{t('subFreeScan')}</small>
   const keys = active ? moduleKeys : ['screening','reading','figure']
   return <details className="sub-cost">
-    <summary>{usage?.incomplete ? t('subCostIncomplete') : title+' '+price(measured || estimate)}
-      {!usage && <span className="sub-projection">{t('subAssume').replace('{n}',n).replace('{p}',picks)} · {t('subMonthly')} {runs} {t('subRuns')} · {price(monthly)}</span>}
+    <summary>{usage?.incomplete ? t('subCostIncomplete') : title+' '+(usage ? price(measured) : expectedPrice(estimate))}
+      {!usage && <span className="sub-projection">{t('subAssume').replace('{n}',n).replace('{p}',picks)} · {t('subMonthly')} {runs} {t('subRuns')} · {expectedPrice(monthly)}</span>}
     </summary>
     <div>
       {!usage && <div className="sub-scenario">
         <label>{t('subNewCount')}<input type="number" min="0" max={cap} value={n} onChange={e=>setScenario({...scenario,candidates:+e.target.value})}/></label>
         {config.ai && <label>{t('subPicks')}<input type="number" min="0" max={Math.min(n,config.limit)} value={picks} onChange={e=>setScenario({...scenario,picks:+e.target.value})}/></label>}
       </div>}
+      {(rate < 1 || usage?.charged!==undefined) && <small>{t('subBeforeDiscount')}</small>}
       {(!usage || usage.modules) && !usage?.incomplete && <div className={'sub-modules'+(usage ? ' measured' : '')}>
         <div className="sub-cost-row"><span>{t('subBreakdown')}</span>
           {usage ? <span>{t('subMeasured')}</span> : <><span>{t('subInitial')}</span><span>{t('subDelta')}</span></>}</div>
@@ -134,7 +144,7 @@ function Cost({config,now,weight,allowance,usage,changeChecks,existing=false}) {
       </div>}
       {usage && !usage.modules && <div>{t('subScreen')} {tokens(usage.screening)} · {t('subReadingCost')} {tokens(usage.reading)} token</div>}
       {usage?.calls?.length>0 && <small>{usage.calls.map((c,i)=>t('subCost_'+c.phase)+' '+(i+1)+' · '+tokens(c.cost)).join(' / ')} token</small>}
-      {!usage && <small>{t('subDeltaEstimate')} {price(delta.total)} · {t('subCold')} {price(first.total)}</small>}
+      {!usage && <small>{t('subDeltaEstimate')} {expectedPrice(delta.total)} · {t('subCold')} {expectedPrice(first.total)}</small>}
       {unlimited && <label className="sub-reference">{t('subNoQuota')} <input type="number" min="1" step="any" placeholder="2000000" value={reference} onChange={e=>setReference(e.target.value)}/></label>}
       {active && <small>{t('subAtomicHint')}</small>}
       <small>{t(usage ? 'subMeterHint' : 'subEstimateHint')}</small>
@@ -182,31 +192,35 @@ function ResearchLog({summary,zone}) {
   </div>
 }
 
-function Editor({ initial, hasAi, allowance, weight, onClose, onSave, localZone, now, inline = false }) {
-  const { t } = useI18n()
-  const [form,setForm] = useState(initial.config)
+function Editor({ initial, hasAi, allowance, weight, publicTokenRate, onClose, onSave, localZone, now, inline = false, onDraft }) {
+  const { t, lang } = useI18n()
+  const [form,setForm] = useState({...initial.config,lang})
+  const initialVisibility = initial.config.visibility==='public' ? 'public' : initial.publishing ? 'link' : 'private'
+  const [visibility,setVisibility] = useState(initialVisibility)
+  const visibilityId = useId()
+  const rate = visibility==='public' ? publicTokenRate : 1
   const [message,setMessage] = useState(initial.message || '')
   const [turns,setTurns] = useState([])
   const [busy,setBusy] = useState('')
   const [error,setError] = useState('')
   const [advanced,setAdvanced] = useState(false)
+  const pending = !!(message || turns.length || advanced)
+  useLayoutEffect(() => { onDraft?.(pending) }, [pending,onDraft])
   const [filters,setFilters] = useState(!!(form.must || form.prefer))
   const prompt = useRef(null)
   const body = useRef(null)
   const last = turns.at(-1)
-  const plan = !!(initial.id || turns.some(turn => !turn.question))
+  const plan = !!(initial.shared || initial.id || turns.some(turn => !turn.question))
   const title = t(initial.id ? 'subEdit' : 'subNew')
-  const valid = plan && !busy && !last?.question && !message.trim() && form.name.trim() && form.query.trim() &&
-    form.sources.length && (hasAi || !form.semantic || (initial.id && initial.config.semantic))
+  const valid = plan && !busy && canConfirm(form, { message, question:last?.question, hasAi, existingSemantic:initial.id && initial.config.semantic })
   const set = (key,value) => setForm(old => ({...old,[key]:value}))
   const action = async (name,run) => {
     setError('')
     setBusy(name)
-    try { await run() } catch (e) { setError(e.message) } finally { setBusy('') }
+    try { await run() } catch (e) { setError(networkFailure(e) ? t('subNetworkError') : e.message) } finally { setBusy('') }
   }
   const adjust = () => action('adjust',async () => {
-    const history = turns.slice(-6).map(turn => ({message:turn.message.slice(0,2000),reply:turn.reply}))
-    const {draft,mode,reply,question} = await post(base+'/adjust',{conversation:true,message,current:form,history})
+    const {draft,mode,reply,question} = await post(base+'/adjust',planRequest(form,message,turns))
     setTurns(old => [...old,{message,mode,reply:question || reply || t(old.length ? 'subPlanRevised' : 'subPlanBuilt'),question,previous:form}])
     if (draft.must || draft.prefer) setFilters(true)
     setAdvanced(false)
@@ -237,6 +251,7 @@ function Editor({ initial, hasAi, allowance, weight, onClose, onSave, localZone,
   const content = <div className={(inline ? '' : 'modal ') + 'sub-editor sub-planner' + (last || plan ? ' has-plan' : '')}>
     {!inline && <div className="row between"><h3 className="serif">{title}</h3>
       <button className="ghost tiny" disabled={!!busy} onClick={onClose} aria-label={t('uxClose')}><X size={18}/></button></div>}
+    {initial.publishing && visibility!=='private' && <div className="notice-box" role="status">{t('subShareEdit')}</div>}
     {!last && !plan && <div className="sub-invite">
       <span><Rss size={22}/></span>
       <h1>{t('subPlanTitle')}</h1>
@@ -246,19 +261,31 @@ function Editor({ initial, hasAi, allowance, weight, onClose, onSave, localZone,
       <div className="sub-turns" aria-live="polite">
         {turns.map((turn,i) => <section className="sub-dialogue" key={i}>
           <div>{turn.message}</div>
-          <p><MessageCircle size={15}/><b>{turn.mode === 'ai' ? 'Agent' : t('subLocalLabel')}</b>{turn.reply}</p>
+          <section className="sub-answer"><MessageCircle size={15}/><b>{turn.mode === 'ai' ? 'Agent' : t('subLocalLabel')}</b>
+            {turn.mode === 'ai' ? <AiReply>{turn.reply}</AiReply> : turn.reply}
+          </section>
         </section>)}
       </div>
       {last?.question && <button className="link small" onClick={undo} disabled={!!busy}>{t('subUndoDraft')}</button>}
       {plan && !last?.question && <section className="sub-plan-card">
-        <header><span><Clock3 size={15}/>{t('subPlan')}</span><small>{t(form.semantic ? 'subSemantic' : 'subLiteral')}</small></header>
+        <header><span><Clock3 size={15}/>{t('subPlan')}</span><small>{t(form.external ? 'subExternal' : form.semantic ? 'subSemantic' : 'subLiteral')}</small></header>
         <h2>{form.name}</h2>
         <dl>
           <dt>{t('subSchedule')}</dt><dd><strong>{frequency(form,t)} {form.time}</strong> · {form.timeZone} · {t('subCap').replace('{n}',form.limit)}</dd>
+          {form.mode==='auto' && form.firstLimit && <><dt>{t('subOpening')}</dt><dd>{t('subOpeningPlan').replace('{m}',form.months).replace('{n}',form.firstLimit)}</dd></>}
+          {form.mode==='auto' && form.doubleWindow && <><dt>{t('subStrategy')}</dt><dd>{t('subWindows').replace('{d}',form.days).replace('{m}',form.months)}</dd></>}
           <dt>{t('subSources')}</dt><dd className="sub-connectors">{form.sources.map(id => <span key={id}>{label(id)}</span>)}</dd>
           <dt>{t('subNext')}</dt><dd>{next ? zonedStamp(next,form.timeZone) : t('subPaused')}</dd>
         </dl>
-        <Cost config={form} now={now} weight={weight} allowance={allowance} existing={!!initial.latest} changeChecks={checks=>set('checks',checks)}/>
+        <fieldset className="sub-visibility" disabled={!!busy}>
+          <legend>{t('subVisibility')}</legend>
+          <div>{[['private','subPrivate'],['public','subPublic'],...(initialVisibility==='link' ? [['link','subUnlisted']] : [])].map(([value,key])=>
+            <label key={value}><input type="radio" name={visibilityId} checked={visibility===value} onChange={()=>setVisibility(value)}/>{t(key)}</label>)}</div>
+          <small>{t(visibility==='public' ? 'subPublicScope' : visibility==='link' ? 'subShareScope' : 'subPrivateScope')}</small>
+          {rate < 1 && <small className="sub-public-discount" role="status">{t('subPublicDiscount').replace('{percent}',Math.round((1-rate)*100))}</small>}
+          {visibility==='private' && initial.publishing && <small>{t('subShareStop')}</small>}
+        </fieldset>
+        <Cost config={form} now={now} weight={weight} allowance={allowance} rate={rate} existing={!!initial.latest} changeChecks={checks=>set('checks',checks)}/>
         {form.semantic && <small>{t(hasAi ? 'subAgentNote' : 'subMissingModel')}</small>}
         {form.sources.includes('arxiv') && next && beforeBatch(next,form.timeZone) && <small className="sub-warning">{t('subEarly')}</small>}
         <details className="sub-adjust" open={advanced} onToggle={e => setAdvanced(e.currentTarget.open)}>
@@ -266,7 +293,10 @@ function Editor({ initial, hasAi, allowance, weight, onClose, onSave, localZone,
           <ResearchScope research={form.semantic && form.research} focus={form.focus}/>
         <form className="sub-columns" id="sub-settings" onKeyDown={e => {
           if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault()
-        }} onSubmit={e => { e.preventDefault(); if (valid) action('save', () => onSave(form)) }}>
+        }} onSubmit={e => {
+          e.preventDefault()
+          if (valid) action('save', () => onSave({...form,visibility:initial.id && visibility===initialVisibility ? undefined : visibility}))
+        }}>
           <fieldset disabled={!!busy}>
             <div className="sub-grid">
               <label>{t('subName')}<input required maxLength={80} value={form.name} onChange={e => set('name',e.target.value)} /></label>
@@ -288,18 +318,23 @@ function Editor({ initial, hasAi, allowance, weight, onClose, onSave, localZone,
                 <label className={form.mode === 'recent' ? 'sub-full' : ''}>{t('subStrategy')}<select value={form.mode} onChange={e => set('mode',e.target.value)}>
                   <option value="auto">{t('subAdaptive')}</option><option value="recent">{t('subFreshOnly')}</option>
                 </select></label>
-                {form.mode === 'auto' && <label>{t('subMonthCount')}<input type="number" min={1} max={6} required value={form.months || ''} onChange={e => set('months',+e.target.value)}/></label>}
+                {form.mode === 'auto' && <label>{t('subMonthCount')}<input type="number" min={1} max={12} required value={form.months || ''} onChange={e => set('months',+e.target.value)}/></label>}
+                {form.mode === 'auto' && <label>{t('subOpening')}<input type="number" min={1} max={60} placeholder={String(form.limit)} value={form.firstLimit ?? ''} onChange={e=>set('firstLimit',e.target.value ? +e.target.value : undefined)}/></label>}
                 {['days','limit'].map(k => <label key={k}>{t(k === 'limit' ? 'subLimit' : 'subDays')}<input type="number" required min={1} max={k === 'limit' ? 20 : 90} value={form[k] || ''} onChange={e => set(k,+e.target.value)} /></label>)}
               </div>
               {form.mode === 'auto' && form.months < 6 && <label className="sub-check"><input type="checkbox" checked={form.extend} onChange={e => set('extend',e.target.checked)}/>{t('subExtend')}</label>}
-              <small>{t(form.mode === 'auto' ? 'subStrategyHint' : 'subStrictHint')}</small>
+              {form.mode==='auto' && <label className="sub-check"><input type="checkbox" checked={!!form.doubleWindow} onChange={e=>set('doubleWindow',e.target.checked)}/>{t('subDouble')}</label>}
+              <small>{form.mode==='auto' && form.doubleWindow ? t('subWindows').replace('{d}',form.days).replace('{m}',form.months) : t(form.mode === 'auto' ? 'subStrategyHint' : 'subStrictHint')}</small>
+              <label className="sub-check"><input type="checkbox" checked={!!form.surveyFirst} onChange={e=>set('surveyFirst',e.target.checked)}/>{t('subSurveyFirst')}</label>
+              <label className="sub-check"><input type="checkbox" checked={!!form.external} onChange={e=>setForm(f=>({...f,external:e.target.checked,semantic:false,ai:false}))}/>{t('subExternal')}</label>
+              {form.external && <small>{t('subExternalHint')}</small>}
             </section>
-            {(hasAi || form.semantic) && <label className="sub-check"><input type="checkbox" checked={!!form.semantic} onChange={e => set('semantic',e.target.checked)}/>{t('subSemantic')}</label>}
+            {!form.external && (hasAi || form.semantic) && <label className="sub-check"><input type="checkbox" checked={!!form.semantic} onChange={e => set('semantic',e.target.checked)}/>{t('subSemantic')}</label>}
             {form.semantic && form.research && <label>{t('subCandidateLimit')}<select value={form.candidateLimit ?? 60} onChange={e=>set('candidateLimit',+e.target.value)}>
               {[15,30,60].map(n=><option key={n} value={n}>{n}</option>)}
             </select></label>}
-            {(hasAi || initial.config.ai) && <label className="sub-check"><input type="checkbox" checked={form.ai} onChange={e => set('ai',e.target.checked)} />{t('subAi')}</label>}
-            <small>{t(hasAi ? 'subAiCost' : 'subNoAI')}</small>
+            {!form.external && (hasAi || initial.config.ai) && <label className="sub-check"><input type="checkbox" checked={form.ai} onChange={e => set('ai',e.target.checked)} />{t('subAi')}</label>}
+            {!form.external && <small>{t(hasAi ? 'subAiCost' : 'subNoAI')}</small>}
             {hasAi && (form.ai || form.semantic) && <label>{t('subFocus')}<textarea rows={3} maxLength={2000} value={form.focus} onChange={e => set('focus',e.target.value)} /></label>}
           </fieldset>
           <fieldset disabled={!!busy}>
@@ -349,16 +384,14 @@ function Editor({ initial, hasAi, allowance, weight, onClose, onSave, localZone,
     <Modal label={title} onClose={() => !busy && onClose()}>{content}</Modal>
 }
 
-function PaperFigure({ article, feed, onFigure }) {
+function PaperFigure({ article, feed, onFigure, openSource }) {
   const { t } = useI18n()
   const {figure,item} = article
   const [failed,setFailed] = useState(false)
   const [loading,setLoading] = useState(false)
   const [open,setOpen] = useState(false)
   const [zoom,setZoom] = useState(false)
-  const [expanded,setExpanded] = useState(false)
-  const canFind = !!(item.ids?.arxiv && article.version || item.ids?.pmcid || item.ids?.pmid ||
-    item.ids?.doi && !['dataset','book','chapter','dissertation'].includes(article.material))
+  const {canFind} = articlePresentation(article)
   const path = base + '/' + feed + '/articles/' + article.id + '/figure'
   async function load() {
     setLoading(true)
@@ -369,40 +402,36 @@ function PaperFigure({ article, feed, onFigure }) {
     } catch { setFailed(true) }
     finally { setLoading(false) }
   }
+  const placeholder=useRef(null)
   // 旧简报在首次打开时补图，不重跑订阅，也不改变已读状态。
   useEffect(()=>{
-    if (canFind && !article.figureChecked) load()
+    if (!canFind || article.figureChecked || !placeholder.current) return
+    const observer=new IntersectionObserver(([entry])=>{
+      if (entry.isIntersecting) {observer.disconnect();load()}
+    },{rootMargin:'320px'})
+    observer.observe(placeholder.current)
+    return ()=>observer.disconnect()
   },[path,canFind,article.figureChecked])
   if (!figure || failed) {
     const url = figure?.source || item.pdfUrl || item.url
-    return <div className="sub-figure-note" role="status">
+    return <div ref={placeholder} className="sub-figure-note" role="status">
       {loading ? <><Loader2 size={14} className="spin"/>{t('subFigureLoading')}</> : <>
         <Image size={14}/>{t(failed ? 'subImageFail' : 'subFigureMissing')}
         {canFind && <button className="link small" onClick={load}>{t('uxRetry')}</button>}
-        {url && <a href={url} target="_blank" rel="noreferrer">{t('subOriginal')}<ExternalLink size={12}/></a>}
+        {url && <button className="link small" onClick={openSource}>{t('subOriginal')}</button>}
       </>}
     </div>
   }
-  const source = <a href={figure.source} target="_blank" rel="noreferrer">{t('subFigureSource')}<ExternalLink size={12}/></a>
-  const long = figure.caption.length > 120
   return <figure className="sub-figure">
-    <button className="sub-figure-view" aria-label={t('subEnlarge')} aria-haspopup="dialog" onClick={()=>{setOpen(true); setZoom(false)}}>
-      <img src={figure.image} alt={figure.caption} referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>
-      <Maximize2 size={16}/>
+    <button className="sub-figure-view" aria-label={t('subEnlarge')} aria-haspopup="dialog" onClick={()=>{usage('subscription.figure'); setOpen(true); setZoom(false)}}>
+      <img loading="lazy" src={figure.image} alt={figure.caption} referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>
     </button>
-    <figcaption>
-      <div className="sub-figure-tools"><strong><Image size={14}/>{t('subFigure')}</strong>
-        {long && <button className="link small" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-          {t(expanded ? 'subCaptionLess' : 'subCaptionMore')}</button>}
-        {source}
-      </div>
-      <div className={long && !expanded ? 'sub-brief-caption' : ''}>{figure.caption}</div>
-    </figcaption>
     {open && <Modal label={t('subFigure')} onClose={()=>setOpen(false)}>
       <div className="modal sub-figure-modal">
         <div className="sub-figure-tools">
           <strong className="ellipsis">{item.title}</strong>
-          {source}
+          {figure.source && <a href={figure.source} target="_blank" rel="noreferrer" aria-label={t('subFigureSource')}
+            title={t('subFigureSource')}><ExternalLink size={16}/></a>}
           <button className="ghost small" aria-label={t(zoom?'subFit':'subActualSize')} title={t(zoom?'subFit':'subActualSize')} onClick={()=>setZoom(!zoom)}>
             {zoom ? <ZoomOut size={18}/> : <ZoomIn size={18}/>}</button>
           <button className="ghost small" aria-label={t('uxClose')} onClick={()=>setOpen(false)}><X size={18}/></button>
@@ -410,87 +439,136 @@ function PaperFigure({ article, feed, onFigure }) {
         <div className={'sub-figure-scroll'+(zoom?' zoom':'')}>
           <img src={figure.image} referrerPolicy="no-referrer" alt={figure.caption} onClick={()=>setZoom(!zoom)}/>
         </div>
-        <div className="sub-figure-caption">{figure.caption}</div>
       </div>
     </Modal>}
   </figure>
 }
 
-function Article({ article, feed, onFigure, collections, dest, setDest, mark, busy, localZone }) {
+function Published({ article }) {
   const { t } = useI18n()
-  const [expanded,setExpanded] = useState(false)
-  const { item, rank, score, scores, version, reading, saved, updated, institutions, matches, links } = article
-  const excerpt = Array.from(item.abstract || '').slice(0,350).join('').trimEnd()
-  const long = item.abstract?.length > excerpt.length + 10
-  const max = article.audit ? [25,20,20,15,10,10] : article.signals ? [25,15,10,15,25,10] : [25,20,20,15,10,10]
-  const html = item.ids?.arxiv && 'https://arxiv.org/html/' + item.ids.arxiv + 'v' + version
-  const sources = [[item.url, t('subOriginal')], [item.pdfUrl, 'PDF'], [html,'HTML'], ...links.map(url => [url, new URL(url).hostname])]
-  if (item.ids?.arxiv && item.ids.doi) sources.push(['https://doi.org/' + item.ids.doi,'DOI'])
-  return <article className="sub-paper">
-    <div className="sub-byline"><span>#{String(rank).padStart(2,'0')}</span>
-      {label(article.source)}{item.venue && item.venue !== label(article.source) ? ' · ' + item.venue : ''} {version && ' · v' + version}
-      {article.material && <span>{t('subType_' + article.material)}</span>}
-      {article.category ? <b className={'sub-kind-' + article.category}>{t('subKind_' + article.category)}</b> : version > 1 && <b>{t('subUpdate')}</b>}
-      <button className="ghost tiny" onClick={() => mark({ seen: !article.seen })} disabled={busy} aria-keyshortcuts="m">
-        {article.seen ? <Mail size={14}/> : <MailOpen size={14}/>}{t(article.seen ? 'subUnread' : 'subRead')}</button>
-    </div>
-    <h2>{item.title}</h2>
-    <div className="sub-paper-head">
-      <div className="sub-dates">{t(version ? 'subFirst' : 'subDate')} {item.date}{version > 1 && ' · v' + version + ' ' + updated}{version && ' UTC'}
-        {article.updatedAt && <> · {t('subArticleTime')} {zonedStamp(article.updatedAt,localZone)} {localZone}</>}
-        {article.indexedAt && <> · {t(article.source === 'datacite' ? 'subRegistered' : 'subIndexTime')} {zonedStamp(article.indexedAt,localZone)} {localZone}</>}
-        {article.recordDate && !article.indexedAt && <>{' · '}{t('subRecord_' + article.source)} {article.recordDate}</>}
-      </div>
-      <div className="row wrap sub-save">
-        <button className="sub-star" aria-pressed={article.starred} disabled={busy} title={t('subStarTip') + ' (S)'}
-          onClick={() => mark({ starred: !article.starred })} aria-keyshortcuts="s">
-          <Star size={15} fill={article.starred ? 'currentColor' : 'none'}/>{t(article.starred ? 'subPinned' : 'subLater')}
-        </button>
-        {saved ? <button className="primary" onClick={() => navigate('/library?c=' + article.collection + '&item=' + saved)}><Check size={15} />{t('subSaved')}<ChevronRight size={14}/></button>
-          : <><button className="primary" onClick={() => mark({ collectionId: dest })} disabled={!dest || busy}><BookmarkPlus size={15}/>{t('subSave')}</button>
-            <select aria-label={t('subDestination')} value={dest} onChange={e => setDest(e.target.value)}>{collections.map(c => <option key={c.id} value={c.id}>{c.personal ? t('libPersonal') : c.name}</option>)}</select></>}
-      </div>
-    </div>
-    <PaperFigure article={article} feed={feed} onFigure={onFigure}/>
-    <div className="sub-assessment">
-      <div className="sub-why"><strong>{t(article.judgment ? 'subAgentReason' : reading?.reason ? 'subReason' : 'subMatch')}</strong>
-        {article.judgment?.reason || reading?.reason || matches.join(' · ')}
-        {article.judgment && <blockquote>{article.judgment.evidence}</blockquote>}
-        {article.audit && <Audit article={article} zone={localZone}/>}
-        {article.signals?.length > 0 && <div className="sub-signals">
-          {t('subSignals')}{article.signals.map(s => <span key={s}>{t('subSignal_' + s)}{article.evidence && ['method','material'].includes(s) && ' · ' + article.evidence[s === 'method' ? 0 : 1]}</span>)}
-        </div>}
-        {article.preferred && <div className="sub-signals">{t('subPrefer')}<span>{article.preferred}</span></div>}
-        {item.abstract && <div className="sub-abstract">
-          <small>{t('subAbstract')}</small>
-          <p>{long && !expanded ? excerpt + '…' : item.abstract}</p>
-          {long && <button className="link tiny" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {t(expanded ? 'subCollapse' : 'subExpand')}</button>}
-        </div>}
-      </div>
-      <div>
-        <div className="sub-scoring">
-          <div><strong>{score}</strong> / 100<small>{t('subScore')}</small></div>
-          <div>{t(article.audit ? 'subScores' : article.judgment ? 'subSemanticScores' : article.evidence ? 'subFieldScores' : article.signals ? 'subValueScores' : 'subScores').split(',').map((name,i) => <div className="sub-metric" key={name}>
-            {name}<div><span style={{width: 100 * (scores[i] ?? 0) / max[i] + '%'}} /></div><b>{scores[i] ?? '—'}/{max[i]}</b>
-          </div>)}</div>
-        </div>
-        <details className="sub-rules"><summary>{t(article.signals ? 'subValueProfile' : 'subProfile')}</summary>{t(article.audit ? 'subScoreAudit' : article.judgment ? 'subSemanticRules' : article.evidence ? 'subFieldRules' : article.signals ? 'subValueRules' : 'subRules')}</details>
-      </div>
-    </div>
-    <h4>{t('subAuthor')}</h4>
-    <p>{item.authors.join(', ') || '—'}</p>{institutions.length > 0 && <p className="muted">{institutions.join(' · ')}</p>}
-    {reading && <section className="sub-analysis"><small>{t('subAnalyze')}</small>
-      {['method','results','limits','resources'].map(k => reading[k] && <div key={k}><h4>{t('sub' + k[0].toUpperCase() + k.slice(1))}</h4><p>{reading[k]}</p></div>)}
-      <h4>{t('subQuote')}</h4><blockquote>{reading.evidence}</blockquote>
-    </section>}
-    <h4>{t('subEvidence')}</h4>
-    <div className="row wrap sub-links">{sources.map(([url,name],i) => url && <a key={i} href={url} target="_blank" rel="noreferrer">{name}<ExternalLink size={12} /></a>)}
+  const date = article.item.date
+  return date ? <time dateTime={date} title={t(article.version ? 'subFirst' : 'subDate')}>{date}</time> :
+    <time>{t('subDateUnknown')}</time>
+}
+
+function Score({ article }) {
+  const { t, lang } = useI18n()
+  const { score } = article
+  const { screened, profile, rules, metrics } = articleScore(article)
+  return <div className="flow-score">
+    <div className="flow-points"><strong>{score}</strong><span>/ 100</span><small>{t(screened?'subScreenScore':'subScore')}</small></div>
+    {metrics.map(({name,value,limit}) => <div className="sub-metric" key={name.en}>
+      {name[lang]}<div><span style={{width: 100 * (value ?? 0) / limit + '%'}} /></div><b>{value ?? '—'}/{limit}</b>
+    </div>)}
+    <details className="sub-rules"><summary title={t(profile)}>{t('subCriteria')}</summary><p>{t(rules)}</p></details>
+  </div>
+}
+
+function Dates({article,zone}) {
+  const {t}=useI18n()
+  const {version,updated,updatedAt,indexedAt,source,recordDate}=article
+  return <div className="sub-dates">
+    {t(version ? 'subFirst' : 'subDate')} <Published article={article}/>{version && ' UTC'}
+    {version>1 && ' · v'+version+' '+updated}
+    {updatedAt && <> · {t('subArticleTime')} {zonedStamp(updatedAt,zone)} {zone}</>}
+    {indexedAt && <> · {t(source==='datacite'?'subRegistered':'subIndexTime')} {zonedStamp(indexedAt,zone)} {zone}</>}
+    {recordDate && !indexedAt && <> · {t('subRecord_'+source)} {recordDate}</>}
+  </div>
+}
+
+function Actions({article, mark, busy, collections, dest, setDest}) {
+  const {t}=useI18n()
+  const {starred,saved,collection}=article
+  const star=t(starred?'subPinned':'subStar')
+  const readLabel = t(article.seen ? 'subMarkUnread' : 'subMarkRead')
+  return <div className="flow-save">
+    <button className="ghost small sub-read" title={readLabel} aria-label={readLabel} disabled={busy}
+      onClick={()=>mark(article,{seen:!article.seen})}>{article.seen ? <MailOpen size={16}/> : <Mail size={16}/>}</button>
+    <button className="ghost small sub-star" aria-pressed={starred} title={star} aria-label={star} disabled={busy}
+      onClick={()=>mark(article,{starred:!starred})}><Star size={16} fill={starred?'currentColor':'none'}/></button>
+    {saved ? <button className="small flow-saved" onClick={()=>navigate('/library?c='+collection+'&item='+saved)}>
+      <Check size={15}/>{t('subSaved')}</button> : <>
+      <button className="small flow-collect" disabled={busy||!dest} onClick={()=>mark(article,{collectionId:dest})}>
+        <BookmarkPlus size={16}/>{t('subSave')}</button>
+      {collections.length>1 && <label className="flow-target" title={collections.find(c=>c.id===dest)?.name}>
+        <ChevronDown size={15}/>
+        <select aria-label={t('subDestination')} value={dest} onChange={e=>setDest(e.target.value)}>
+          {collections.map(c=><option key={c.id} value={c.id}>{c.personal?t('libPersonal'):c.name}</option>)}
+        </select>
+      </label>}
+    </>}
+  </div>
+}
+
+function ReadingField({label, children, className = ''}) {
+  return <div className={'sub-reading-field ' + className}>
+    <strong>{label}</strong> <AiReply>{children}</AiReply>
+  </div>
+}
+
+function Notes({article,zone}) {
+  const {t}=useI18n()
+  const {reading,verification,links=[],item}=article
+  const sources = [...links]
+  if(item.ids?.arxiv && item.ids.doi) sources.push('https://doi.org/'+item.ids.doi)
+  return <div className="flow-notes">
+    {reading && ['method','results','resources'].map(k=>reading[k]&&<ReadingField key={k} label={t('sub'+k[0].toUpperCase()+k.slice(1))}>{reading[k]}</ReadingField>)}
+    {reading?.evidence && <><small>{t('subQuote')}</small><blockquote>{reading.evidence}</blockquote></>}
+    {article.preferred && <div>{t('subPrefer')} · {article.preferred}</div>}
+    {article.signals?.length>0 && <div className="sub-signals">{t('subSignals')}
+      {article.signals.map(s=><span key={s}>{t('subSignal_'+s)}{article.evidence && ['method','material'].includes(s) && ' · '+article.evidence[s==='method'?0:1]}</span>)}</div>}
+    {verification && !article.audit && <Verification data={verification} zone={zone}/>}
+    <div className="row wrap sub-links">
+      {sources.map((url,i)=><a key={i} href={url} rel="noreferrer" target="_blank">{new URL(url).hostname}<ExternalLink size={12}/></a>)}
       {Number.isInteger(article.cited) && <small>{t('subCited')} {article.cited}</small>}
     </div>
-    {!item.abstract && <p>{t('subNoAbstract')}</p>}
+  </div>
+}
+
+function Paper({article,topic,onFigure,open,zone,actions}) {
+  const {t}=useI18n()
+  const {item,reading,judgment,externalTopic}=article
+  const [details,setDetails]=useState(false)
+  const {reason,withImage,venue}=articlePresentation(article)
+  return <article data-paper={article.id} className={'flow-paper sub-paper'+(withImage?'':' flow-no-image')}>
+    {withImage && <PaperFigure article={article} feed={article.feed} openSource={()=>open(article,'source')} onFigure={value=>onFigure(article,value)}/>}
+    <div className="flow-body">
+      <div className="flow-story">
+        <div className="flow-byline">
+          <span>{externalTopic || topic}</span>
+          <span>{venue}</span>
+          {article.version>1 && <span>{t('subUpdate')} · v{article.version}</span>}
+          <span>{t(article.version?'subFirst':'subDate')} <Published article={article}/></span>
+        </div>
+        <h2><button className="link" onClick={()=>open(article,'source')}>{item.title}</button></h2>
+        {article.institutions?.length>0 && <button className="link flow-institutions" title={article.institutions.join(' · ')}
+          aria-expanded={details} onClick={()=>setDetails(!details)}>
+          <span>{article.institutions.slice(0,2).join(' · ')}</span>
+          {article.institutions.length>2 && <small>+{article.institutions.length-2}</small>}
+        </button>}
+        <div className="sub-why">
+          {reason ? <ReadingField label={t(judgment?'subAgentReason':'subReason')}>{reason}</ReadingField> :
+            <p className="flow-excerpt">{item.abstract || t('subNoAbstract')}</p>}
+          {reading?.limits && <ReadingField className="flow-limit" label={t('subLimits')}>{reading.limits}</ReadingField>}
+          {judgment && <blockquote>{judgment.evidence}</blockquote>}
+          {article.audit && <Audit article={article} zone={zone}/>}
+        </div>
+        <div className="flow-tools">
+          <Editions article={article} select={mode=>open(article,mode)}/>
+          <button className="ghost small flow-info" aria-expanded={details} onClick={()=>setDetails(!details)}>{t('subMoreInfo')}<ChevronDown size={14}/></button>
+        </div>
+        {details && <div className="flow-more">
+          <Dates article={article} zone={zone}/>
+          <PaperCredits article={article} select={mode=>open(article,mode)}/>
+          {item.abstract && <div className="sub-abstract"><small>{t('subAbstract')}</small><p>{item.abstract}</p></div>}
+          <Notes article={article} zone={zone}/>
+        </div>}
+      </div>
+      <div className="flow-side"><Score article={article}/><Actions article={article} {...actions}/></div>
+    </div>
   </article>
 }
+
 
 function Summary({ issue, onIssue, open, localZone, allowance }) {
   const { t } = useI18n()
@@ -510,6 +588,8 @@ function Summary({ issue, onIssue, open, localZone, allowance }) {
         {summary.stage && <div className="sub-phase">
           <strong>{t(summary.incremental?.active ? 'subDelta' : 'subPhase_' + summary.stage)}</strong>
           {Object.entries(summary.counts || {}).map(([key,n]) => <span key={key}>{t('subKind_' + key)} {n}</span>)}
+          {summary.curated && <span>{t('subExternal')}</span>}
+          {summary.windowDays && <span>{t('subWindowUsed').replace('{n}',summary.windowDays)}</span>}
           {summary.extended && <span>{t('subExtended')}</span>}
         </div>}
         <div className="row sub-counts">
@@ -531,12 +611,12 @@ function Summary({ issue, onIssue, open, localZone, allowance }) {
       {!articles.length && previous && <button className="link small" onClick={()=>onIssue(previous.id)}>{t('subLastWithPapers')} · {previous.count}<ChevronRight size={14}/></button>}
       {summary.verificationFailed && <small>{t('subCheckFailed')}</small>}
       {summary.screening?.partial && <small className="sub-warning">{t('subAgentPartial')}</small>}
-      {summary.overview && <p>{summary.overview}</p>}
+      {summary.overview && <AiReply>{summary.overview}</AiReply>}
       {articles.length > 0 && <details className="sub-overview">
         <summary>{t('subOverview')} · {articles.length}</summary>
         {articles.map(a => <button key={a.id} onClick={() => open(a)}>
           <b>#{a.rank}</b><span>{a.item.title}<small>{a.judgment?.reason || a.reading?.reason || a.matches.join(' · ')}</small></span>
-          <span>{a.item.venue || label(a.source)}<small>{a.updated}</small></span><b>{a.score}</b>
+          <span>{a.item.venue || label(a.source)}<small><Published article={a}/></small></span><b title={t(a.rubric==='screen-v1' ? 'subScreenScore' : 'subScore')}>{a.score}</b>
         </button>)}
       </details>}
       <details open={summary.sources.some(s => s.error)}>
@@ -560,13 +640,6 @@ function Summary({ issue, onIssue, open, localZone, allowance }) {
   )
 }
 
-const views = {
-  all: [Inbox,'subInbox','subInboxHint','subInboxEmpty'],
-  unread: [Mail,'subNotRead','subUnreadHint','subDone'],
-  later: [Star,'subLater','subLaterHint','subLaterEmpty'],
-  saved: [BookOpen,'subInLibrary','subLibraryHint','subSavedEmpty'],
-}
-
 function usePapers(url) {
   const [data, setData] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -580,252 +653,256 @@ function usePapers(url) {
   return [data?.url === url && data.attempt === attempt ? data : null, setData, retry]
 }
 
-function Shortcuts({ onClose, search }) {
-  const { t } = useI18n()
-  const bindings = [['J','subNextPaper'],['K','subPrev'],['S','subToggleStar'],['M','subToggleRead'],['?','subShortcuts']]
-  if (search) bindings.push(['/','subSearch'])
-  return <Modal label={t('subShortcuts')} onClose={onClose}>
-    <div className="modal sub-shortcuts">
-      <div className="row between"><h3>{t('subShortcuts')}</h3><button className="ghost small" aria-label={t('uxClose')} onClick={onClose}><X size={16}/></button></div>
-      {bindings.map(([key,name]) => <div className="row between" key={key}><span>{t(name)}</span><kbd>{key}</kbd></div>)}
+function NextPage({enabled, loading, error, load}) {
+  const {t}=useI18n()
+  const end=useRef(null)
+  useEffect(()=>{
+    if (!enabled || loading || error) return
+    const observer=new IntersectionObserver(([entry])=>{
+      if (entry.isIntersecting) load()
+    },{root:end.current.parentElement, rootMargin:'480px 0px'})
+    observer.observe(end.current)
+    return ()=>observer.disconnect()
+  },[enabled,loading,error,load])
+  return <div ref={end} className="flow-end">
+    {error && <p role="alert">{error}</p>}
+    <button className="ghost small" disabled={loading} onClick={load}>
+      {t(error?'uxRetry':loading?'uxLoading':'subLoadMore')}
+    </button>
+  </div>
+}
+
+function Timeline({rows,render}) {
+  const {lang}=useI18n()
+  const format=new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-US',{dateStyle:'long',timeZone:'UTC'})
+  return rows.map((a,i)=><Fragment key={a.id}>
+    {a.day && rows[i-1]?.day!==a.day && <div className="flow-day">
+      <time dateTime={a.day}>{format.format(new Date(a.day))}</time>
+    </div>}
+    {render(a)}
+  </Fragment>)
+}
+
+// 完整列表和缩略列表各自保留滚动位置。只切换布局，不缩放文字或重载已经读过的页。
+function Flow({url,run,scope,initial,view,query,feeds,zone,act,busy,collections,dest,setDest,clear,create,versions,reload,sync,onBatch}) {
+  const {t}=useI18n()
+  const [rows,setRows]=useState([])
+  const [undo,setUndo]=useState([])
+  const [cursor,setCursor]=useState('')
+  const [attempt,retry]=useState(0)
+  const [error,setError]=useState('')
+  const [loading,setLoading]=useState(true)
+  const [more,setMore]=useState(false)
+  const [selection,select]=useState(null)
+  const [reading,setReading]=useState(false)
+  const [loaded,setLoaded]=useState(versions)
+  const synced=useRef(sync)
+  const depth=useRef(0)
+  const list=useRef(null)
+  const rail=useRef(null)
+  const origin=useRef()
+  const opened=useRef(false)
+  const index=rows.findIndex(a=>a.id===selection?.id)
+  const active=rows[index]
+  const actions={mark,busy,collections,dest,setDest}
+  useEffect(()=>{
+    let live=true
+    setLoading(true)
+    setError('')
+    // 保留已翻过的页和当前阅读位置。若正在翻页，同步请求取代旧游标请求。
+    const refreshing = synced.current !== sync
+    const started = performance.now()
+    const appendPage = cursor && !refreshing
+    async function fetchPages() {
+      let result = await get(url+(appendPage?'&after='+cursor:''))
+      while(live && refreshing && result.more && result.articles.length && result.articles.length < depth.current) {
+        const next = await get(url+'&after='+result.articles.at(-1).id)
+        if (!next.articles.length) return {...result,more:false}
+        result = {...next,articles:[...result.articles,...next.articles]}
+      }
+      return result
+    }
+    fetchPages().then(result=>{
+      if (!live) return
+      let next=result.articles
+      if (!cursor && !refreshing) usage(query?'subscription.search':'subscription.inbox',next.length?'ok':'empty',performance.now()-started)
+      if (run) {
+        const issue=result.runs.find(r=>r.id===result.run)
+        const day=zonedStamp(issue.finished,zone).slice(0,10)
+        next=next.map(a=>({...a,feed:scope,day,run}))
+      }
+      depth.current = appendPage ? depth.current + next.length : next.length
+      synced.current = sync
+      if (refreshing) setLoaded(versions)
+      setRows(old=>{
+        if(appendPage) return [...old,...next]
+        // 标为已读或取消星标后，保留正在阅读的论文，返回时再从筛选结果中移除。
+        const previous = old.find(a=>a.id===selection?.id)
+        if (reading && previous && !next.some(a=>a.id===previous.id) && (view==='later'||view==='unread'))
+          return [...next,view==='later'?{...previous,starred:false}:{...previous,seen:true}]
+        return next
+      })
+      setMore(!!result.more && next.length>0)
+    }).catch(e=>{
+      if (!live) return
+      if (!cursor && !refreshing) usage(query?'subscription.search':'subscription.inbox','error',performance.now()-started)
+      setError(networkFailure(e) ? t('subNetworkError') : e.message)
+    }).finally(()=>{ if(live) setLoading(false) })
+    return ()=>{live=false}
+  },[url,run,scope,zone,cursor,attempt,sync])
+  const lastId=rows.at(-1)?.id
+  useEffect(()=>{ if(reading && !active && !loading) setReading(false) },[reading,active,loading])
+  const load=useCallback(()=>{
+    if (loading) return
+    if (error) retry(v=>v+1)
+    else if (more) setCursor(lastId)
+  },[loading,error,more,lastId])
+  const patch=(a,values)=>setRows(old=>old.map(row=>row.id===a.id?{...row,...values}:row))
+  function mark(a,change) {
+    act(async()=>{
+      const result=await post(base+'/'+a.feed+'/articles/'+a.id,change)
+      if (result.item) await followIdentity(result)
+      patch(a,articleChange(result))
+    })
+  }
+  function markLoaded(seen) {
+    const ids = seen ? rows.filter(a=>!a.seen).map(a=>a.id) : undo
+    act(async()=>{
+      const changed=[]
+      try {
+        for (const body of readBatches(ids,seen)) {
+          const result=await post(base+'/seen',body)
+          changed.push(...result.changed)
+        }
+      } finally {
+        setUndo(seen ? changed : undo.filter(id=>!changed.includes(id)))
+        onBatch()
+      }
+    })
+  }
+  function open(a,mode='source') {
+    if (!reading || selection?.id !== a.id) usage('subscription.article','view')
+    if (reading && selection?.id !== a.id) usage('reading.next')
+    if (!reading) origin.current=a.id
+    select({id:a.id,mode:editions(a)[mode]?mode:'source'})
+    setReading(true)
+    if (!a.seen) post(base+'/'+a.feed+'/articles/'+a.id,{seen:true}).then(()=>patch(a,{seen:true})).catch(()=>{})
+  }
+  function back() {
+    setReading(false)
+  }
+  useLayoutEffect(()=>{
+    if (!initial || opened.current || !rows.length || error) return
+    const target=rows.find(a=>a.id===initial)
+    if (target) { opened.current=true; open(target); origin.current=null }
+    else if(more) load()
+  },[initial,rows,more,load,error])
+  useLayoutEffect(()=>{
+    if (!active) return
+    if (reading) {
+      const item=rail.current.querySelector('[aria-current=true]')
+      if (item) {
+        const viewport=rail.current
+        if (item.offsetTop < viewport.scrollTop+20 || item.offsetTop+item.offsetHeight>viewport.scrollTop+viewport.clientHeight-20) {
+          viewport.scrollTop=item.offsetTop-(viewport.clientHeight-item.offsetHeight)/2
+        }
+      }
+    } else {
+      const paper=list.current.querySelector('[data-paper="'+active.id+'"]')
+      if (origin.current!==active.id) paper?.scrollIntoView({block:'center'})
+      paper?.querySelector('h2 button')?.focus({preventScroll:true})
+      const timer=setTimeout(()=>select(null),280)
+      return ()=>clearTimeout(timer)
+    }
+  },[reading,active?.id])
+  useEffect(()=>{
+    if (!reading) return
+    list.current.parentElement.querySelector('.flow-back')?.focus({preventScroll:true})
+    const escape=e=>{
+      if(e.key==='Escape' && !document.querySelector('dialog[open]')) back()
+    }
+    document.addEventListener('keydown',escape)
+    return ()=>document.removeEventListener('keydown',escape)
+  },[reading])
+  useEffect(()=>{
+    if (reading && more && index>=rows.length-2 && !error) load()
+  },[reading,index,more,rows.length,error,load])
+  const topics=new Map(feeds.map(f=>[f.id,f.config.name]))
+  const page={error,loading,load}
+  const append=more || loading || error
+  const visible=rows.filter(a=>(reading && a.id===active?.id) || (view==='later'?a.starred:view==='unread'?!a.seen:true))
+  const pending=loaded!==versions && !run
+  useEffect(()=>{
+    if(pending && !reading && !list.current.scrollTop) reload()
+  },[pending,reading,versions])
+  return <main className={'flow-stage'+(reading?' is-reading':'')}>
+    <div className="flow-scroll" ref={list} inert={reading} aria-hidden={reading}>
+      {view==='unread' && (visible.length>0 || undo.length>0) && <div className="flow-batch">
+        {undo.length>0 && <button className="link small sub-undo" disabled={busy} onClick={()=>markLoaded(false)}>{t('subUndoRead')}</button>}
+        {visible.length>0 && <button className="ghost small sub-read-page" disabled={busy || loading} onClick={()=>markLoaded(true)}>
+          <MailOpen size={15}/>{t('subMarkLoaded')}</button>}
+      </div>}
+      {pending && <button className="flow-refresh" onClick={reload}><RefreshCw size={15}/>{t('subNewPapers')}</button>}
+      <Timeline rows={visible} render={a=><Paper article={a} topic={topics.get(a.feed)} zone={zone} actions={actions} open={open}
+        onFigure={(a,figure)=>patch(a,{figure,figureChecked:true})}/>}/>
+      {!visible.length && !append && <div className="flow-message">
+        <p>{t(query?'subNoHits':view==='later'?'subLaterEmpty':view==='saved'?'subSavedEmpty':view==='unread'?'subCaughtUp':'subEmpty')}</p>
+        {(query||view!=='all'||run) && <button onClick={clear}>{t('subClear')}</button>}
+        {query && <button onClick={()=>create({query})}>{t('subFollow')}</button>}
+      </div>}
+      {append && <NextPage {...page} enabled={!reading}/>}
     </div>
+    <aside className="flow-rail" ref={rail} inert={!reading} aria-hidden={!reading} aria-label={t('subscriptions')}>
+      {active && <Timeline rows={rows} render={a=><button className="flow-mini" aria-current={a.id===active.id} onClick={()=>open(a,selection.mode)}>
+        {a.figure?.thumbnail && <img className="sub-thumb" src={a.figure.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>}
+        <span><strong>{a.item.title}</strong><small><b>{a.score} / 100</b><Published article={a}/>{a.starred && <Star size={13}/>}</small></span>
+      </button>}/>}
+      {active && append && <NextPage {...page} enabled={reading}/>}
+    </aside>
+    {active && <div className="flow-panel" inert={!reading} aria-hidden={!reading}>
+      <DocumentPane article={active} mode={selection.mode} select={mode=>open(active,mode)} back={back}
+        move={step=>open(rows[index+step],selection.mode)} first={index===0} last={index===rows.length-1}
+        actions={<Actions article={active} {...actions}/>} dates={<Dates article={active} zone={zone}/>}
+        details={<>
+          {active.figure && <PaperFigure key={active.id} article={active} feed={active.feed} openSource={()=>select({...selection,mode:'source'})}
+            onFigure={figure=>patch(active,{figure,figureChecked:true})}/>}
+          {(active.judgment?.reason || active.reading?.reason) && <ReadingField label={t('subReason')}>{active.judgment?.reason || active.reading.reason}</ReadingField>}
+          {active.reading?.limits && <ReadingField label={t('subLimits')}>{active.reading.limits}</ReadingField>}
+          {active.audit && <Audit article={active} zone={zone}/>}
+          <Notes article={active} zone={zone}/>
+        </>}/>
+    </div>}
+  </main>
+}
+
+function Reports({feed,localZone,allowance,initial,choose,close}) {
+  const {t}=useI18n()
+  const [chosen,setRun]=useState(initial)
+  const run=chosen || feed.latest
+  const [issue,,retry]=usePapers(base+'/'+feed.id+(run?'?run='+encodeURIComponent(run):''))
+  return <Modal label={t('subHistory')} onClose={close}>
+    <section className="modal flow-history">
+      <div className="row between"><h2>{feed.config.name}</h2>
+        <button className="ghost" aria-label={t('uxClose')} onClick={close}><X size={18}/></button></div>
+      <div className="sub-next"><Clock3 size={14}/>{feed.next?<>
+        <span>{frequency(feed.config,t)} {feed.config.time} · {feed.config.timeZone} · {t('subCap').replace('{n}',feed.config.limit)}</span>
+        {feed.config.external && <span>{t('subExternal')}</span>}
+        <span>{t('subNext')} {zonedStamp(feed.next,localZone)} {localZone===feed.config.timeZone?'':localZone}</span>
+      </>:t('subPaused')}</div>
+      {!issue?t('uxLoading'):issue.error?<button onClick={retry}>{t('uxRetry')}</button>:!issue.run?t('subEmpty'):
+        <><Summary issue={issue} onIssue={setRun} open={a=>choose({feed:feed.id,run:issue.run,article:a.id})} localZone={localZone} allowance={allowance}/>
+        <button disabled={!issue.articles.length} onClick={()=>choose({feed:feed.id,run:issue.run})}>{t('subFromIssue')}</button></>}
+    </section>
   </Modal>
 }
 
-function Reader({ data, setData, topic, initial, onIssue, feeds, jump, act, busy, refresh, search, paging, ...props }) {
-  const { t } = useI18n()
-  const stamp = ms => zonedStamp(ms,props.localZone)
-  const [selected, setSelected] = useState(initial)
-  const [filter, setFilter] = useState('all')
-  const [unread, setUnread] = useState([])
-  const [undo, setUndo] = useState([])
-  const [help, setHelp] = useState(false)
-  const [listOpen, setListOpen] = useState(false)
-  const paper = useRef(null)
-  const list = useRef(null)
-  const { articles } = data
-  // 未读列表保持本次打开时的顺序，避免标为已读后当前文章和滚动位置跳走。
-  const visible = articles.filter(a => filter === 'top' ? a.rank <= 5 : filter === 'unread' ? unread.includes(a.id) : true)
-  const index = Math.max(0,visible.findIndex(a => a.id === selected))
-  const active = visible[index]
-  const names = new Map(feeds.map(f => [f.id,f.config.name]))
-  const changeFilter = key => {
-    setFilter(key)
-    if (key === 'unread') setUnread(articles.filter(a => !a.seen).map(a => a.id))
-    setSelected(null)
-    setUndo([])
-  }
-  const patch = transform => setData(old => old && old.url === data.url ? { ...old, articles: old.articles.map(transform) } : old)
-  function mark(a,change) {
-    act(async () => {
-      const result = await post(base + '/' + (topic || a.feed) + '/articles/' + a.id,change)
-      if (result.item) await followIdentity(result)
-      const values = result.item ? { saved: result.item.id, collection: result.item.collectionId, seen: true } : result
-      patch(row => row.id === a.id ? { ...row, ...values } : row)
-      if ('seen' in values) setUndo(old => old.filter(id => id !== a.id))
-      await refresh()
-    })
-  }
-  function markPage() {
-    const seen = !undo.length
-    const ids = seen ? visible.filter(a => !a.seen).map(a => a.id) : undo
-    act(async () => {
-      const { changed } = await post(base + '/seen',{ ids, seen })
-      patch(a => changed.includes(a.id) ? { ...a, seen } : a)
-      setUndo(seen ? changed : [])
-      await refresh()
-    })
-  }
-  function toggleList() {
-    if (!listOpen && paper.current.getBoundingClientRect().top < 0) paper.current.scrollIntoView({ block: 'start' })
-    setListOpen(!listOpen)
-  }
-  function open(a) {
-    if (!a || busy) return
-    setListOpen(false)
-    setSelected(a.id)
-    if (!a.seen) mark(a,{ seen: true })
-    if (paper.current && (matchMedia('(max-width: 740px)').matches || paper.current.getBoundingClientRect().top < 0)) {
-      paper.current.scrollIntoView({ block: 'start' })
-    }
-  }
-  useEffect(() => {
-    const pane = list.current
-    const button = pane?.querySelector('.active')
-    if (!button) return
-    const box = pane.getBoundingClientRect(), item = button.getBoundingClientRect()
-    if (item.bottom > box.bottom) pane.scrollTop += item.bottom - box.bottom
-    if (item.top < box.top) pane.scrollTop += item.top - box.top
-    if (item.right > box.right) pane.scrollLeft += item.right - box.right
-    if (item.left < box.left) pane.scrollLeft += item.left - box.left
-  },[active?.id,listOpen,filter])
-  // 列表刚切换时就接收快捷键，避免首次按键落在旧列表或监听器挂载前。
-  useLayoutEffect(() => {
-    const keydown = e => {
-      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.repeat || busy ||
-        e.target.closest?.('input,textarea,select,[contenteditable=true]') || document.querySelector('dialog[open]')) return
-      const keys = {
-        j: () => open(visible[index+1]), k: () => open(visible[index-1]),
-        m: () => active && mark(active,{ seen: !active.seen }),
-        s: () => active && mark(active,{ starred: !active.starred }),
-        '?': () => setHelp(true),
-      }
-      if (Object.hasOwn(keys,e.key)) { e.preventDefault(); keys[e.key]() }
-    }
-    window.addEventListener('keydown',keydown)
-    return () => window.removeEventListener('keydown',keydown)
-  })
-  return <>
-    {topic && <Summary issue={data} allowance={props.allowance} localZone={props.localZone} onIssue={onIssue} open={a => { changeFilter('all'); open(a) }}/>}
-    {articles.length === 0 ? <div className="sub-status">{t(data.summary.matchFailed ? 'subMatchFailed' : data.summary.failed ? 'subFailed' : data.summary.incremental?.active && data.summary.reviewed===0 && !data.summary.sources.some(source=>source.error || source.stale) ? 'subNoDelta' : 'subNone')}</div> :
-      <div className="sub-reader" ref={paper}>
-        {active && <div className="row sub-navigate">
-          <button className="tiny sub-toggle" aria-expanded={listOpen} aria-controls="sub-toc" onClick={toggleList}>
-            <List size={15}/>{t('subList')}
-          </button>
-          {!topic && <button className="ghost tiny sub-origin" onClick={() => jump(active)} title={t('subFromIssue')} aria-label={t('subFromIssue')}>
-            <History size={14}/><span className="ellipsis">{names.get(active.feed)}</span><time>{stamp(active.started).slice(0,10)}</time><ChevronRight size={13}/>
-          </button>}
-          <div className="grow"/>
-          <button className="ghost tiny sub-keys" aria-label={t('subShortcuts')} title={t('subShortcuts') + ' (?)'} onClick={() => setHelp(true)}><Keyboard size={16}/></button>
-          <button className="ghost tiny" disabled={index === 0 || busy} onClick={() => open(visible[index-1])} title={t('subPrev') + ' (K)'} aria-label={t('subPrev')}><ChevronLeft size={16}/></button>
-          <small>{index+1} / {visible.length}</small>
-          <button className="ghost tiny" disabled={index+1 >= visible.length || busy} onClick={() => open(visible[index+1])} title={t('subNextPaper') + ' (J)'} aria-label={t('subNextPaper')}><ChevronRight size={16}/></button>
-        </div>}
-        <div id="sub-toc" className={'sub-toc' + (listOpen || !active ? ' open' : '')}>
-          {topic && <div className="segmented">{[['all',t('libAll')],['top','Top 5'],['unread',t('subNotRead')]].map(([key,name]) =>
-            <button key={key} className={filter === key ? 'on' : ''} onClick={() => changeFilter(key)}>{name}</button>)}</div>}
-          <div className="row between sub-list-head">
-            <button className="ghost tiny" onClick={markPage} disabled={busy || (!undo.length && !visible.some(a => !a.seen))}>
-              {undo.length ? <Undo2 size={14}/> : <CheckCheck size={15}/>}{t(undo.length ? 'subUndoRead' : 'subReadPage')}
-            </button>
-            {paging || <small>{visible.filter(a => !a.seen).length} {t('subNotRead')}</small>}
-          </div>
-          <div className="sub-list" ref={list}>
-            {visible.map(a => <button key={a.id} className={active?.id === a.id ? 'active' : ''} aria-current={active?.id === a.id}
-              onClick={() => open(a)}>
-              <div>{!a.seen && <i title={t('subNotRead')}/>}
-                <em className="ellipsis">{topic ? '#' + String(a.rank).padStart(2,'0') + ' · ' + label(a.source) : names.get(a.feed)}</em>
-                {a.category && a.category !== 'new' && <small className={'sub-kind-' + a.category}>{t('subKind_' + a.category)}</small>}
-                {!topic && <time>{stamp(a.started).slice(5,10)}</time>}
-                {a.starred && <Star size={13} fill="currentColor" className="sub-gold" aria-label={t('subPinned')}/>}
-                {a.saved && <Check size={14} aria-label={t('subInLibrary')}/>}<b>{a.score}</b>
-              </div>
-              {a.figure?.thumbnail && <img className="sub-thumb" src={a.figure.thumbnail} alt="" loading="lazy"
-                onError={e=>{e.currentTarget.hidden=true}}/>}
-              <strong className={a.seen ? 'read' : ''}>{a.item.title}</strong>
-              <span>{a.reading?.reason || [a.item.venue || label(a.source), ...a.item.authors.slice(0,2)].join(' · ')}</span>
-            </button>)}
-          </div>
-        </div>
-        <div className="sub-detail">
-          {active ? <Article key={active.id} {...props} busy={busy} feed={topic || active.feed} article={active}
-            onFigure={figure=>patch(a=>a.id===active.id ? {...a,figure,figureChecked:true} : a)} mark={change => mark(active,change)}/>
-            : <div className="sub-status">{t('subDone')}</div>}
-        </div>
-      </div>}
-    {help && <Shortcuts search={search} onClose={() => setHelp(false)}/>}
-  </>
-}
-
-function LoadState({ data, retry }) {
-  const { t } = useI18n()
-  return data?.error ? <div role="alert" className="error-box">{data.error} <button onClick={retry}>{t('uxRetry')}</button></div>
-    : <div className="sub-status" role="status">{t('uxLoading')}</div>
-}
-
-function TopicIssue({ feed, run, initial, ...props }) {
-  const { t } = useI18n()
-  const current = run || feed.latest
-  const [data,setData,retry] = usePapers(base + '/' + feed.id + (current ? '?run=' + encodeURIComponent(current) : ''))
-  if (!data || data.error) return <LoadState data={data} retry={retry}/>
-  if (!data.run) return feed.running ? null : <div className="sub-status">{t('subEmpty')}</div>
-  return <Reader key={data.run} data={data} setData={setData} topic={feed.id} initial={initial} {...props}/>
-}
-
-function InboxView({ view, scope, create, ...props }) {
-  const { t } = useI18n()
-  const { feeds, busy } = props
-  const [text,setText] = useState('')
-  const [query,setQuery] = useState('')
-  const [sort,setSort] = useState('latest')
-  const [topic,setTopic] = useState(scope || '')
-  const [pages,setPages] = useState([])
-  const search = useRef(null)
-  const versions = feeds.map(f => f.latest).sort().join(',')
-  const [loaded,setLoaded] = useState(versions)
-  const [, title, hint, empty] = views[view]
-  const params = new URLSearchParams({ view, sort })
-  if (query) params.set('q',query)
-  if (topic) params.set('feed',topic)
-  if (pages.length) params.set('after',pages.at(-1))
-  const [data,setData,retry] = usePapers(base + '/inbox?' + params)
-  useEffect(() => {
-    if (query === text.trim()) return
-    const timer = setTimeout(() => { setQuery(text.trim()); setPages([]) },220)
-    return () => clearTimeout(timer)
-  },[text,query])
-  useEffect(() => {
-    const find = e => {
-      if (e.key !== '/' || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
-        e.target.closest?.('input,textarea,select,[contenteditable=true]') || document.querySelector('dialog[open]')) return
-      e.preventDefault()
-      search.current?.focus()
-    }
-    window.addEventListener('keydown',find)
-    return () => window.removeEventListener('keydown',find)
-  },[])
-  function reload() {
-    setPages([])
-    setLoaded(versions)
-    retry()
-  }
-  const articles = view === 'later' ? data?.articles?.filter(a => a.starred) : data?.articles
-  const paging = (data?.more || pages.length > 0) && <div className="row sub-paging">
-    <button className="ghost tiny" aria-label={t('subPrevPage')} disabled={!pages.length || busy} onClick={() => setPages(pages.slice(0,-1))}><ChevronLeft size={14}/></button>
-    <small>{pages.length+1}</small>
-    <button className="ghost tiny" aria-label={t('subNextPage')} disabled={!data?.more || busy} onClick={() => setPages([...pages,data.articles.at(-1).id])}><ChevronRight size={14}/></button>
-  </div>
-  const filtered = !!(topic || query)
-  return <>
-    <div className="sub-head sub-inbox-head">
-      <div className="grow"><h1>{t(title)}</h1><div>{t(hint)}</div></div>
-      <button onClick={reload} disabled={busy} className={loaded === versions ? 'ghost small' : 'small'}>
-        <RefreshCw size={14}/>{t(loaded === versions ? 'subRefresh' : 'subNewPapers')}
-      </button>
-      <button className="primary" onClick={() => create()}><Plus size={15}/>{t('subNew')}</button>
-    </div>
-    <div className="sub-filters">
-      <label><Search size={16}/><input ref={search} type="search" maxLength={160} aria-label={t('subSearch')} placeholder={t('subSearch')}
-        value={text} onChange={e => setText(e.target.value)} onKeyDown={e => {
-          if (e.key === 'Escape') { e.preventDefault(); setText(''); e.target.blur() }
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { setQuery(text.trim()); setPages([]); e.target.blur() }
-        }}/><kbd>/</kbd></label>
-      {text.trim() && <button onClick={() => create({name:text.trim().slice(0,80),query:text.trim()})}><Plus size={14}/>{t('subFollow')}</button>}
-      <select value={topic} aria-label={t('subAllFeeds')} onChange={e => { setTopic(e.target.value); setPages([]) }}>
-        <option value="">{t('subAllFeeds')}</option>
-        {feeds.map(f => <option key={f.id} value={f.id}>{f.config.name}</option>)}
-      </select>
-      <select value={sort} aria-label={t('subSort')} onChange={e => { setSort(e.target.value); setPages([]) }}>
-        <option value="latest">{t('subLatest')}</option><option value="score">{t('subBest')}</option>
-      </select>
-    </div>
-    {!articles ? <LoadState data={data} retry={retry}/> : !articles.length ?
-      <div className="sub-status" role="status"><p>{t(filtered ? 'subNoHits' : empty)}</p>
-        {filtered && <button onClick={() => { setTopic(''); setText(''); setQuery(''); setPages([]) }}>{t('subClear')}</button>}
-        {paging}
-      </div> :
-      <Reader key={data.url + data.attempt} data={{ ...data, articles }} setData={setData} search={search} paging={paging} {...props}/>}
-  </>
-}
-
 function initialLocation() {
-  const params = new URLSearchParams(location.search)
-  const feed = params.get('feed')
-  const view = params.get('view')
-  return feed ? { feed, run:params.get('run'), article:params.get('article') } :
-    { view: Object.hasOwn(views,view) ? view : 'all', scope:params.get('topic') }
+  const params=new URLSearchParams(location.search)
+  const feed=params.get('feed') || params.get('topic')
+  const view=params.get('view')
+  return {feed,view:inboxViews.includes(view)?view:inboxDefaults.view,run:feed && params.get('run'),article:params.get('article')}
 }
+
 
 export function Subscriptions({ me, config }) {
   const { t, lang } = useI18n()
@@ -836,57 +913,132 @@ export function Subscriptions({ me, config }) {
   const [feeds,setFeeds] = useState(null)
   const [ai,setAi] = useState(false)
   const [weight,setWeight] = useState(4)
+  const [publicTokenRate,setPublicTokenRate] = useState(1)
   const allowance = me.account?.limits?.aiTokens
   const [current,setCurrent] = useState(initialLocation)
+  const [sort,setSort] = useState(inboxDefaults.sort)
   const [collections,setCollections] = useState([])
   const [dest,setDest] = useState('')
   const [editor,setEditor] = useState(null)
+  const createOnLoad = useRef(new URLSearchParams(location.search).get('new')==='1')
   const [remove,setRemove] = useState(false)
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const feed = feeds?.find(f => f.id === current.feed)
-  const view = current.view || 'all'
-  const scope = feeds?.find(f => f.id === current.scope)?.id
+  const [disconnected,setDisconnected] = useState(!navigator.onLine)
+  const [sync,setSync] = useState(0)
   const seq = useRef(0)
   const refresh = useCallback(async () => {
     const id = ++seq.current
-    const data = await get(base)
+    let data
+    try {
+      data = await get(base)
+    } catch (e) {
+      if (id !== seq.current) return
+      if (!networkFailure(e)) throw e
+      setDisconnected(true)
+      return
+    }
     if (id === seq.current) {
+      setDisconnected(false)
       if (Number.isFinite(data.serverTime)) setAnchor({ms:data.serverTime,at:performance.now()})
       setFeeds(data.feeds)
       setAi(data.ai)
       setWeight(data.outputWeight ?? 4)
+      setPublicTokenRate(data.publicTokenRate ?? 1)
     }
   }, [])
+  const report = useCallback(e => {
+    if (networkFailure(e)) setDisconnected(true)
+    else setError(e.message)
+  }, [])
+  const syncAll = useCallback(() => {
+    if (!navigator.onLine) return setDisconnected(true)
+    refresh().catch(report)
+    get('/api/library').then(data => {
+      const writable = data.collections.filter(c => c.role !== 'viewer')
+      setCollections(writable)
+      setDest(old => writable.some(c => c.id === old) ? old : data.personal)
+    }).catch(report)
+    setSync(v => v+1)
+  }, [refresh,report])
   useEffect(() => {
-    refresh().catch(e => setError(e.message))
-    get('/api/library').then(data => { setDest(data.personal); setCollections(data.collections.filter(c => c.role !== 'viewer')) }).catch(e => setError(e.message))
-  }, [refresh])
+    const offline = () => {
+      // 忽略断网前尚未返回的刷新结果。
+      seq.current++
+      setDisconnected(true)
+    }
+    if (navigator.onLine) syncAll()
+    window.addEventListener('offline',offline)
+    window.addEventListener('online',syncAll)
+    const stop = watchAccount(['subscriptions','library'],syncAll)
+    return () => {
+      stop()
+      window.removeEventListener('offline',offline)
+      window.removeEventListener('online',syncAll)
+    }
+  }, [syncAll])
   const running = feeds?.some(f => f.running)
   useEffect(() => {
-    const update = () => { if (!document.hidden) refresh().catch(e => setError(e.message)) }
+    const update = () => {
+      if (document.hidden || !navigator.onLine) return
+      if (disconnected) syncAll()
+      else refresh().catch(report)
+    }
     const timer = setInterval(update, running ? 1800 : 30000)
     document.addEventListener('visibilitychange',update)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange',update) }
-  }, [running,refresh])
-  useEffect(() => {
-    if (!feeds) return
-    const params = new URLSearchParams()
-    if (feed) {
-      params.set('feed',feed.id)
-      if (current.run) params.set('run',current.run)
-      if (current.article) params.set('article',current.article)
-    } else {
-      if (view !== 'all') params.set('view',view)
-      if (scope) params.set('topic',scope)
-    }
-    history.replaceState(null, '', '/subscriptions' + (params.size ? '?' + params : ''))
-  }, [feed?.id,view,scope,current,!!feeds])
-  const choose = location => { setError(''); setCurrent(location) }
+  }, [running,refresh,report,disconnected,syncAll])
+  const [sharing,setSharing]=useState(false)
+  const [copy]=useState(()=>new URLSearchParams(location.search).get('copy'))
+  useEffect(()=>{
+    if(!copy || !/^[\w-]{32}$/.test(copy))return
+    let live=true
+    get('/api/shared/subscriptions/'+copy).then(({plan})=>{
+      if(!live)return
+      if(!plan.query)return setError(t('subShareMissing'))
+      setEditor({shared:true,config:{...subscriptionDraft(lang,localZone,now),...plan,timeZone:localZone}})
+    }).catch(e=>{if(live)setError(networkFailure(e) ? t('subNetworkError') : e.message)})
+    return ()=>{live=false}
+  },[copy])
+  const [reports,setReports]=useState(false)
+  const [text,setText]=useState('')
+  const [query,setQuery]=useState('')
+  const [revision,setRevision]=useState(0)
+  useEffect(()=>{
+    const timer=setTimeout(()=>setQuery(text.trim()),220)
+    return ()=>clearTimeout(timer)
+  },[text])
+  const scope=feeds?.find(f=>f.id===current.feed)?.id
+  const feed=feeds?.find(f=>f.id===scope) || (feeds?.length===1?feeds[0]:null)
+  const view=current.view || inboxDefaults.view
+  const issue=scope && current.run
+  useEffect(()=>{
+    if(!feeds) return
+    const params=new URLSearchParams()
+    if(scope) params.set('feed',scope)
+    if(issue) params.set('run',issue)
+    if(current.article) params.set('article',current.article)
+    if(view!=='all') params.set('view',view)
+    history.replaceState(null,'','/subscriptions'+(params.size?'?'+params:''))
+  },[scope,view,current,issue,!!feeds])
+  useEffect(()=>{
+    if (!feeds || !createOnLoad.current) return
+    createOnLoad.current = false
+    if (feeds.length) setEditor({config:subscriptionDraft(lang,localZone,now)})
+  },[feeds,lang,localZone,now])
+  function choose(next) {
+    setError('')
+    setReports(false)
+    setText('')
+    setQuery('')
+    setCurrent(next)
+    setRevision(v=>v+1)
+  }
+
   const act = async task => {
     setBusy(true)
     setError('')
-    try { await task() } catch (e) { setError(e.message) } finally { setBusy(false) }
+    try { await task() } catch (e) { setError(networkFailure(e) ? t('subNetworkError') : e.message) } finally { setBusy(false) }
   }
   const run = async id => {
     await post(base + '/' + id + '/run')
@@ -894,64 +1046,83 @@ export function Subscriptions({ me, config }) {
     await refresh()
   }
   const [restart,setRestart] = useState(0)
-  const create = values => setEditor({config:subscriptionDraft(lang,localZone,now),message:values?.query || ''})
+  const [composing,setComposing] = useState(false)
+  const create = values => {
+    usage('subscription.draft','start')
+    setEditor({config:subscriptionDraft(lang,localZone,now),message:values?.query || ''})
+  }
   const save = async form => {
-    const { id } = editor?.id ? await put(base + '/' + editor.id,form) : await post(base,form)
+    const request = savePlanRequest(editor?.id,form,editor?.updated)
+    const { id } = await api(request.method,request.path,request.body)
     setEditor(null)
+    setComposing(false)
     choose({ feed:id })
     await refresh()
-    if (!editor?.id) await act(() => run(id))
+    if (request.runNow) await act(() => run(id))
   }
   const path = base + '/' + feed?.id
   const locked = busy || feed?.running
-  const reader = { collections, dest, setDest, busy, act, refresh, feeds, localZone, allowance }
+  const reader = {collections,dest,setDest,busy,act,feeds,zone:localZone}
+  const versions=feeds?.filter(f=>!scope||scope===f.id).map(f=>f.latest).sort().join(',')
+  const url=issue?path+'?run='+encodeURIComponent(issue):inboxPath({sort,timeZone:localZone,view,feed:scope,query})
   return <div className="page subscriptions">
-    <Header me={me} config={config}/>
+    <Header me={me} config={config} draft={composing} busy={busy}>
+      <a className="button ghost small sub-explore" href={localizedPath(subscriptionDirectoryPath,lang)} aria-label={t('subExplore')} title={t('subExplore')}>
+        <Rss size={15} aria-hidden="true"/><span>{t('subExplore')}</span>
+      </a>
+    </Header>
     {error && <div role="alert" className="error-box">{error} <button onClick={() => act(refresh)}>{t('uxRetry')}</button></div>}
-    {!feeds ? <div className="sub-status">{t('uxLoading')}</div> : !feeds.length ? <Editor key={restart} inline initial={{config:subscriptionDraft(lang,localZone,now)}} hasAi={ai} allowance={allowance} weight={weight} localZone={localZone} now={now} onClose={() => setRestart(v => v+1)} onSave={save}/> :
-      <div className="sub-shell">
-        <aside>
-          <nav className="sub-views" aria-label={t('subscriptions')}>
-            {Object.entries(views).map(([key,[Icon,name]]) => {
-              const count = feeds.reduce((n,f) => n + f[key === 'all' ? 'total' : key], 0)
-              return <button key={key} aria-label={t(name)} className={!feed && view === key ? 'active' : ''} disabled={busy} onClick={() => choose({ view:key })}>
-                <Icon size={16}/>{t(name)}<b>{count}</b>
-              </button>
-            })}
-          </nav>
-          <div className="row between sub-topics"><h3>{t('subMine')}</h3>{feed && <button className="ghost small" aria-label={t('subNew')} onClick={() => create()}><Plus size={17}/></button>}</div>
-          <div className="sub-feeds">{feeds.map(f => <div key={f.id} className={f.id === feed?.id ? 'active' : ''}>
-            <button disabled={busy} onClick={() => choose({feed:f.id})}>
-              {f.running ? <Loader2 size={16} className="spin"/> : f.next ? <Rss size={15}/> : <Pause size={15}/>}
-              <span className="ellipsis">{f.config.name}</span>
-            </button>
-            {f.unread > 0 && <button className="sub-count" disabled={busy} title={t('subTopicUnread')} aria-label={f.config.name + ' · ' + t('subTopicUnread')}
-              onClick={() => choose({view:'unread',scope:f.id})}>{f.unread}</button>}
-          </div>)}</div>
-        </aside>
-        <main>
-          {!feed ? <InboxView key={view + (scope || '')} {...reader} view={view} scope={scope} create={create}
-            jump={a => choose({feed:a.feed,run:a.run,article:a.id})}/> : <>
-            <div className="sub-head">
-              <div className="grow"><h1>{feed.config.name}</h1>
-                <div className="sub-next"><Clock3 size={13}/>{feed.next ? <>
-                  <span>{frequency(feed.config,t)} {feed.config.time} · {feed.config.timeZone}</span>
-                  <span>{t('subNext')} {zonedStamp(feed.next,localZone)} {localZone === feed.config.timeZone ? '' : localZone}</span>
-                </> : t('subPaused')}</div>
-              </div>
-              <div className="row gap-s wrap">
-                <button disabled={locked} onClick={() => setEditor(feed)}><SlidersHorizontal size={14}/>{t('subEdit')}</button>
-                <button className="primary" disabled={locked} onClick={() => act(() => run(feed.id))}><RefreshCw size={14} className={feed.running ? 'spin' : ''}/>{t(feed.running ? 'subBusy' : 'subRun')}</button>
-                <button className="ghost small" disabled={locked} onClick={() => act(async () => { await put(path,{ ...feed.config, enabled: !feed.next }); await refresh() })} title={t(feed.next ? 'subPause' : 'subResume')}>{feed.next ? <Pause size={15}/> : <Play size={15}/>}</button>
-                <button className="ghost small" disabled={locked} onClick={() => setRemove(true)} title={t('delete')}><Trash2 size={15}/></button>
-              </div>
-            </div>
-            {feed.running && <div className="notice-box" role="status">{t('subWait')}</div>}
-            <TopicIssue {...reader} feed={feed} run={current.run} initial={current.article} onIssue={run => choose({feed:feed.id,run})}/>
+    {disconnected && <div className="sub-offline" role="status">
+      <WifiOff size={15} aria-hidden="true"/>{t('subOffline')}
+      <button className="ghost small" onClick={syncAll} aria-label={t('uxRetry')} title={t('uxRetry')}><RefreshCw size={14}/></button>
+    </div>}
+    {!feeds ? !disconnected && <div className="sub-status">{t('uxLoading')}</div> : !feeds.length || composing ? <Editor key={restart} inline onDraft={setComposing} initial={{config:subscriptionDraft(lang,localZone,now)}} hasAi={ai} allowance={allowance} weight={weight} publicTokenRate={publicTokenRate} localZone={localZone} now={now} onClose={() => {setComposing(false); setRestart(v => v+1)}} onSave={save}/> :
+      <>
+        <div className="flow-bar">
+          <select className="flow-topic" aria-label={t('subMine')} value={scope||''} onChange={e=>choose({feed:e.target.value})}>
+            <option value="">{t('subAllFeeds')}</option>
+            {feeds.map(f=><option key={f.id} value={f.id}>{f.config.name}{f.publishing?' · '+t('subSharePublishing'):f.following?' · '+t(f.following==='active'?'subShareActive':'subShareEnded'):''}</option>)}
+          </select>
+          <label className="flow-search"><Search size={16}/><input type="search" maxLength={inboxSearchLimit} placeholder={t('subSearch')} aria-label={t('subSearch')}
+            value={text} onChange={e=>{setText(e.target.value);if(issue)setCurrent({feed:scope})}}/></label>
+          {issue && <button className="small" onClick={()=>choose({feed:scope})}>{t('subClear')}<X size={14}/></button>}
+          {!issue && <label className="flow-sort" title={t('subSort')}>
+            <ArrowDownWideNarrow size={17}/>
+            <select value={sort} aria-label={t('subSort')} onChange={e=>setSort(e.target.value)}>
+              {inboxSorts.map(key=><option key={key} value={key}>{t({daily:'subByDay',latest:'subLatest',score:'subBest'}[key])}</option>)}
+            </select>
+          </label>}
+          {[[Mail,'unread','subUnread'],[Star,'later','subPinned'],[BookOpen,'saved','subInLibrary']].map(([Icon,key,name])=>
+            <button key={key} className="ghost small" aria-label={t(name)} title={t(name)} aria-pressed={view===key}
+              onClick={()=>{usage('subscription.filter');setCurrent({view:view===key?'all':key,feed:scope})}}><Icon size={17}/></button>)}
+          <div className="grow"/>
+          {!feed?.following && feeds.some(f=>!f.following) && <button className="ghost small flow-share" data-sharing={feed?.publishing} title={t('subShareTitle')} aria-label={t('subShareTitle')} onClick={()=>setSharing(true)}>
+            <Share2 size={16}/><span>{t(feed?.publishing?'subSharePublishing':'subShareTitle')}</span>
+          </button>}
+          {feed?.following && <>
+            <small>{t(feed.following==='active'?'subShareActive':'subShareEnded')}</small>
+            <button className="ghost small" disabled={locked} onClick={()=>setRemove(true)}>{t('subShareUnfollow')}</button>
           </>}
-        </main>
-      </div>}
-    {editor?.config && <Editor initial={editor} hasAi={ai} allowance={allowance} weight={weight} localZone={localZone} now={now} onClose={() => setEditor(null)} onSave={save}/>}
-    {remove && <ConfirmAction title={t('subRemove')} detail={t('subKeep')} action={t('delete')} onClose={() => setRemove(false)} onConfirm={async () => { await del(path); await refresh(); choose({view:'all'}) }}/>}
+          {feed && !feed.following && <>
+            <button className="ghost small" title={t('subHistory')} aria-label={t('subHistory')} onClick={()=>{usage('subscription.history','view');setReports(true)}}><History size={17}/><span>{t('subHistory')}</span></button>
+            <button className="ghost small" disabled={locked} aria-label={t('subEdit')} title={t('subEdit')} onClick={()=>setEditor(feed)}><SlidersHorizontal size={16}/><span>{t('subEdit')}</span></button>
+            <button className="ghost small" disabled={locked} aria-label={t(feed.running?'subBusy':'subRun')} title={t(feed.running?'subBusy':'subRun')} onClick={()=>act(()=>run(feed.id))}>
+              <RefreshCw size={16} className={feed.running?'spin':''}/><span>{t(feed.running?'subBusy':'subRun')}</span></button>
+            <button className="ghost small" disabled={locked} onClick={()=>act(async()=>{await put(path,savePlanRequest(feed.id,{...feed.config,enabled:!feed.next},feed.updated).body);await refresh()})} title={t(feed.next?'subPause':'subResume')} aria-label={t(feed.next?'subPause':'subResume')}>
+              {feed.next?<Pause size={15}/>:<Play size={15}/>}</button>
+            <button className="ghost small" disabled={locked} onClick={()=>setRemove(true)} title={t('delete')} aria-label={t('delete')}><Trash2 size={15}/></button>
+          </>}
+          <button className="primary small" title={t('subNew')} aria-label={t('subNew')} onClick={()=>create()}><Plus size={16}/><span>{t('subNew')}</span></button>
+        </div>
+        {sharing && <SubscriptionShare feeds={feeds} initial={feed?.id} close={()=>{setSharing(false);refresh().catch(report)}}/>}
+        {feed?.following==='ended' && <div className="notice-box" role="status">{t('subShareUnavailable')}</div>}
+        {feed?.running && <div className="notice-box" role="status">{t('subWait')}</div>}
+        <Flow key={url+revision} sync={sync} onBatch={()=>setSync(v=>v+1)} {...reader} url={url} query={query} run={issue} scope={scope} initial={current.article}
+          create={create} clear={()=>choose({feed:scope})} versions={versions} view={view} reload={()=>setRevision(v=>v+1)}/>
+        {reports && feed && <Reports feed={feed} initial={issue} localZone={localZone} allowance={allowance} choose={choose} close={()=>setReports(false)}/>}
+      </>}
+
+    {editor?.config && <Editor initial={editor} hasAi={ai} allowance={allowance} weight={weight} publicTokenRate={publicTokenRate} localZone={localZone} now={now} onClose={() => setEditor(null)} onSave={save}/>}
+    {remove && <ConfirmAction title={t(feed?.following?'subShareRemove':'subRemove')} detail={t('subKeep')} action={t(feed?.following?'subShareUnfollow':'delete')} onClose={() => setRemove(false)} onConfirm={async () => { await del(path); await refresh(); choose({view:'all'}) }}/>}
   </div>
 }

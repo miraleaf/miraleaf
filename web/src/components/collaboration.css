@@ -54,11 +54,14 @@
 .co-card .co-action {margin-top:9px;font-size:12px}
 .co-card .co-link {font-size:12px}
 .co-launch {display:flex;justify-content:space-between;padding:5px 12px;border-bottom:1px solid var(--line);background:var(--paper);gap:8px}
-.co-assign {display:grid;gap:5px}
+.co-assign {display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
 .co-context {justify-content:space-between;border-radius:6px;background:var(--leaf-soft);color:var(--leaf);font-size:12px;padding:5px 8px}
 .co-context span {min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .co-recipient select,.co-recipient input {min-width:0;flex:1;width:0;border-radius:6px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);padding:6px;font-size:12px}
-.co-recipient select:only-child {width:auto;flex:1}
+.co-recipient {flex-wrap:wrap}
+.co-recipient select {flex:1 1 160px;max-width:100%}
+.co-recipient input {flex:1 1 140px}
+.co-context .chip-x {flex:none}
 .co-card [role=alert],.co-room [role=alert]{color:var(--red)}
 @media(max-width:740px){
  .co-room {grid-template:50px auto auto minmax(0,1fr) 56px/ minmax(0,1fr);border-radius:0;width:100vw;height:100dvh}

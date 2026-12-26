@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
-import { ChartNoAxesColumn, Check, Copy, LockKeyhole, LogOut, Settings2, Shield, Users, X, Bot, BookOpen, KeyRound, Languages, Monitor, Plug, Puzzle, Trash2 } from 'lucide-react'
+import { localizedPath } from '@shared/public-pages.js'
+import { ChartNoAxesColumn, Check, Copy, CreditCard, LockKeyhole, LogOut, Settings2, Shield, Users, X, Bot, BookOpen, KeyRound, Languages, Monitor, Plug, Puzzle, Trash2 } from 'lucide-react'
 import { AgentPlugins } from '../components/AgentPlugins.jsx'
 import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
+import { navigate } from '../main.jsx'
 import { Header } from './Dashboard.jsx'
+import { desktopSession } from '../desktop.js'
 import { slot } from '../plugins.js'
 import { Meter } from '../components/Meter.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.jsx'
 import './account.css'
 
 export function Account({ me, config, onSignOut, onChange }) {
+  const ExperienceChoice = slot('ExperienceChoice')
   const AccountPlan = slot('AccountPlan')
   const AdminOverview = slot('AdminOverview')
+  const AdminDirectory = slot('AdminDirectory')
   const AdminUserPlan = slot('AdminUserPlan')
   const { t, lang, setLang } = useI18n()
   const [agentLang, setAgentLang] = useState(me.user.agentLanguage ?? 'en')
@@ -22,12 +27,22 @@ export function Account({ me, config, onSignOut, onChange }) {
   const [projects, setProjects] = useState([])
   const [tokenForm, setTokenForm] = useState({ name: '', projectId: '', scope: 'ontology' })
   const [fresh, setFresh] = useState(null)
-  const [passwords, setPasswords] = useState({ current: '', next: '' })
+  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' })
   const [message, setMessage] = useState('')
   const [signOutError, setSignOutError] = useState('')
   const [users, setUsers] = useState(null)
 
-  const [section, setSection] = useState('uxProfile')
+  const hasPlans = AccountPlan && account.mode !== 'selfhost'
+  const sections = [
+    ['uxProfile', Settings2, '/account'],
+    ...(hasPlans ? [['plansBilling', CreditCard, '/account/billing']] : []),
+    ['tokens', KeyRound, '/account/tokens'],
+    ...(me.user.isAdmin ? [['admin', Shield, '/account/admin']] : []),
+  ]
+  const path = location.pathname.replace(/\/$/, '')
+  const section = sections.find(([, , url]) => url === path)?.[0] ?? 'uxProfile'
+  const adminLabel = AdminDirectory ? 'adminDirectory' : 'admin'
+  const title = t(section === 'admin' && AdminDirectory ? adminLabel : section === 'plansBilling' ? section : 'account')
   const [search, setSearch] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -41,12 +56,12 @@ export function Account({ me, config, onSignOut, onChange }) {
     setLoadError('')
     Promise.all([
       get('/api/account').then(setAccount),
-      get('/api/tokens').then(setTokens),
-      get('/api/projects').then(setProjects),
-      me.user.isAdmin && get('/api/admin/users').then(setUsers),
+      section === 'tokens' && get('/api/tokens').then(setTokens),
+      section === 'tokens' && get('/api/projects').then(setProjects),
+      section === 'admin' && !AdminDirectory && get('/api/admin/users').then(setUsers),
     ]).catch(problem => setLoadError(problem.message))
   }
-  useEffect(load, [])
+  useEffect(load, [section])
 
   async function createToken(event) {
     event.preventDefault()
@@ -55,7 +70,8 @@ export function Account({ me, config, onSignOut, onChange }) {
     setTokenError('')
     try {
       const created = await post('/api/tokens', { name: tokenForm.name.trim() || 'token', scope: tokenForm.scope, ...(tokenForm.projectId ? { projectId: tokenForm.projectId } : {}) })
-      const mcp = tokenForm.projectId && ['agent', 'full'].includes(tokenForm.scope) ? `${location.origin}/api/sdk/projects/${tokenForm.projectId}/mcp` : null
+      const mcp = ['agent', 'full'].includes(tokenForm.scope)
+        ? location.origin + (tokenForm.projectId ? `/api/sdk/projects/${tokenForm.projectId}/mcp` : '/api/sdk/mcp') : null
       setCopied(false)
       setFresh({ id: created.id, token: created.token, mcp })
       setTokenForm(form => ({ ...form, name: '' }))
@@ -79,6 +95,7 @@ export function Account({ me, config, onSignOut, onChange }) {
     } else {
       const { user } = confirm
       await patch(`/api/admin/users/${user.id}`, { disabled: !user.disabled })
+      if (confirm.reload) return confirm.reload()
     }
     load()
   }
@@ -108,19 +125,22 @@ export function Account({ me, config, onSignOut, onChange }) {
     if (busy) return
     setMessage('')
     setPasswordError('')
+    if (passwords.next !== passwords.confirm) return setPasswordError(t('passwordMismatch'))
     setBusy('password')
     try {
-      await post('/api/auth/password', passwords)
+      await post('/api/auth/password', { current: passwords.current, next: passwords.next })
+      desktopSession?.postMessage('password')
       setMessage(t('uxPasswordChanged'))
-      setPasswords({ current: '', next: '' })
+      setPasswords({ current: '', next: '', confirm: '' })
     } catch (problem) { setPasswordError(problem.message) } finally { setBusy('') }
   }
 
   return (
     <div className="page account-page">
-      <Header me={me} config={config} />
+      <Header me={me} config={config} title={title} busy={busy}
+        draft={Object.values(passwords).some(Boolean) || tokenForm.name || (fresh && !copied)} />
       <main className="dashboard account-dashboard">
-        <h1 className="serif">{t('account')}</h1>
+        <h1 className="serif">{title}</h1>
         {loadError && <p role="alert" className="error-box">{loadError} <button onClick={load}>{t('uxRetry')}</button></p>}
         <div className="account-layout">
           <aside className="account-nav">
@@ -128,26 +148,29 @@ export function Account({ me, config, onSignOut, onChange }) {
               <span className="user-monogram">{[...me.user.name][0]?.toUpperCase()}</span>
               <div className="grow"><div className="strong ellipsis">{me.user.name}</div><div className="small muted ellipsis" title={me.user.email}>{me.user.email}</div></div>
             </div>
-            <nav>
-              {[['uxProfile', Settings2], ['tokens', KeyRound], ...(me.user.isAdmin ? [['admin', Shield]] : [])].map(([key, Icon]) => (
-                <button key={key} className="ghost" aria-pressed={section === key}
-                  onClick={() => setSection(key)}><Icon size={16} />{t(key)}</button>
+            <nav aria-label={t('account')}>
+              {sections.map(([key, Icon, url]) => (
+                <button key={key} className="ghost" aria-current={section === key ? 'page' : undefined}
+                  onClick={() => { if (section !== key) navigate(url) }}><Icon size={16} />{t(key === 'admin' ? adminLabel : key)}</button>
               ))}
             </nav>
             <button className="ghost sign-out" onClick={() => { setSignOutError(''); onSignOut().catch(problem => setSignOutError(problem.message)) }}><LogOut size={16} />{t('signOut')}</button>
             {signOutError && <div role="alert" className="error-box">{signOutError}</div>}
           </aside>
           <div className="account-content">
-            <div hidden={section !== 'uxProfile'}>
-              <section className="card usage-card">
-                {AccountPlan && account.mode !== 'selfhost' ? <AccountPlan account={account} reload={() => { load(); onChange?.() }} /> : (
-                  <>
-                    <div className="row between"><h3><ChartNoAxesColumn size={18} />{t('usageMonth')}</h3><span className="muted small">{t('selfhost')}</span></div>
-                    <Meter label={t('aiTokens')} used={account.usage.aiTokens} limit={account.limits?.aiTokens} format={kTokens} />
-                    <p className="muted small">{t('weightedTokens')}</p>
-                  </>
-                )}
+            {section === 'plansBilling' && (
+              <section className="card usage-card" aria-label={t('plansBilling')}>
+                <AccountPlan account={account} reload={() => { load(); onChange?.() }} />
               </section>
+            )}
+            <div hidden={section !== 'uxProfile'}>
+              {!hasPlans && (
+                <section className="card usage-card">
+                  <div className="row between"><h3><ChartNoAxesColumn size={18} />{t('usageMonth')}</h3><span className="muted small">{t('selfhost')}</span></div>
+                  <Meter label={t('aiTokens')} used={account.usage.aiTokens} limit={account.limits?.aiTokens} format={kTokens} />
+                  <p className="muted small">{t('weightedTokens')}</p>
+                </section>
+              )}
 
               <section className="card">
                 <h3><Languages size={16} /> {t('languages')}</h3>
@@ -158,11 +181,13 @@ export function Account({ me, config, onSignOut, onChange }) {
                 {langError && <div className="error-box">{langError}</div>}
               </section>
 
+              {ExperienceChoice && !me.user.isAdmin && <ExperienceChoice />}
               <section className="card">
                 <h3><LockKeyhole size={16} />{t('changePassword')}</h3>
                 <form className="account-form" onSubmit={changePassword} onChange={() => { setMessage(''); setPasswordError('') }}>
-                  <label>{t('currentPassword')}<input type="password" autoComplete="current-password" required value={passwords.current} onChange={event => setPasswords({ ...passwords, current: event.target.value })} /></label>
-                  <label>{t('newPassword')}<input type="password" autoComplete="new-password" required placeholder={t('uxPassword')} minLength={8} value={passwords.next} onChange={event => setPasswords({ ...passwords, next: event.target.value })} /></label>
+                  <label>{t('currentPassword')}<input type="password" autoComplete="current-password" required maxLength={200} value={passwords.current} onChange={event => setPasswords({ ...passwords, current: event.target.value })} /></label>
+                  <label>{t('newPassword')}<input type="password" autoComplete="new-password" required placeholder={t('uxPassword')} minLength={8} maxLength={200} value={passwords.next} onChange={event => setPasswords({ ...passwords, next: event.target.value })} /></label>
+                  <label>{t('confirmPassword')}<input type="password" autoComplete="new-password" required maxLength={200} value={passwords.confirm} onChange={event => setPasswords({ ...passwords, confirm: event.target.value })} /></label>
                   <button className="primary" disabled={!!busy || !passwords.current || !passwords.next}>{t(busy === 'password' ? 'uxSaving' : 'changePassword')}</button>
                 </form>
                 {message && <p className="small" role="status">{message}</p>}
@@ -171,7 +196,13 @@ export function Account({ me, config, onSignOut, onChange }) {
 
             </div>
             <section className="card token-card" hidden={section !== 'tokens'}>
-              <div className="row between"><h3><KeyRound size={16} /> {t('tokens')}</h3><span className="row gap-s"><button className="ghost small" onClick={() => setPlugins(true)}><Puzzle size={13} /> {t('agentPlugins')}</button><a className="small" href="/help/agents" target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a></span></div>
+              <div className="row between">
+                <h3><KeyRound size={16} /> {t('tokens')}</h3>
+                <span className="row gap-s">
+                  <button className="ghost small" onClick={() => setPlugins(true)}><Puzzle size={13} /> {t('agentPlugins')}</button>
+                  <a className="small" href={localizedPath('/help/agents', lang)} target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a>
+                </span>
+              </div>
               {plugins && <AgentPlugins onClose={() => setPlugins(false)} />}
               <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <a href="/sdk/miraleaf_logger.py" download><code>miraleaf_logger.py</code></a></p>
               <form className="account-form" onSubmit={createToken}>
@@ -192,6 +223,7 @@ export function Account({ me, config, onSignOut, onChange }) {
                 </select></label>
                 <button className="primary" disabled={!!busy}>{t(busy === 'token' ? 'uxCreating' : 'newToken')}</button>
               </form>
+              {['agent', 'full'].includes(tokenForm.scope) && <p className="muted small">{t('agentAccessNote')}</p>}
               {tokenError && <div role="alert" className="error-box">{tokenError}</div>}
               {fresh && <div className="token-box">
                 <span className="small grow">{t('tokenOnce')}</span>
@@ -226,7 +258,10 @@ export function Account({ me, config, onSignOut, onChange }) {
 
             <div hidden={section !== 'admin'}>
               {me.user.isAdmin && AdminOverview && <AdminOverview />}
-              {users && (
+              {section === 'admin' && me.user.isAdmin && AdminDirectory && (
+                <AdminDirectory me={me} onToggle={(user, reload) => setConfirm({ user, reload })} />
+              )}
+              {!AdminDirectory && users && (
                 <section className="card">
                   <div className="row between wrap gap">
                     <h3><Users size={17} />{t('users')} <span className="badge">{visible.length}</span></h3>
