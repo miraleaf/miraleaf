@@ -1,6 +1,7 @@
 import { usage } from '../usage.js'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, Code2, ExternalLink, FileText, Globe2, Loader2 } from 'lucide-react'
+import { Feedback } from '../components/Feedback.jsx'
 import { useI18n } from '../i18n.js'
 import { PdfReader } from './Reader.jsx'
 import { documentLinks, editions } from '@shared/subscription-editions.js'
@@ -106,6 +107,7 @@ function FullText({article,mode,select}) {
   },[path,mode,url,attempt,article.item.ids?.arxiv,article.version])
   if (failed) return <div className="flow-message" role="status">
     <p>{t('subNoFormat').replace('{format}',mode.toUpperCase())}</p>
+    <Feedback area="reading" diagnostic="failed"/>
     {documentLinks(article)[mode] && <button onClick={()=>{usage('reading.retry','start');retry(v=>v+1)}}>{t('uxRetry')}</button>}
     <button onClick={()=>select(mode==='html'?'pdf':'source')}>{mode==='html'?'PDF':t('subOriginal')}</button>
     {mode==='pdf' && <label className="flow-local">{t('subChoosePdf')}

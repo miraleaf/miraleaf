@@ -5,7 +5,7 @@
  * that grows to hold it. Shared by the browser and the tests.
  */
 import { align, tokens } from './align.js'
-import { hunks } from './hunks.js'
+import { lineHunks, reviewParts } from './hunks.js'
 import { parseInline, parseTabular, readGroup, stripComment, tabularCells } from './texdoc.js'
 
 /* ------------------------------- comments ------------------------------ */
@@ -276,7 +276,9 @@ export function pasteCells(source, at, values) {
  * it, up to the nearest empty line, belongs to it (words added at the start
  * or the end of a paragraph), a paragraph added next to it does not.
  */
-export function rangeThrough(base, proposed, hunks, start, end) {
+export function rangeThrough(base, proposed, decisions, start, end) {
+  // 表格一次审阅，但重新编辑某个单元格时只对齐它所在的改动。
+  const hunks = decisions.flatMap(reviewParts)
   const starts = text => { const out = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) out.push(at + 1); return out }
   const from = starts(base)
   const to = starts(proposed)
@@ -365,7 +367,7 @@ export function movedRange(before, after, start, end) {
   const first = lineOf(start - from)
   const last = lineOf(Math.max(start, end - 1) - from) + 1
   let shift = 0
-  for (const hunk of hunks(a, b, 0)) {
+  for (const hunk of lineHunks(a, b, 0)) {
     if (hunk.oldEnd <= first) shift += (hunk.newEnd - hunk.newStart) - (hunk.oldEnd - hunk.oldStart)
     else if (hunk.oldStart < last) return null
   }

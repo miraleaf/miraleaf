@@ -57,7 +57,7 @@ test('one tool layer: what an outside agent, a full token and the built-in agent
   const names = who => schemasFor(who).map(tool => tool.name)
   const outside = names({ projectId: 'p', role: 'editor', scope: 'agent' })
   for (const name of ['propose_edit', 'cite', 'library_search', 'library_add', 'library_network', 'library_apply_extraction', 'review_start', 'submit_review']) assert.ok(outside.includes(name), name)
-  assert.deepEqual(names({ projectId: 'p', role: 'editor', scope: 'full' }).filter(name => !outside.includes(name)), ['accept_proposal', 'reject_proposal', 'library_remove', 'subscription_share', 'subscription_delete', 'project_create', 'project_join', 'project_library'])
+  assert.deepEqual(names({ projectId: 'p', role: 'editor', scope: 'full' }).filter(name => !outside.includes(name)), ['library_remove', 'subscription_share', 'subscription_delete', 'project_create', 'project_join'])
   // The built-in agent: the same tools, less those that need the caller's own computer, play a review the server runs itself,
   // work through what was asked in the app while the server has no model (test/sdk-requests.test.mjs), or change the library
   // (it reads it only: what it reads may be written to steer it; test/security.test.mjs).
@@ -204,30 +204,33 @@ test('SDK library: search, classify, link and cite in one place', { timeout: 60_
     await assert.rejects(paper.cite([brandao.id], { path: 'sections/method.tex' }), error => error.status === 400)
     await assert.rejects(paper.cite([crypto.randomUUID()]), error => error.status === 404)
 
-    // Accepted by a person (here: a full token), the paper cites it.
+    // Only a signed-in author may accept.
     const full = new Miraleaf({ url: app.base, token: fullToken }).project()
-    for (const proposal of await paper.proposals()) await full.accept(proposal.proposalId)
+    for (const proposal of await paper.proposals()) {
+      await assert.rejects(full.accept(proposal.proposalId), e => e.status === 403)
+      assert.equal((await alice.post(`/api/projects/${projectId}/proposals/${proposal.proposalId}/accept`, {})).status, 200)
+    }
     assert.match(await text('sections/method.tex'), /patches~\\cite\{brandao2017translation\}/)
     assert.match(await text('refs.bib'), /@inproceedings\{feld2017class,/)
     assert.deepEqual((await paper.cite([brandao.id])).citations[0].status, 'in the bibliography')
 
-    /* A project that cites from a collection has library.bib: the key comes from there, refreshed when the item is new. */
+    /* A project that cites from a collection has library.bib: a new item is proposed without refreshing the shared file. */
     const { data: { id: mountedId } } = await alice.post('/api/projects', { name: 'Mounted', template: 'paper' })
     assert.equal((await alice.post(`/api/projects/${mountedId}/library`, { collectionId: personal.id })).status, 201)
     const hallberg = (await library.add({ arxiv: '9902.00002' })).item
     assert.doesNotMatch(await text('library.bib', mountedId), /hallberg2024margin/)
     const mounted = await new Miraleaf({ url: app.base, token: await token(alice, { name: 'second', projectId: mountedId, scope: 'agent' }) }).project().cite([hallberg.id], { path: 'sections/introduction.tex', after: 'the quality of the\nrepresentation dominates the result' })
-    assert.deepEqual(mounted.citations, [{ itemId: hallberg.id, title: 'Margin Calibration in Masked Pretraining', key: 'hallberg2024margin', bibliography: 'library.bib', status: 'in the bibliography' }])
-    assert.deepEqual([mounted.refreshed, mounted.proposals.map(proposal => proposal.path)], ['library.bib', ['sections/introduction.tex']])
-    assert.match(await text('library.bib', mountedId), /@article\{hallberg2024margin,/)
+    assert.deepEqual(mounted.citations, [{ itemId: hallberg.id, title: 'Margin Calibration in Masked Pretraining', key: 'hallberg2024margin', bibliography: 'refs.bib', status: 'proposed' }])
+    assert.deepEqual([mounted.refreshed, mounted.proposals.map(proposal => proposal.path)], [undefined, ['refs.bib', 'sections/introduction.tex']])
+    assert.doesNotMatch(await text('library.bib', mountedId), /@article\{hallberg2024margin,/)
     assert.deepEqual((await library.collections()).find(collection => collection.personal).citedByThisProject, undefined)
 
-    // A project without any .bib file gets one, empty, with the entries proposed in it.
+    // A project without any .bib file gets an offer, with no empty file created.
     const { data: { id: bareId } } = await alice.post('/api/projects', { name: 'Bare', template: 'blank' })
     const bare = await new Miraleaf({ url: app.base, token: await token(alice, { name: 'third', projectId: bareId, scope: 'agent' }) }).project().cite([brandao.id])
-    assert.match(bare.note, /references\.bib was created empty/)
-    assert.equal(await text('references.bib', bareId), '')
-    assert.deepEqual(gitApply({ 'references.bib': '' }, bare.diff)['references.bib'].match(/@\w+\{[^,]+/g), ['@article{brandao2017translation'])
+    assert.match(bare.note, /references\.bib is proposed/)
+    assert.ok(!(await alice.get(`/api/projects/${bareId}`)).data.files.some(f => f.path === 'references.bib'))
+    assert.deepEqual(gitApply({}, bare.diff)['references.bib'].match(/@\w+\{[^,]+/g), ['@article{brandao2017translation'])
   } finally {
     await stop()
   }

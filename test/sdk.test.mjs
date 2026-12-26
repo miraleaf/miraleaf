@@ -107,7 +107,7 @@ test('SDK: an agent token reads, comments and proposes; edits come back as git d
     const agentTools = await names(paper)
     for (const name of ['project_overview', 'read_file', 'search_project', 'propose_edit', 'create_file', 'list_proposals', 'get_diff', 'list_versions', 'list_comments', 'add_comment', 'reply_comment', 'get_user_context', 'lookup_reference']) assert.ok(agentTools.includes(name), name)
     for (const name of ['accept_proposal', 'reject_proposal', 'library_remove']) assert.ok(!agentTools.includes(name), name)
-    assert.ok((await names(full)).includes('accept_proposal'))
+    assert.ok(!(await names(full)).some(name => ['accept_proposal', 'reject_proposal', 'project_library'].includes(name)))
     const viewerTools = await names(viewer)
     assert.ok(viewerTools.includes('add_comment') && !viewerTools.includes('propose_edit'))
 
@@ -149,11 +149,11 @@ test('SDK: an agent token reads, comments and proposes; edits come back as git d
     await assert.rejects(paper.edit('sections/method.tex', { edits: [{ oldText: 'not in the file', newText: 'x' }] }), error => error.status === 400 && /old_text not found/.test(error.message))
     await assert.rejects(viewer.edit('sections/method.tex', { content: 'x' }), error => error.status === 403 && /editor role/.test(error.message))
 
-    // A new file: created empty, its content proposed.
+    // A new file remains entirely outside the project until accepted.
     const section = '\\section{Limitations}\nOne dataset only.\n'
     const created = await paper.createFile('sections/limits.tex', section, { rationale: 'Reviewers ask for it.' })
-    assert.deepEqual(gitApply({ 'sections/limits.tex': '' }, created.diff), { 'sections/limits.tex': section })
-    assert.equal(await serverText('sections/limits.tex'), '')
+    assert.deepEqual(gitApply({}, created.diff), { 'sections/limits.tex': section })
+    assert.ok(!(await paper.overview()).files.some(f => f.path === created.path))
 
     // Browsing what is pending: each proposal with its diff, and all of them as one diff.
     const pending = await paper.proposals()
@@ -166,19 +166,21 @@ test('SDK: an agent token reads, comments and proposes; edits come back as git d
     assert.equal((await paper.diff({ proposalId: edit.proposalId })).diff, edit.diff)
     assert.equal((await viewer.diff({ proposalId: edit.proposalId })).by, 'Agent (for Alice)')
 
-    // Accepting is a person's decision: not with an agent token; a full token may, and gets what was written.
+    // A signed-in person decides, one paragraph at a time.
     const { data: { id: versionId } } = await alice.post(`/api/projects/${projectId}/versions`, { label: 'before the agent' })
     await assert.rejects(paper.accept(edit.proposalId), error => error.status === 403 && /scope "full"/.test(error.message))
     await assert.rejects(paper.reject(edit.proposalId), error => error.status === 403)
-    const firstHunk = await full.accept(edit.proposalId, { hunk: 0 })
-    assert.deepEqual([firstHunk.applied, firstHunk.conflicts, firstHunk.status, firstHunk.openHunks], [1, 0, 'open', 1])
+    await assert.rejects(full.accept(edit.proposalId, { hunk: 0 }), error => error.status === 403)
+    await assert.rejects(full.reject(edit.proposalId), error => error.status === 403)
+    const url = `/api/projects/${projectId}/proposals/${edit.proposalId}`
+    const firstHunk = (await alice.post(url + '/accept', { hunk: 0 })).data
+    assert.deepEqual([firstHunk.outcomes.map(o => o.ok), firstHunk.proposal.status, firstHunk.proposal.hunks.length], [[true], 'open', 1])
     const afterFirst = before.replace('An image is split', 'Each image is split')
     assert.equal(await serverText('sections/method.tex'), afterFirst)
-    assert.deepEqual(gitApply({ 'sections/method.tex': before }, firstHunk.diff), { 'sections/method.tex': afterFirst })
+    assert.deepEqual(gitApply({ 'sections/method.tex': before }, (await paper.diff({ versionId, path: 'sections/method.tex' })).diff), { 'sections/method.tex': afterFirst })
     // Rejecting the rest leaves nothing proposed.
-    const rejected = await full.reject(edit.proposalId)
-    assert.deepEqual([rejected.status, rejected.diff], ['rejected', ''])
-    assert.equal((await full.accept(created.proposalId)).status, 'done')
+    assert.equal((await alice.post(url + '/reject', {})).data.status, 'rejected')
+    assert.equal((await alice.post(`/api/projects/${projectId}/file-proposals/${created.proposalId}/accept`, {})).data.status, 'accepted')
     assert.equal(await serverText('sections/limits.tex'), section)
     assert.equal((await paper.proposals()).length, 1)
 
@@ -192,13 +194,13 @@ test('SDK: an agent token reads, comments and proposes; edits come back as git d
     assert.deepEqual([named.label, named.author, named.auto], ['before the agent', 'Alice', false])
     assert.ok(versions.some(version => version.auto))
     const since = await paper.diff({ versionId })
-    assert.deepEqual(since.files.map(file => [file.path, file.status]), [['figures/plot.png', 'added'], ['sections/experiments.tex', 'deleted'], ['sections/limits.tex', 'modified'], ['sections/method.tex', 'modified']])
+    assert.deepEqual(since.files.map(file => [file.path, file.status]), [['figures/plot.png', 'added'], ['sections/experiments.tex', 'deleted'], ['sections/limits.tex', 'added'], ['sections/method.tex', 'modified']])
     assert.match(since.diff, /^Binary files \/dev\/null and b\/figures\/plot\.png differ$/m)
     assert.match(since.diff, /^deleted file mode 100644$/m)
     const sections = await paper.diff({ versionId, path: 'sections' })
     assert.deepEqual(sections.files.map(file => file.path), ['sections/experiments.tex', 'sections/limits.tex', 'sections/method.tex'])
     const experiments = fs.readFileSync(path.join(root, 'templates/paper/sections/experiments.tex'), 'utf8')
-    assert.deepEqual(gitApply({ 'sections/experiments.tex': experiments, 'sections/limits.tex': '', 'sections/method.tex': before }, sections.diff), { 'sections/limits.tex': section, 'sections/method.tex': afterFirst })
+    assert.deepEqual(gitApply({ 'sections/experiments.tex': experiments, 'sections/method.tex': before }, sections.diff), { 'sections/limits.tex': section, 'sections/method.tex': afterFirst })
     await assert.rejects(paper.diff({ versionId: crypto.randomUUID() }), error => error.status === 404)
 
     // Comments, also from a viewer; a proposal can answer a thread.
@@ -294,20 +296,21 @@ test('SDK: MCP over HTTP and over stdio, and the command line', { timeout: 60_00
     await stdio.connect(new StdioClientTransport({ command: process.execPath, args: [sdkFile, 'mcp'], env: { ...process.env, ...env } }))
     assert.match(stdio.getInstructions(), /git diff/)
     const stdioTools = (await stdio.listTools()).tools
-    assert.ok(stdioTools.some(tool => tool.name === 'accept_proposal'), 'a full token may accept')
+    assert.ok(!stdioTools.some(tool => ['accept_proposal', 'reject_proposal'].includes(tool.name)))
     for (const tool of stdioTools) {
       for (const [key, field] of Object.entries(tool.inputSchema.properties)) assert.ok(field.description?.trim(), tool.name + '.' + key)
       assert.ok(tool.title?.trim(), tool.name)
       assert.equal(typeof tool.annotations?.readOnlyHint, 'boolean', tool.name)
       assert.equal(typeof tool.annotations?.destructiveHint, 'boolean', tool.name)
     }
-    assert.equal(stdioTools.find(tool => tool.name === 'accept_proposal').annotations.destructiveHint, true)
     assert.ok(!stdioTools.some(tool => tool.name === 'library_remove'), 'a project token cannot remove library items')
     assert.equal(stdioTools.find(tool => tool.name === 'library_pdf_text').annotations.readOnlyHint, true)
     assert.equal(stdioTools.find(tool => tool.name === 'library_import').annotations.readOnlyHint, false)
     assert.match(text(await stdio.callTool({ name: 'search_project', arguments: { query: 'decoder' } })), /sections\/method\.tex:\d+/)
     const accepted = await stdio.callTool({ name: 'accept_proposal', arguments: { proposal_id: JSON.parse(details).proposalId } })
-    assert.match(text(accepted), /"applied": 1[^]*\n\ndiff --git a\/sections\/method\.tex[^]*\n\+\$M\$ with .* a decoder\n/)
+    assert.equal(accepted.isError, true)
+    assert.match(text(accepted), /Human review/)
+    assert.equal((await alice.post(`/api/projects/${projectId}/proposals/${JSON.parse(details).proposalId}/accept`, { hunk: 0 })).data.outcomes[0].ok, true)
     assert.equal((await stdio.callTool({ name: 'read_file', arguments: { path: 'missing.tex' } })).isError, true)
     await stdio.close()
     // A wrong token: the client is told, the bridge does not hang.

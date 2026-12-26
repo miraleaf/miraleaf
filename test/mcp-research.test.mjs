@@ -185,13 +185,19 @@ test('MCP from private research to cited manuscript, collaboration, export and d
   const originalZip = await download(agent, 'zip')
   const draftZip = unzipSync(originalZip.bytes)
   assert.match(Buffer.from(draftZip[path]).toString(), /Start writing here/)
-  await coauthor.call('accept_proposal', { proposal_id: edit.proposalId })
+  const projectPath = '/api/projects/' + projectId
+  const approve = async p => {
+    await coauthor.refused('accept_proposal', { proposal_id: p.proposalId }, /Human review/)
+    const kind = p.kind === 'file' ? 'file-proposals' : 'proposals'
+    assert.equal((await b.post(projectPath + '/' + kind + '/' + p.proposalId + '/accept', {})).status, 200)
+  }
+  await approve(edit)
   const note = await coauthor.call('add_comment', { path, quote: after, text: 'Which paper supports this?' })
   assert.equal((await agent.call('list_comments'))[0].id, note.commentId)
   await agent.call('reply_comment', { comment_id: note.commentId, text: 'I found the saved sail study.' })
   const citation = await agent.call('cite', { item_ids: [item.id], path, after })
   assert.equal(citation.proposals.length, 2)
-  for (const proposal of citation.proposals) await coauthor.call('accept_proposal', { proposal_id: proposal.proposalId })
+  for (const proposal of citation.proposals) await approve(proposal)
   const key = citation.citations[0].key
   await agent.refused('export_project', { format: 'zip', offset: 1 }, /sha256/)
   await agent.refused('export_project', { format: 'zip', offset: 1, sha256: contentHash(originalZip.bytes) }, /changed/)
@@ -247,7 +253,7 @@ test('MCP from private research to cited manuscript, collaboration, export and d
     const pdfFile = await agent.call('export_project_to_disk', { format: 'pdf' })
     assert.deepEqual(fs.readFileSync(pdfFile.path), pdf)
     const change = await agent.call('propose_edit', { path, rationale: 'Add title.', edits: [{ old_text: 'Untitled', new_text: 'Sails' }] })
-    await coauthor.call('accept_proposal', { proposal_id: change.proposalId })
+    await approve(change)
     assert.equal((await agent.call('build_status')).pdfCurrent, false)
     await agent.refused('export_project', { format: 'pdf' }, /current shared PDF/)
   } else t.diagnostic('Local TeX unavailable. Only the offline build path was checked.')
@@ -255,8 +261,9 @@ test('MCP from private research to cited manuscript, collaboration, export and d
   await agent.call('library_copy', { item_id: item.id, collection_id: collection.id })
   const mount = { action: 'mount', collection_id: collection.id, confirm: true }
   await agent.refused('project_library', mount, /full/)
-  assert.equal((await editor.call('project_library', mount)).entries, 1)
-  assert.equal((await editor.call('project_library', { ...mount, action: 'unmount' })).entries, 0)
+  await editor.refused('project_library', mount, /Human review/)
+  assert.equal((await a.post(projectPath + '/library', { collectionId: collection.id })).data.entries, 1)
+  assert.equal((await a.del(projectPath + '/library/' + collection.id)).data.entries, 0)
   await owner.call('subscription_delete', { feed_id, confirm: true })
   assert.deepEqual((await owner.call('subscription_list')).feeds, [])
   assert.equal((await agent.call('library_search')).items.some(entry => entry.id === item.id), true)

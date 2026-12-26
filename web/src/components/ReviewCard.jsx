@@ -1,9 +1,10 @@
 import { AiReply } from './AiReply.jsx'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { AlertTriangle, Check, FileText, MessageSquare, X } from 'lucide-react'
 import { post } from '../api.js'
 import { useI18n } from '../i18n.js'
 import { wordChanges } from '../../../shared/align.js'
+import { reviewParts } from '../../../shared/hunks.js'
 
 /**
  * One side of a hunk with the words that differ marked. Lines that were rewritten
@@ -25,6 +26,20 @@ function Side({ text, other, className }) {
   }
   if (at < text.length) parts.push(text.slice(at))
   return <div className={className}>{parts}</div>
+}
+
+function Context({ lines }) {
+  if (!lines.length) return null
+  const visible = lines.length > 5 ? [...lines.slice(0, 2), '…', ...lines.slice(-2)] : lines
+  return visible.map((line, i) => <div key={i} className="ctx">{line || ' '}</div>)
+}
+
+function hunkLocation(hunk, lang) {
+  const first = hunk.oldStart + 1
+  const range = hunk.table && hunk.oldEnd > first
+  const lines = range ? first + '–' + hunk.oldEnd : first
+  if (lang === 'zh') return (hunk.table ? '表格 · ' : '') + '第 ' + lines + ' 行'
+  return (hunk.table ? 'Table · ' : '') + (range ? 'Lines ' : 'Line ') + lines
 }
 
 /** A proposal rendered as red/green hunks with the changed words marked, each accepted or rejected on its own. */
@@ -71,7 +86,9 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
       {proposal.hunks.map((hunk, index) => (
         <div key={`${index}-${hunk.oldStart}`} className="hunk">
           <div className="hunk-head small">
-            <button className="link muted" onClick={() => onJump?.(proposal.path, hunk.oldStart + 1, proposal)}>{lang === 'zh' ? '第 ' + (hunk.oldStart + 1) + ' 行' : 'Line ' + (hunk.oldStart + 1)}</button>
+            <button className="link muted" onClick={() => onJump?.(proposal.path, hunk.oldStart + 1, proposal, hunk.index)}>
+              {hunkLocation(hunk, lang)}
+            </button>
             {conflicts[index] && <span className="conflict"><AlertTriangle size={12} /> {t('conflict')}</span>}
             <span className="grow" />
             {canEdit && proposal.status === 'open' && (
@@ -82,10 +99,14 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
             )}
           </div>
           <pre className="hunk-body">
-            {hunk.before.map((line, lineIndex) => <div key={`b${lineIndex}`} className="ctx">{line || ' '}</div>)}
-            <Side className="del" text={hunk.removed.join('\n')} other={hunk.added.join('\n')} />
-            <Side className="add" text={hunk.added.join('\n')} other={hunk.removed.join('\n')} />
-            {hunk.after.map((line, lineIndex) => <div key={`f${lineIndex}`} className="ctx">{line || ' '}</div>)}
+            {reviewParts(hunk).map((part, partIndex) => (
+              <Fragment key={partIndex}>
+                <Context lines={part.before} />
+                <Side className="del" text={part.removed.join('\n')} other={part.added.join('\n')} />
+                <Side className="add" text={part.added.join('\n')} other={part.removed.join('\n')} />
+                <Context lines={part.after} />
+              </Fragment>
+            ))}
           </pre>
         </div>
       ))}

@@ -1,3 +1,5 @@
+import { reviewParts } from './hunks.js'
+
 /**
  * Where the hunks of a file's open proposals stand in the file as it is now, and which of them are shown in place.
  *
@@ -35,10 +37,11 @@ export function placeProposals(proposals, live, path) {
   for (const { proposal } of open) {
     // A long proposal is listed without its two texts (`texts: false`). Its hunks are then placed by the file as it is:
     // where every one of them stands on its lines there, as if the file were what it was written against; else by their text.
-    const base = proposal.texts === false ? (hunksStandIn(live, proposal.hunks) ? live : '') : proposal.base
+    const parts = proposal.hunks.flatMap(reviewParts)
+    const base = proposal.texts === false ? (hunksStandIn(live, parts) ? live : '') : proposal.base
     const starts = [0]
     for (const line of base.split('\n')) starts.push(starts[starts.length - 1] + line.length + 1)
-    for (const hunk of proposal.hunks) {
+    for (const hunk of parts) {
       const removed = hunk.removed.join('\n')
       const added = hunk.added.join('\n')
       let at = Math.min(starts[hunk.oldStart] ?? base.length, base.length)

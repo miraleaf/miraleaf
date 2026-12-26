@@ -147,7 +147,7 @@ test('citation prefers proceedings or journal, upgrades an old key by proposal a
   const { item } = await sdk.library.add({ arxiv: preprint.ids.arxiv })
   const proposed = await paper.call('create_file', { path: 'refs.bib', rationale: 'Old entry', content: '@article{keep, title={Partitioning Iris Tiles by Angle}, journal={arXiv preprint arXiv:2607.99999}, year={2026}}\n' })
   assert.deepEqual(proposed.preprintsToVerify.arxiv, [preprint.ids.arxiv])
-  await user.post(root + '/proposals/' + proposed.proposalId + '/accept', { hunk: 'all' })
+  await user.post(root + '/file-proposals/' + proposed.proposalId + '/accept', { hunk: 'all' })
   const result = await paper.cite([item.id])
   assert.equal(result.command, '\\cite{keep}')
   assert.match(result.diff, /^\+@inproceedings\{keep,/m)

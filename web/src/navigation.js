@@ -3,3 +3,8 @@ export function navigate(path, state = null) {
   history.pushState(state, '', path)
   dispatchEvent(new PopStateEvent('popstate'))
 }
+
+export function replacePath(path) {
+  history.replaceState(null, '', path)
+  dispatchEvent(new PopStateEvent('popstate'))
+}

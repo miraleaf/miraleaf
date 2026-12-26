@@ -2,7 +2,7 @@ import { AiReply } from './AiReply.jsx'
 import { ConfirmAction } from './ConfirmAction.jsx'
 import { Modal } from './Modal.jsx'
 import { AgentWaitNotice, TaskCard, ReadingRoom, conversations } from './Collaboration.jsx'
-import { MessagesSquare, ArrowDown } from 'lucide-react'
+import { MessagesSquare, ArrowDown, Eye, EyeOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Bot, CornerDownLeft, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
@@ -26,9 +26,26 @@ function renderPrompt(text) {
   ))
 }
 
-const toolLabel = (name, input) => {
+const toolLabel = (name, input, lang) => {
+  if (name === 'inspect_page') {
+    const view = input?.view === 'pdf' ? 'PDF' : 'Visual'
+    return lang === 'zh' ? `查看 ${view}${input?.page ? ' 第 ' + input.page + ' 页' : ''}` : `Inspect ${view}${input?.page ? ' · p. ' + input.page : ''}`
+  }
   const target = input?.path ?? input?.query ?? input?.kind ?? ''
   return `${name}${target ? ` · ${target}` : ''}`
+}
+
+function pageError(preview, L) {
+  let reply
+  try { reply = JSON.parse(preview) } catch { return L('Page access unavailable', '无法读取页面') }
+  switch (reply.error) {
+    case 'unavailable': return reply.view === 'pdf' ? L('No compiled PDF available', '暂无可用的编译 PDF') : L('Visual is not ready', 'Visual 页面尚未就绪')
+    case 'out_of_range': return L(`Only ${reply.pages} pages`, `共 ${reply.pages} 页，页码超出范围`)
+    case 'editor_timeout': return L('Page request timed out', '读取页面超时')
+    case 'editor_disconnected': return L('Editor disconnected', '编辑窗口已断开')
+    case 'changed': return L('Page changed. Try again.', '页面已更新，请重试')
+    default: return L('Could not read the page', '读取页面失败')
+  }
 }
 
 /**
@@ -47,7 +64,7 @@ export function AgentPanel(props) {
   return props.cli?.name ? <WritingCli key={props.cli.name} {...props}/> : <ProjectAgent {...props}/>
 }
 
-function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comments, onShowComment, refresh, text, setText, projectId, state, context, onClearSelection, proposals, canEdit, onJump, onOpenReview, presetRef, reminder, checkTex, fixBuild, fixBusy }) {
+function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comments, onShowComment, refresh, text, setText, projectId, state, context, onClearSelection, proposals, canEdit, onJump, onOpenReview, presetRef, reminder, checkTex, fixBuild, fixBusy, pageView, allowPages, setAllowPages }) {
   const AgentFunding = slot('AgentFunding')
   const { t, lang } = useI18n()
   const [error, setError] = useState('')
@@ -127,7 +144,8 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
     setError('')
     try {
       if (preflight && !await preflight()) return
-      await post(`/api/projects/${projectId}/agent/messages`, { text: message.trim(), assignee: assignee || undefined, subject: subject || undefined, handoff })
+      await post(`/api/projects/${projectId}/agent/messages`, { text: message.trim(), assignee: assignee || undefined, subject: subject || undefined, handoff,
+        pageView: status?.ready && !assignee && !handoff ? pageView?.() : undefined })
       follow.current = true
       setAssignment({})
       setQueueOnce(false)
@@ -244,10 +262,11 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
           if (message.role === 'tool') {
             // A note from an outside agent on what it is doing has no result to wait for.
             const result = message.content.note ? { ok: true } : results[message.content.id]
+            const issue = result && !result.ok && (message.content.name === 'inspect_page' ? pageError(result.preview, L) : result.preview)
             return (
               <div key={message.id} className={`msg tool ${result ? (result.ok ? 'ok' : 'fail') : 'running'}`}>
-                {message.content.by ? <strong>{message.content.by}</strong> : <Wrench size={12} />} <span>{toolLabel(message.content.name, message.content.input)}</span>
-                {result && !result.ok && <span className="tool-error" title={result.preview}>{result.preview.slice(0, 120)}</span>}
+                {message.content.by ? <strong>{message.content.by}</strong> : <Wrench size={12} />} <span>{toolLabel(message.content.name, message.content.input, lang)}</span>
+                {issue && <span className="tool-error" title={issue}>{issue.slice(0, 120)}</span>}
               </div>
             )
           }
@@ -258,9 +277,14 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
         <ChangeRefs projectId={projectId} proposals={agentProposals} canEdit={canEdit} onJump={onJump} onOpenReview={onOpenReview} />
       </div>
       <div className="agent-compose">
-        {reminder && canTransfer && <AgentWaitNotice reminder={reminder} lang={lang} transfer={setTransfer} />}
+        {reminder && <AgentWaitNotice reminder={reminder} lang={lang} transfer={canTransfer ? setTransfer : null} />}
         <div className="context-row small">
           <span className="muted">{t('context')}:</span>
+          {status?.ready && !assignee && !handoff && setAllowPages && <button className={`chip-button chip${allowPages ? ' accent' : ''}`}
+            aria-pressed={allowPages} disabled={busy || sending} onClick={() => setAllowPages(!allowPages)}
+            title={L('Send individual Visual or PDF pages to the model on request. Includes local builds even when PDF sharing is off.', '允许按需将 Visual 或 PDF 单页内容发给模型。关闭 PDF 共享时也可读取本机编译结果。')}>
+            {allowPages ? <Eye size={12} /> : <EyeOff size={12} />} Visual / PDF
+          </button>}
           {context.file && <span className="chip">{context.file}{context.line ? `:${context.line}` : ''}</span>}
           {context.selection
             ? <span className="chip accent">{t('selection')} {context.selection.fromLine}–{context.selection.toLine}<button className="chip-x" onClick={onClearSelection}><X size={10} /></button></span>

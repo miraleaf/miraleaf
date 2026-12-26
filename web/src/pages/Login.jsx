@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, X } from 'lucide-react'
 import { localizedPath, privacyLink, isAuthPage } from '@shared/public-pages.js'
-import { get, post } from '../api.js'
+import { post } from '../api.js'
 import { useI18n } from '../i18n.js'
-import { navigate } from '../navigation.js'
+import { navigate, replacePath } from '../navigation.js'
 import { slot } from '../plugins.js'
 import { ShowReel } from '../landing/ShowReel.jsx'
 
@@ -26,26 +26,18 @@ function VisitorButton({ onVisit, disabled }) {
   </>
 }
 
-export function Login({ children, config, onSignedIn, invite, register, hasDraft, resetPage, signedInEmail, onReset, onVisit, visitor, onDismiss, SignupFields = slot('SignupFields') }) {
+export function Login({ children, config, onSignedIn, invite, invitedEmail = '', register, hasDraft, resetPage, signedInEmail, onReset, onVisit, visitor, onDismiss, SignupFields = slot('SignupFields') }) {
   const afterSignUp = slot('afterSignUp')
   const { t, lang, setLang } = useI18n()
-  const [mode, setMode] = useState(resetPage && config.passwordReset ? 'reset' : invite || (register && config.registration === 'open') ? 'register' : 'login')
-  const [form, setForm] = useState({ email: signedInEmail ?? '', password: '', confirm: '', name: '', code: '' })
+  const canRegister = config.registration === 'open' || (config.registration === 'invite' && !!invite)
+  const [mode, setMode] = useState(resetPage && config.passwordReset ? 'reset' : register && canRegister ? 'register' : 'login')
+  const [form, setForm] = useState({ email: signedInEmail ?? invitedEmail, password: '', confirm: '', name: '', code: '' })
   const [notice, setNotice] = useState(resetPage && !config.passwordReset ? 'resetUnavailable' : '')
   const [error, setError] = useState('')
   const [visible, setVisible] = useState(false)
   const [sending, setSending] = useState(false)
   const [busy, setBusy] = useState(false)
-  // An invitation mailed to an address fills it in, and signing up with that address needs no code: the link went only there.
-  const [invitedEmail, setInvitedEmail] = useState('')
-  useEffect(() => {
-    if (!invite) return
-    get(`/api/invites/${invite}`).then(found => {
-      if (!found.email) return
-      setInvitedEmail(found.email)
-      setForm(current => current.email ? current : { ...current, email: found.email })
-    }).catch(() => {})
-  }, [invite])
+  // 邀请邮件本身已验证收件地址，换用其他邮箱仍须按站点设置验证。
   // Where the server sends mail, a sign-up needs the code mailed to the address; it can be asked for again after a minute.
   const resetting = mode === 'reset'
   const coded = resetting || (mode === 'register' && config.signupCode && !(invitedEmail && form.email.trim().toLowerCase() === invitedEmail))
@@ -74,8 +66,7 @@ export function Login({ children, config, onSignedIn, invite, register, hasDraft
     setDelivery(null)
     setForm(current => ({ ...current, code: '', password: '', confirm: '' }))
     if (resetPage && next === 'login') {
-      history.replaceState(null, '', lang === 'zh' ? '/login?lang=zh' : '/login')
-      dispatchEvent(new PopStateEvent('popstate'))
+      replacePath(lang === 'zh' ? '/login?lang=zh' : '/login')
     }
   }
 
@@ -183,7 +174,7 @@ export function Login({ children, config, onSignedIn, invite, register, hasDraft
         {mode === 'register' && SignupFields && <SignupFields config={config} />}
         {error && <div id="auth-error" className="error-box" role="alert">{error}</div>}
         <button className="primary wide" disabled={busy || sending}>{t(busy ? pending : title)}</button>
-        {resetting ? <p className="small center"><button type="button" className="link" disabled={busy || sending} onClick={() => switchMode('login')}>{t('backToLogin')}</button></p> : (config.registration === 'open' || invite) && (
+        {resetting ? <p className="small center"><button type="button" className="link" disabled={busy || sending} onClick={() => switchMode('login')}>{t('backToLogin')}</button></p> : canRegister && (
           <p className="muted small center">
             {mode === 'login' ? t('noAccount') : t('haveAccount')}{' '}
             <button type="button" className="link" disabled={busy || sending} onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? t('signUp') : t('signIn')}</button>

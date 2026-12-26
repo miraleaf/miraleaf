@@ -31,8 +31,8 @@
  * Address, token and project come from the options or from MIRALEAF_URL,
  * MIRALEAF_TOKEN and MIRALEAF_PROJECT, else from what `connect` saved (its
  * token only for the address it was saved with). Create the token under Account →
- * Access tokens with scope `agent` (read, comment, propose) or `full` (also
- * accept and reject).
+ * Access tokens with scope `agent` (read, comment, propose). Review decisions
+ * always require a signed-in person in the editor, including for `full`.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { constants as fsConstants, existsSync, readFileSync, realpathSync } from 'node:fs'
@@ -72,6 +72,13 @@ function webAddress(value) {
 /** Whether two addresses are one server (scheme, host and port): what a saved token is held to. */
 const sameServer = (one, other) => Boolean(webAddress(one)) && webAddress(one).origin === webAddress(other)?.origin
 
+// 在连接旧服务器时也不向 Agent 开放决定权。
+const humanTools = new Set(['accept_proposal', 'reject_proposal', 'project_library'])
+const humanReview = 'Human review required in Miraleaf, even with scope "full".'
+const reviewTools = new Set(['identify_agent', 'project_overview', 'read_file', 'read_files', 'search_project',
+  'list_proposals', 'get_diff', 'list_versions', 'list_comments', 'add_comment', 'reply_comment', 'propose_edit',
+  'put_file', 'build_status', 'diagnose_compile', 'get_user_context', 'list_requests', 'take_request', 'reply_request', 'finish_request'])
+
 export class Miraleaf {
   // Without an address and token given or in the environment: what `connect` saved. The saved token (and its project)
   // go to the address they were saved for and to no other: with another address, it is as if none were saved.
@@ -100,6 +107,7 @@ export class Miraleaf {
   identify(model, { client, version } = {}) { return this.request('POST', '/api/sdk/tools/identify_agent', drop({ model, client, client_version: version })) }
 
   async request(method, path, body) {
+    if (method === 'POST' && path.includes('/tools/') && humanTools.has(path.split('/').pop())) throw new MiraleafError(humanReview, 403)
     let response
     try {
       response = await this.fetch(this.url + path, {
@@ -175,7 +183,10 @@ export class Project {
   async mcpUrl() { return `${this.client.url}/api/sdk/projects/${await this.id()}/mcp` }
 
   /** The tools this token can call here, as MCP tool definitions. */
-  async tools() { return this.client.request('GET', `/api/sdk/projects/${await this.id()}/tools`) }
+  async tools() {
+    const tools = await this.client.request('GET', `/api/sdk/projects/${await this.id()}/tools`)
+    return tools.filter(tool => !humanTools.has(tool.name))
+  }
 
   /** Call any tool by name with its arguments as documented by tools(). */
   async call(tool, args = {}) { return this.client.request('POST', `/api/sdk/projects/${await this.id()}/tools/${encodeURIComponent(tool)}`, drop(args)) }
@@ -1212,7 +1223,7 @@ function captureTools(folder, runtime = {}) {
  * address. Every message goes to the project's MCP endpoint, except the tools
  * that work on this computer's PDFs (LOCAL_TOOLS), which are answered here.
  */
-export async function serveMcp(client, projectId, { input = process.stdin, output = process.stdout, exportDir = env.MIRALEAF_EXPORT_DIR, captureDir = env.MIRALEAF_CAPTURE_DIR, captureRuntime, referenceImportDir = env.MIRALEAF_REFERENCE_IMPORT_DIR, localTools = [] } = {}) {
+export async function serveMcp(client, projectId, { input = process.stdin, output = process.stdout, exportDir = env.MIRALEAF_EXPORT_DIR, captureDir = env.MIRALEAF_CAPTURE_DIR, captureRuntime, referenceImportDir = env.MIRALEAF_REFERENCE_IMPORT_DIR, localTools = [], reviewOnly = false } = {}) {
   const local = client?.library.local
   const tools = [...(client ? [...LOCAL_TOOLS, ...localTools] : []), ...(captureDir ? captureTools(captureDir,captureRuntime) : [])]
   if (client && referenceImportDir) tools.push(referenceFileTool(referenceImportDir))
@@ -1242,7 +1253,28 @@ export async function serveMcp(client, projectId, { input = process.stdin, outpu
     // Only a request (it has an id) can be answered; a failed notification has nowhere to go.
     for (const item of Array.isArray(message) ? message : [message]) if (item?.id !== undefined && item.method) send({ jsonrpc: '2.0', id: item.id, error: { code: -32000, message: text } })
   }
+  const allowed = name => !humanTools.has(name) && (!reviewOnly || reviewTools.has(name))
   async function forward(message) {
+    if (Array.isArray(message) && (reviewOnly || message.some(item => item?.method === 'tools/call' && !allowed(item.params?.name)))) {
+      return fail(message, humanReview)
+    }
+    if (message?.method === 'tools/call') {
+      const { name, arguments: args } = message.params ?? {}
+      const refuse = text => message.id === undefined ? undefined : send({ jsonrpc: '2.0', id: message.id, result: { isError: true, content: [{ type: 'text', text }] } })
+      if (!allowed(name)) return refuse(humanReview)
+      if (reviewOnly && ['propose_edit', 'put_file'].includes(name)) {
+        if (typeof args?.rationale !== 'string' || !args.rationale.trim()) return refuse('Give the author a reason for each proposal.')
+        if (name === 'propose_edit' && (args.content !== undefined || !Array.isArray(args.edits) || !args.edits.length)) {
+          return refuse('Use anchored edits, one paragraph or logical block at a time.')
+        }
+        if (name === 'put_file') {
+          try {
+            const state = await client.project(projectId).overview()
+            if (!Array.isArray(state.files) || state.files.some(file => file.path === args.path)) return refuse('Use propose_edit for existing text. Only new files can be offered here.')
+          } catch { return refuse('Cannot verify the project file list.') }
+        }
+      }
+    }
     if (Array.isArray(message) && message.some(item => item?.method === 'tools/call' && isLocal(item.params?.name))) {
       return fail(message, 'Local tools must be called individually.')
     }
@@ -1285,6 +1317,7 @@ export async function serveMcp(client, projectId, { input = process.stdin, outpu
           tools.push({ ...localExport, run: (_, args) => saveExport(client.project(projectId), exportDir, args) })
         }
         answer.result.tools.push(...tools.map(({ run, ...tool }) => tool))
+        answer.result.tools = answer.result.tools.filter(tool => allowed(tool.name))
       }
       // An item whose identity changed takes its PDF here along (see Library.update).
       if (message?.method === 'tools/call' && message.params?.name === 'library_update' && !answer.result?.isError) {
@@ -1325,8 +1358,7 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
   diff [path] [--proposal ID | --version ID]
                                       pending proposals, one proposal, or changes since a version
   versions                            saved versions
-  accept <proposalId> [--hunk N]      write a proposal to the file; needs a token of scope full
-  reject <proposalId> [--hunk N]      (an agent token proposes, a person accepts in Miraleaf)
+  Review decisions are made by a person in the Miraleaf editor.
   comments [--all]                    comment threads (--all: resolved too)
   comment <path> --quote TEXT --text TEXT
                                       a comment anchored on TEXT as it appears in the file
@@ -1411,7 +1443,7 @@ const USAGE = `Usage: miraleaf-sdk <command> [options]
   --json          print the whole answer as JSON
 
 Edits are proposals: nothing in the paper changes until a person accepts them in
-Miraleaf. edit, new, proposals, diff, accept and reject print a git diff on
+Miraleaf. edit, new, proposals and diff print a git diff on
 standard output and the details on standard error. What the token writes is
 shown in Miraleaf as the agent's, on behalf of the token's owner.`
 
@@ -1423,7 +1455,7 @@ export async function main(argv) {
       url: { type: 'string' }, token: { type: 'string' }, project: { type: 'string' }, json: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false },
       lines: { type: 'string' }, raw: { type: 'boolean' }, regex: { type: 'boolean' }, prefix: { type: 'string' },
       old: { type: 'string', multiple: true }, new: { type: 'string', multiple: true }, from: { type: 'string' }, message: { type: 'string', short: 'm' }, comment: { type: 'string' },
-      proposal: { type: 'string' }, version: { type: 'string' }, hunk: { type: 'string' },
+      proposal: { type: 'string' }, version: { type: 'string' },
       all: { type: 'boolean' }, quote: { type: 'string' }, text: { type: 'string' }, resolve: { type: 'boolean' },
       collection: { type: 'string' }, tag: { type: 'string', multiple: true }, add: { type: 'string', multiple: true }, remove: { type: 'string', multiple: true },
       note: { type: 'string' }, kind: { type: 'string' }, concept: { type: 'string' }, type: { type: 'string' }, pages: { type: 'string' }, limit: { type: 'string' },
@@ -1468,7 +1500,6 @@ export async function main(argv) {
       process.stdout.write(diff ?? '')
     }
   }
-  const hunk = values.hunk === undefined ? undefined : Number(values.hunk)
   const source = () => readFileSync(need(values.from, '--from FILE') === '-' ? 0 : values.from, 'utf8')
 
   if (command === 'whoami') json(await client.whoami())
@@ -1507,8 +1538,7 @@ export async function main(argv) {
   else if (command === 'proposals') change(await paper.proposals({ path: args[0] }))
   else if (command === 'diff') change(await paper.diff({ proposalId: values.proposal, versionId: values.version, path: args[0] }))
   else if (command === 'versions') json(await paper.versions())
-  else if (command === 'accept') change(await paper.accept(need(args[0], 'a proposal id'), { hunk }))
-  else if (command === 'reject') change(await paper.reject(need(args[0], 'a proposal id'), { hunk }))
+  else if (command === 'accept' || command === 'reject') throw new MiraleafError(humanReview, 403)
   else if (command === 'comments') json(await paper.comments({ includeResolved: values.all }))
   else if (command === 'comment') json(await paper.comment(need(args[0], 'a path'), { quote: need(values.quote, '--quote'), text: need(values.text, '--text') }))
   else if (command === 'reply') json(await paper.reply(need(args[0], 'a comment id'), need(values.text, '--text'), { resolve: values.resolve }))
@@ -1838,7 +1868,7 @@ async function libraryCommand(library, [sub, ...args], values, { json, need }) {
 }
 
 /** The commands above, for a wrapper that forwards to main(). */
-export const COMMANDS = ['whoami', 'projects', 'tools', 'overview', 'read', 'search', 'edit', 'new', 'proposals', 'diff', 'versions', 'accept', 'reject', 'comments', 'comment', 'reply', 'cite', 'requests', 'take', 'answer', 'done', 'audit', 'citations', 'put', 'log-runs', 'ai-hook', 'ai-use', 'identify', 'connect', 'doctor', 'library', 'plugin', 'call', 'guide', 'mcp']
+export const COMMANDS = ['whoami', 'projects', 'tools', 'overview', 'read', 'search', 'edit', 'new', 'proposals', 'diff', 'versions', 'comments', 'comment', 'reply', 'cite', 'requests', 'take', 'answer', 'done', 'audit', 'citations', 'put', 'log-runs', 'ai-hook', 'ai-use', 'identify', 'connect', 'doctor', 'library', 'plugin', 'call', 'guide', 'mcp']
 
 const invoked = () => {
   try { return typeof process !== 'undefined' && Boolean(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url) } catch { return false }

@@ -103,7 +103,9 @@ const css = `
 .vx-suggest div.on, .vx-suggest div:hover { background: #eef; }
 .vx-suggest b { font: 600 12px ui-monospace, Menlo, monospace; color: #3b3fa6; flex: none; } .vx-suggest span { color: #666; overflow: hidden; text-overflow: ellipsis; }
 .vx-fmt { position: fixed; z-index: 60; display: flex; gap: 1px; background: #23254a; border-radius: 7px; padding: 3px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.vx-fmt.vx-selection { width: max-content; max-width: calc(100vw - 18px); box-sizing: border-box; flex-wrap: wrap; white-space: nowrap; }
 .vx-fmt button { font: 12px system-ui, sans-serif; color: #fff; background: none; border: 0; border-radius: 5px; padding: 3px 8px; cursor: pointer; min-width: 26px; }
+.vx-fmt button.vx-copy { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 62px; }
 .vx-fmt button:hover { background: rgba(255,255,255,.18); } .vx-fmt code { font: 11px ui-monospace, monospace; color: #fff; background: none; }
 .vx-pop { position: fixed; z-index: 60; width: 360px; max-width: 90vw; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 6px 8px; border: 1.5px solid #3b3fa6; border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.18); resize: none; outline: none; background: #fff; color: #111; }
 .vx .vx-modal { position: fixed; inset: 0; z-index: 50; background: rgba(20,20,40,.28); display: flex; align-items: center; justify-content: center; }
@@ -935,10 +937,38 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     setTimeout(() => { if (pendingCitation === source && placeCitation(element, source)) stopPlacing() }, 0)
   })
   const placingKey = event => { if (event.key === 'Escape' && pendingCitation) stopPlacing() }
-  document.addEventListener('keydown', placingKey)
+  if (!host.inert) document.addEventListener('keydown', placingKey)
 
   const formatBar = document.createElement('div')
-  formatBar.className = 'vx-fmt'
+  formatBar.className = 'vx-fmt vx-selection'
+
+  function copyButton() {
+    const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘C' : 'Ctrl+C'
+    const label = `<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>${L('复制', 'Copy')}`
+    const item = make('button', 'vx-copy', label)
+    item.type = 'button'
+    item.title = `${L('复制选中的文字', 'Copy selected text')} (${shortcut})`
+    item.setAttribute('aria-live', 'polite')
+    // 保留编辑焦点和原选区，复制可见文字，避免带入 LaTeX 命令。
+    item.addEventListener('mousedown', event => event.preventDefault())
+    let reset
+    item.addEventListener('click', async () => {
+      const selection = getSelection()
+      const text = selection.toString()
+      if (!text || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
+        else if (!document.execCommand('copy')) throw new Error()
+        item.textContent = L('已复制', 'Copied')
+      } catch {
+        item.textContent = shortcut
+      }
+      clearTimeout(reset)
+      reset = setTimeout(() => { item.innerHTML = label }, 1600)
+    })
+    return item
+  }
+
   function showFormatBar(element) {
     const selection = getSelection()
     if (selection.isCollapsed) onSelection?.(null)
@@ -957,7 +987,8 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       item.addEventListener('mousedown', event => { event.preventDefault(); action(); if (!/cite|ref/.test(title)) showFormatBar(element); else formatBar.remove() })
       return item
     }
-    formatBar.replaceChildren(...(!formats ? extra.slice(1) : [
+    formatBar.replaceChildren(copyButton(), ...(!formats ? extra : [
+      make('span', 'sep'),
       button('<b>B</b>', '\\textbf  (⌘B)', () => wrapSelection(element, 'textbf')),
       button('<i>I</i>', '\\textit  (⌘I)', () => wrapSelection(element, 'textit')),
       button('<em>em</em>', '\\emph', () => wrapSelection(element, 'emph')),
@@ -970,7 +1001,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       ...extra,
     ]))
     document.body.append(formatBar)
-    formatBar.style.cssText = `left:${Math.max(8, Math.min(rect.left, innerWidth - formatBar.offsetWidth - 10))}px;top:${Math.max(8, rect.top - 34)}px`
+    formatBar.style.cssText = `left:${Math.max(8, Math.min(rect.left, innerWidth - formatBar.offsetWidth - 10))}px;top:${Math.max(8, rect.top - formatBar.offsetHeight - 6)}px`
   }
   // Text that is not an editor (a viewer's page, the read-only half of a split list) can still be commented on.
   const onRootMouseUp = event => {
@@ -1967,7 +1998,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
         authors.style.fontWeight = layout.name === 'AAAI' ? 'bold' : 'normal'
         element.append(title, authors)
         // The standard classes print a date under the authors: the one \date gives, today's without one, none for \date{}.
-        const dated = !layout.known && /^(article|report|book|extarticle)$/.test(state.preamble.cls ?? '') ? (state.preamble.date ?? '\\today') : ''
+        const dated = /^(article|report|book|extarticle)$/.test(state.preamble.cls ?? '') ? layout.titleDate : ''
         if (dated.trim()) element.append(make('div', 'date', inline(dated)))
         element.wide = true
         element.block = block
@@ -2680,7 +2711,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       focusAfter = null
       target?.focus()
     }
-    marks.paint()
+    marks?.paint()
   }
 
   /** Footnotes at the foot of the page, chapters and the table of contents, CJK text, biblatex and GB/T 7714 (see long.js). */
@@ -2690,14 +2721,15 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     twin: (element, copy) => { copy.edit = element.edit; copy.origin = element; element.twin = copy; copy.twin = element; editable(copy, element.range) },
   })
 
-  const marks = createMarks({
+  // 屏幕外的只读页面不能改动正在编辑的文稿的高亮、弹窗或快捷键。
+  const marks = host.inert ? null : createMarks({
     root, host, projectId, canEdit, userId, L, make, esc, texText, inline: source => inline(source),
     getState: () => state, fileOf: path => fileByPath.get(path), repaginate: () => paginate(),
     onAskAgent, onSelection, onActiveComment,
   })
 
   /** Enter and Backspace between paragraphs, formatting taken off, comments kept, undo of saved edits, one's own suggestion edited further (see edit.js). */
-  const edits = createEdit({
+  const edits = host.inert ? null : createEdit({
     root, projectId, L, make, esc, serialize, inline: source => inline(source), getState: () => state, fileOf: path => fileByPath.get(path),
     save: (element, range, text) => save(element, range, text), setCaretAfter: value => { caretAfter = value },
     caretOffset: element => caretOffset(element), setCaret: (element, offset) => setCaret(element, offset), reflow: () => scheduleReflow(),
@@ -2912,7 +2944,7 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       }
       previous = block
     }
-    marks.prepare()
+    marks?.prepare()
     paginate()
     if (back) reopen(back)
     return doc
@@ -2928,10 +2960,15 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     liveCursor(open)
     if (held && !composing && !selecting(open)) scheduleRemote(30)
   }
-  document.addEventListener('selectionchange', onSelectionChange)
+  if (!host.inert) document.addEventListener('selectionchange', onSelectionChange)
 
   return {
     render,
+    // 只在请求时读取当前分页，不改变焦点、选区、缩放或滚动位置。
+    renderedPages: () => state && ({
+      pages: [...pages.children], template: state.layout.name, profile: state.layout.profile,
+      date: state.preamble.date, pending: Boolean(held),
+    }),
     /** Draw files read again (an event said they changed): nothing is done when they are what the page shows already, unless `force`. */
     refresh(texts, force = false) {
       if (!force && known && Object.keys(texts).length === Object.keys(known).length && Object.entries(texts).every(([path, text]) => known[path] === text)) return state?.doc ?? null
@@ -2978,6 +3015,23 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       element?.scrollIntoView({ block: 'start' })
       return Boolean(element)
     },
-    destroy() { destroyed = true; clearTimeout(remoteTimer?.id); document.removeEventListener('selectionchange', onSelectionChange); profiles.dispose(); marks.destroy(); edits.destroy(); clearTimeout(repaginateTimer); clearTimeout(reflowTimer); document.querySelectorAll('.vx-pop, .vx-suggest, .vx-fmt, .vx-card').forEach(node => node.remove()); document.removeEventListener('keydown', pickKey); document.removeEventListener('keydown', placingKey); document.removeEventListener('mousedown', pickOutside); document.removeEventListener('scroll', pickPlace, { capture: true }); for (const type of ['copy', 'cut', 'paste']) document.removeEventListener(type, pickClipboard); resize.disconnect(); host.replaceChildren() },
+    destroy() {
+      destroyed = true
+      clearTimeout(remoteTimer?.id)
+      clearTimeout(repaginateTimer)
+      clearTimeout(reflowTimer)
+      profiles.dispose()
+      marks?.destroy()
+      edits?.destroy()
+      if (!host.inert) document.querySelectorAll('.vx-pop, .vx-suggest, .vx-fmt, .vx-card').forEach(node => node.remove())
+      document.removeEventListener('selectionchange', onSelectionChange)
+      document.removeEventListener('keydown', pickKey)
+      document.removeEventListener('keydown', placingKey)
+      document.removeEventListener('mousedown', pickOutside)
+      document.removeEventListener('scroll', pickPlace, { capture: true })
+      for (const type of ['copy', 'cut', 'paste']) document.removeEventListener(type, pickClipboard)
+      resize.disconnect()
+      host.replaceChildren()
+    },
   }
 }

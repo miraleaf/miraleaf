@@ -48,9 +48,12 @@ export function wsUrl(path) {
 }
 
 /** Project event stream with automatic reconnect. */
-export function connectEvents(projectId, onEvent) {
+export function connectEvents(projectId, onEvent, windowId) {
   // The desktop app says so, so the server knows a compile request can be answered.
-  return connectSocket(`/events/${projectId}${typeof window !== 'undefined' && (window.miraleafDesktop ?? window.superleafDesktop) ? '?client=desktop' : ''}`, onEvent)
+  const params = new URLSearchParams()
+  if (typeof window !== 'undefined' && (window.miraleafDesktop ?? window.superleafDesktop)) params.set('client', 'desktop')
+  if (windowId) params.set('window', windowId)
+  return connectSocket(`/events/${projectId}${params.size ? '?' + params : ''}`, onEvent)
 }
 
 /** One's own events, for the project list: `projects` when a project was joined, left, renamed or deleted anywhere. */

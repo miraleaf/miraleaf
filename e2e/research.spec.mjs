@@ -27,6 +27,32 @@ async function sample(page) {
   await expect(paper(page)).toBeVisible()
 }
 
+async function copyParagraph(page) {
+  // 只记录传给剪贴板的文字，避免覆盖本机剪贴板。
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
+  })
+  const paragraph = paper(page)
+  await paragraph.selectText()
+  await paragraph.dispatchEvent('mouseup')
+  const selected = () => page.evaluate(() => getSelection().toString())
+  const text = await selected()
+  expect(text).toContain('Self-supervised pretraining')
+  const bar = page.locator('.vx-fmt')
+  await button(bar, 'Copy').click({ timeout: 5000 })
+  await expect(button(bar, 'Copied')).toBeVisible()
+  expect(await page.evaluate(() => window.copied)).toBe(text)
+  expect(await selected()).toBe(text)
+  await expect(bar.getByTitle('Comment on the selection')).toBeVisible()
+}
+
+test('copy selected Visual text without leaving the editor', async ({ page }) => {
+  await sample(page)
+  await paper(page).focus()
+  await copyParagraph(page)
+  await expect(paper(page)).toBeFocused()
+})
+
 test('edit an inline formula in Visual, review a suggestion, then open the exported Word document and source', async ({ page }) => {
   await sample(page)
   const equation = value => page.locator('.vx-page [data-tex]').filter({ hasText: value }).first()
@@ -230,15 +256,17 @@ test('a real read-only invitation opens the shared paper without editing control
   const reader = await browser.newPage()
   try {
     await reader.goto(url)
-    await button(reader, 'Sign up').last().click()
+    await expect(reader.getByRole('dialog')).toContainText('Read only')
+    await button(reader, 'Accept').click()
+    await button(reader, 'Sign up').click()
     await reader.getByLabel('Name', { exact: true }).fill('Kite reader')
     await reader.getByLabel('Email', { exact: true }).fill(`reader-${Date.now()}@example.org`)
     await reader.getByLabel('Password', { exact: true }).fill('test-still-air')
     await reader.locator('form button.primary').click()
-    await button(reader, 'Join project').click()
     await expect(paper(reader)).toBeVisible()
     await expect(reader.locator('.vx-page table.vtab').first()).toBeVisible()
     await expect(reader.locator('.vx-page [contenteditable=true], .write-mode')).toHaveCount(0)
+    await copyParagraph(reader)
     await tool(reader, 'submit')
     await expect(reader.locator('.ck-profile select')).toBeDisabled()
     await button(reader, 'Revision').click()

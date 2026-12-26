@@ -497,7 +497,7 @@ export function createLong({ make, esc, chip, inline, editable, twin, getState, 
     const authors = make('div', 'authors', authorsHtml(state.preamble.author))
     authors.style.fontSize = sizeOf('large')
     box.append(title, authors)
-    const dated = state.preamble.date ?? '\\today'
+    const dated = state.layout.titleDate
     if (dated.trim()) { const date = make('div', 'date', inline(dated)); date.style.fontSize = sizeOf('large'); box.append(date) }
     Object.assign(box, { wide: false, block, breakBefore: 'page', ownPage: true, bare: true })
     return box
@@ -515,7 +515,7 @@ export function createLong({ make, esc, chip, inline, editable, twin, getState, 
     const authors = make('div', 'authors', authorsHtml(state.preamble.author))
     box.append(title, authors)
     // ctex prints the date under the authors as the standard classes do: today's when \date does not say, none for \date{}.
-    const dated = state.preamble.date ?? '\\today'
+    const dated = layout.titleDate
     if (dated.trim()) box.append(make('div', 'date', inline(dated)))
     Object.assign(box, { wide: true, block, opening: true })
     return box

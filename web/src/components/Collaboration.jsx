@@ -1,3 +1,4 @@
+import { Feedback } from './Feedback.jsx'
 import { usage } from '../usage.js'
 import { AiReply } from './AiReply.jsx'
 import { authorColour } from '../commentIdentity.js'
@@ -37,20 +38,21 @@ const language = lang => (en, zh) => lang === 'zh' ? zh : en
 
 // 从入队时刻计时，切换面板或重新打开项目都不会重新等 30 秒。
 // 仅普通消息允许改发。继续等待只关闭提醒，不撤回消息，也不会调用模型。
-export function useAgentReminder({ requests, messages, status }, enabled) {
+export function useAgentReminder({ requests, messages, participants }, enabled) {
   const [ignored, setIgnored] = useState([])
   const [due, setDue] = useState(null)
   const next = React.useMemo(() => {
-    if (!enabled || !status?.ready) return null
+    if (!enabled) return null
     const byId = new Map(messages.filter(m => m.role === 'user' && m.content.request).map(m => [m.content.request, m.content]))
     for (const request of requests) {
       if (request.kind !== 'message' || request.status !== 'waiting' || ignored.includes(request.id)) continue
       const message = byId.get(request.id)
       if (!message || message.handoff || !Number.isFinite(Date.parse(request.created))) continue
-      return { request, preview: (message.subject || message.text).slice(0, 64) }
+      const listening = participants?.some(agent => !request.assignee || agent.id === request.assignee)
+      return { request, listening, preview: (message.subject || message.text || '').slice(0, 64) }
     }
     return null
-  }, [enabled, status?.ready, requests, messages, ignored])
+  }, [enabled, participants, requests, messages, ignored])
   const id = next?.request.id
   const created = next?.request.created
   useEffect(() => {
@@ -69,13 +71,17 @@ export function AgentWaitNotice({ reminder, lang, onOpen, transfer }) {
   const L = language(lang)
   return <div className={onOpen ? 'toast warn-box notice-toast' : 'warn-box small'} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
     <div role="status" style={{ overflowWrap: 'anywhere' }}>
-      {L('Waiting over 30 seconds. Send this to Miraleaf AI instead?', '已等候 30 秒，外部助手还未领取。要改发给 Miraleaf AI 吗？')}
+      {L('Waiting over 30 seconds. ', '已等候 30 秒以上。')}
+      {Date.now()-Date.parse(reminder.request.created)>=86400000 && <time>{L('Sent on ', '发送于 ')}{reminder.request.created.slice(0,10)} · </time>}
+      {reminder.listening ? L('An agent is connected but has not claimed the task.', '已有助手接入，尚未领取。')
+        : L('No agent is listening. After authorizing, connect your agent and ask it to check this project’s queue.', '暂无助手接收。授权后还需在外部助手中完成连接，并让它接收本项目的任务。')}
       {!onOpen && <div className="ellipsis" dir="auto">“{reminder.preview}”</div>}
     </div>
     <div className="row gap wrap">
-      <button className="link" onClick={onOpen || (() => transfer(reminder.request))}>
+      {(onOpen || transfer) && <button className="link" onClick={onOpen || (() => transfer(reminder.request))}>
         {onOpen ? L('View request', '查看消息') : L('Switch to Miraleaf AI', '改发给 Miraleaf AI')}
-      </button>
+      </button>}
+      {!onOpen && <Feedback area="agent" diagnostic="unclaimed"/>}
       <button className="ghost small" onClick={reminder.dismiss}>{L('Keep waiting', '继续等待')}</button>
     </div>
   </div>

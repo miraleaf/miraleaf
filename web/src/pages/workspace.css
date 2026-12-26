@@ -145,6 +145,9 @@ dialog.modal-backdrop::backdrop { background: transparent; }
 .issues-toolbar .compile-fix { margin: 3px 8px 3px auto; color: var(--leaf); border-color: transparent; background: var(--leaf-soft); font-weight: 600; }
 .workspace .issue-loc { min-width: min(140px, 32%); max-width: 40%; overflow-wrap: anywhere; }
 .workspace .issue-msg { overflow-wrap: anywhere; }
+.build-advice { padding: 8px 10px; background: var(--amber-soft); overflow-wrap: anywhere; line-height: 1.55; }
+.build-advice .row { margin-top: 4px; }
+.workspace .issue-loc { min-width: min(140px, 32%); max-width: 42%; overflow-wrap: anywhere; }
 .workspace .tex-setup { flex: 0 1 auto; padding: 6px 12px 10px; line-height: 1.55; }
 .workspace .tex-setup .row { flex-wrap: wrap; }
 .workspace .tex-setup p { margin: 0 0 8px; }

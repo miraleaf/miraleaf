@@ -6,6 +6,7 @@ import { openPdf } from '../pdf.js'
 import { ArrowUpRight, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, ListChecks, Maximize, MousePointer2, MoveHorizontal, PanelRightClose, PanelRightOpen, ScanSearch, Search, ShieldCheck, X, ArrowLeft, Bot, CloudDownload, FileUp, Highlighter, Lightbulb, Minus, NotebookPen, Plus, Send, Sparkles, Trash2 } from 'lucide-react'
 import { del, get, patch, post, watchAccount } from '../api.js'
 import { bridge } from '../desktop.js'
+import { Feedback } from '../components/Feedback.jsx'
 import { useVisitorLogin } from '../components/VisitorSession.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
@@ -164,7 +165,7 @@ export function Reader({ me, config, itemId, initialCitation }) {
       <div className={`reader${toolsOpen ? '' : ' tools-hidden'}`}>
         <div className="reader-main">
           {!source && <div className="reader-head">{navigation}{toggle}</div>}
-          {error && <div className="error-box" role="alert">{error}</div>}
+          {error && <div className="error-box" role="alert">{error} <Feedback area="reading" diagnostic="failed"/></div>}
           {source
             ? <PdfReader source={source} navigation={navigation} toggle={toggle} annotations={annotations} canEdit={canEdit} itemId={itemId} citation={citation}
                 onAnnotated={addAnnotation} onFailure={() => { setSource(null); setPdfState('none'); setError(t('uxBadPdf')) }}
@@ -449,7 +450,7 @@ export function PdfReader({ source, navigation, toggle, annotations, canEdit, it
       </div>
       {noteDraft && <NoteEditor passage={noteDraft} onClose={() => setNoteDraft(null)} onSave={(note, color) => annotate(noteDraft, note, color)} />}
       {notice && <div role="status" className="reader-citation-notice">{t(notice)}</div>}
-      {error && <div className="error-box" role="alert">{error}</div>}
+      {error && <div className="error-box" role="alert">{error} <Feedback area="reading" diagnostic="failed"/></div>}
       <div className="reader-scroll" ref={container} tabIndex={0} onScroll={onScroll}
         onMouseUp={event => { if (event.button === 0) applyTool(activeTool) }}
         onTouchEnd={event => { if (!event.touches.length) requestAnimationFrame(() => applyTool(activeTool)) }}>
@@ -782,7 +783,7 @@ function NoteEditor({ passage, onClose, onSave }) {
         onChange={event => setNote(event.target.value)} onKeyDown={event => {
           if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter') event.target.form.requestSubmit()
         }} />
-      {error && <div className="error-box" role="alert">{error}</div>}
+      {error && <div className="error-box" role="alert">{error} <Feedback area="reading" diagnostic="failed"/></div>}
       <div className="row wrap gap">
         <div className="row gap-s grow">
           <Swatches color={color} onChange={setColor} />

@@ -43,6 +43,7 @@ function App({ initial = null, failed = false }) {
   const [startupFailed, setStartupFailed] = useState(failed)
   const activity = isActivityPage(path)
   const sharedFeed=path.match(/^\/s\/([\w-]{32})(\/join)?\/?$/)
+  const invitation = path.match(/^\/invite\/([^/]+)\/?$/)
   const [me, setMe] = useState(initial ? null : undefined)
   const visitor = me?.user?.visitor
   const [showVisitorHint, setShowVisitorHint] = useState(false)
@@ -74,14 +75,14 @@ function App({ initial = null, failed = false }) {
   // The site follows its URL, independently of the workspace and browser language.
   const [siteLang, setSiteLang] = useState(urlLanguage)
   const [appLang, setAppLang] = useState(() => {
-    if (sharedFeed && !hasDesktop) {
+    if ((sharedFeed || invitation) && !hasDesktop) {
       const asked = urlLanguage()
       if (asked) return asked
       if (!localStorage.getItem('miraleaf.lang') && navigator.language.startsWith('zh')) return 'zh'
     }
     return initialLang()
   })
-  const onSite = !hasDesktop && (activity || (sharedFeed && siteLang) || isAuthPage(path) || (isPublicPage(path) && !(path === '/' && me)))
+  const onSite = !hasDesktop && (activity || ((sharedFeed || invitation) && siteLang) || isAuthPage(path) || (isPublicPage(path) && !(path === '/' && me)))
   const lang = onSite ? publicLanguage(siteLang) : appLang
   const t = useMemo(() => translator(lang), [lang])
   const setLang = useCallback(next => {
@@ -185,10 +186,11 @@ function App({ initial = null, failed = false }) {
   const signedIn = useCallback(async () => {
     // On a fresh server only the first sign-up was exempt from the email code.
     setConfig(current => current?.mail && !current.signupCode ? { ...current, signupCode: true } : current)
-    await refresh(visitor ? me.user.id : null)
+    const user = await refresh(visitor ? me.user.id : null)
     desktopSession?.postMessage('signIn')
     if (visitor) visitorSessionChanged()
     if (authPage(location.pathname)) { history.replaceState(null, '', '/'); setPath('/') }
+    return user
   }, [refresh, visitor, me])
 
   // Once the server has ended the session the page knows the person is signed out: asking /api/me again could fail or be
@@ -213,22 +215,22 @@ function App({ initial = null, failed = false }) {
   const resetPage = /^\/reset-password\/?$/.test(path)
   const signupPage = /^\/signup\/?$/.test(path)
   const onVisit = config?.visitors && !hasDesktop && !me ? enterVisitor : undefined
-  const needsAccount = visitor && (authPage(path) || /^\/(account|invite|subscriptions|oauth\/authorize|library\/connect)(\/|$)/.test(path))
+  const needsAccount = visitor && (authPage(path) || /^\/(account|subscriptions|oauth\/authorize|library\/connect)(\/|$)/.test(path))
   let page
   if (startupFailed) page = <div className="center-page"><div className="error-box" role="alert">{t('uxStartup')} <button onClick={connect}>{t('uxRetry')}</button></div></div>
   else if (me === undefined || !config) page = <div className="splash"><span className="brand-mark" /></div>
   // Help is readable signed out: someone setting an agent up may be at a terminal, not in the app.
   else if (activity) page = <SharedSubscription key={lang} activity initialData={initial?.feed} token={config.activity?.token} me={visitor ? null : me} visitor={visitor} config={config} onSignedIn={signedIn}/>
   else if (sharedFeed) page = <SharedSubscription key={sharedFeed[1]} token={sharedFeed[1]} join={!!sharedFeed[2]} me={visitor ? null : me} visitor={visitor} config={config} onSignedIn={signedIn}/>
+  else if (invitation) page = <Invite key={invitation[1]} token={invitation[1]} user={me?.user} config={config} onSignedIn={signedIn} />
   else if (path.startsWith('/help')) page = <Help config={config} signedIn={Boolean(me)} origin={initial?.origin} />
   else if (path === '/demo') page = <Demo createVisual={createVisual} createLive={createLive} draft={demoDraft} config={config} signedIn={Boolean(me)} />
   // Signed-out visitors get the home page; the desktop app goes straight to the sign-in form.
   else if (!me && path === '/' && !hasDesktop) page = <Landing config={config} />
   else if (!me || needsAccount || (resetPage && config.passwordReset)) page = <Login visitor={visitor} onVisit={authPage(path) ? onVisit : undefined} hasDraft={demoDraft.current !== null} key={signupPage ? 'signup' : 'login'} config={config} onSignedIn={signedIn}
     resetPage={resetPage} signedInEmail={me?.user.email} onReset={() => { desktopSession?.postMessage('signOut'); setCsrf(''); setMe(null) }}
-    register={signupPage} invite={path.startsWith('/invite/') ? path.split('/')[2] : null} />
+    register={signupPage} />
   else if (path.startsWith('/project/')) page = <Project key={path.split('/')[2]} projectId={path.split('/')[2]} me={me} config={config} />
-  else if (path.startsWith('/invite/')) page = <Invite token={path.split('/')[2]} />
   // An agent that connected by address alone asks for a token (lib/oauth.mjs).
   else if (path === '/oauth/authorize') page = <OAuthConsent />
   else if (path === '/library/connect') page = <ConnectClipper me={me} config={config} />
@@ -241,10 +243,13 @@ function App({ initial = null, failed = false }) {
     onDismissVisitorHint={visitor && showVisitorHint ? () => setShowVisitorHint(false) : undefined} />
 
   const ExperienceObserver = slot('ExperienceObserver')
+  const FeedbackHost = slot('FeedbackHost')
+  // 登录或保存访客记录时保留同一个邀请弹窗，避免切换工作区外层组件中断加入请求。
+  if (!invitation && FeedbackHost && me?.user?.id && !visitor) page = <FeedbackHost key={me.user.id}>{page}</FeedbackHost>
   return <I18n.Provider value={{ lang, t, setLang }}>
     {ExperienceObserver && !visitor && !me?.user?.isAdmin && <ExperienceObserver userId={me?.user?.id} path={path} />}
     <UpdateDraftContext.Provider value={Object.keys(libraryDrafts).length > 0 || demoDraft.current !== null}>
-      {visitor && config ? <VisitorSession user={me.user} config={config} refresh={refresh} onSignedIn={signedIn} authPage={needsAccount || resetPage}>
+      {!invitation && visitor && config ? <VisitorSession user={me.user} config={config} refresh={refresh} onSignedIn={signedIn} authPage={needsAccount || resetPage}>
         {page}
       </VisitorSession> : page}
     </UpdateDraftContext.Provider>

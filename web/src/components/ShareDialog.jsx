@@ -1,10 +1,61 @@
 import { Modal } from './Modal.jsx'
-import { useEffect, useState } from 'react'
-import { Check, Link2, Mail, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, Copy, Link2, Mail, X } from 'lucide-react'
+import { projectInvitationText } from '@shared/invitation.js'
 import { del, get, patch, post } from '../api.js'
 import { useI18n } from '../i18n.js'
 
 import { slot } from '../plugins.js'
+
+function InviteCopy({ link, inviter, title }) {
+  const { t, lang } = useI18n()
+  const [preview, setPreview] = useState(false)
+  const [copied, setCopied] = useState('')
+  const [manual, setManual] = useState(false)
+  const content = useRef(null)
+  const message = projectInvitationText({ ...link, inviter, title, lang })
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(''), 2200)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  // 浏览器未开放剪贴板时，展开并选中用户刚才要复制的内容。
+  useEffect(() => {
+    if (manual) window.getSelection()?.selectAllChildren(content.current)
+  }, [manual, preview])
+
+  async function copy(kind) {
+    setCopied('')
+    setManual(false)
+    try {
+      await navigator.clipboard.writeText(kind === 'message' ? message : link.url)
+      setCopied(kind)
+    } catch {
+      setPreview(kind === 'message')
+      setManual(true)
+    }
+  }
+
+  return <div className="token-box invite-copy">
+    {preview ? <pre ref={content}>{message}</pre> : <code ref={content}>{link.url}</code>}
+    {manual && <div className="small" role="status">{t('inviteCopyManual')}</div>}
+    <div className="invite-copy-actions">
+      <button className="link" aria-expanded={preview} onClick={() => { setManual(false); setPreview(!preview) }}>
+        {t(preview ? 'inviteCollapse' : 'invitePreview')}<ChevronDown size={14} />
+      </button>
+      <button onClick={() => copy('link')}>
+        {copied === 'link' ? <Check size={14} /> : <Link2 size={14} />}
+        <span aria-live="polite">{t(copied === 'link' ? 'copied' : 'inviteCopyLink')}</span>
+      </button>
+      <button className="primary" onClick={() => copy('message')}>
+        {copied === 'message' ? <Check size={14} /> : <Copy size={14} />}
+        <span aria-live="polite">{t(copied === 'message' ? 'copied' : 'inviteCopyMessage')}</span>
+      </button>
+    </div>
+  </div>
+}
 
 export function ShareDialog({ project, me, config, onClose }) {
   const ProjectAiFunding = slot('ProjectAiFunding')
@@ -17,12 +68,20 @@ export function ShareDialog({ project, me, config, onClose }) {
   const [sending, setSending] = useState(false)
   const [role, setRole] = useState('editor')
   const [creating, setCreating] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const [sharePdf, setSharePdf] = useState(project.sharePdf !== false)
   const isOwner = project.role === 'owner'
   const [invites, setInvites] = useState([])
-  const loadInvites = () => { if (isOwner) get(`/api/projects/${project.id}/invites`).then(setInvites).catch(() => {}) }
+  const latest = useRef(0)
+  const loadInvites = () => {
+    if (!isOwner) return
+    const request = ++latest.current
+    get(`/api/projects/${project.id}/invites`).then(list => {
+      if (request !== latest.current) return
+      setInvites(list)
+      setLink(current => current && list.some(open => open.id === current.id) ? current : null)
+    }).catch(() => {})
+  }
   // Removing someone ends the links made before (they may hold one), so the list follows the members.
   useEffect(loadInvites, [project.id, isOwner, project.members.length])
 
@@ -30,14 +89,17 @@ export function ShareDialog({ project, me, config, onClose }) {
     setError('')
     if (creating) return
     setCreating(true)
-    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setSentTo(''); setCopied(false); loadInvites() } catch (problem) { setError(problem.message) }
+    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setSentTo(''); loadInvites() } catch (problem) { setError(problem.message) }
     finally { setCreating(false) }
   }
 
-  async function copyLink() {
+  async function revoke(id) {
     setError('')
-    try { await navigator.clipboard.writeText(link.url); setCopied(true) }
-    catch { setCopied(false); setError(t('uxCopyFailed')) }
+    try {
+      await del(`/api/projects/${project.id}/invites/${id}`)
+      setLink(current => current?.id === id ? null : current)
+      loadInvites()
+    } catch (problem) { setError(problem.message) }
   }
 
   async function mailInvite(event) {
@@ -80,12 +142,7 @@ export function ShareDialog({ project, me, config, onClose }) {
             {sentTo && <span className="small share-sent"><Check size={13} />{t('inviteSentTo').replace('{email}', sentTo)}</span>}
           </div>
         )}
-        {link && (
-          <div className="token-box">
-            <code>{link.url}</code>
-            <button className="small" onClick={copyLink}>{copied ? t('copied') : t('copy')}</button>
-          </div>
-        )}
+        {isOwner && link && <InviteCopy key={link.id} link={link} inviter={me.user.name} title={project.name} />}
         {isOwner && invites.length > 0 && (
           <>
             <h4 className="section-label">{t('inviteLinks')}</h4>
@@ -96,7 +153,7 @@ export function ShareDialog({ project, me, config, onClose }) {
                     <td><span className={`role-pill ${open.role}`}>{t(open.role)}</span></td>
                     <td className="invite-to">{open.email ? <><Mail size={12} /><span title={open.email}>{open.email}</span></> : <><Link2 size={12} /><span>{t('inviteLink')}</span></>}</td>
                     <td className="muted">{t('inviteUntil')} {new Date(open.expires).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
-                    <td><button className="ghost tiny danger" title={t('inviteRevoke')} onClick={() => del(`/api/projects/${project.id}/invites/${open.id}`).then(loadInvites, problem => setError(problem.message))}><X size={12} /></button></td>
+                    <td><button className="ghost tiny danger" title={t('inviteRevoke')} onClick={() => revoke(open.id)}><X size={12} /></button></td>
                   </tr>
                 ))}
               </tbody>

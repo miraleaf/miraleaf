@@ -1,4 +1,5 @@
 import { align, wordChanges } from '@shared/align.js'
+import { reviewParts } from '@shared/hunks.js'
 import { placeProposals } from '@shared/proposal-place.js'
 import { byline } from '../commentIdentity.js'
 import { api } from '../api.js'
@@ -514,8 +515,10 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
         for (const line of list.slice(0, 10)) diff.append(el('div', className, `${sign} ${line.length > 400 ? `${line.slice(0, 400)}…` : line}`))
         if (list.length > 10) diff.append(el('div', className, `${sign} … ${list.length - 10} ${L('行', 'more lines')}`))
       }
-      lines(hunk.removed, 'del', '−')
-      lines(hunk.added, 'add', '+')
+      for (const part of reviewParts(hunk)) {
+        lines(part.removed, 'del', '−')
+        lines(part.added, 'add', '+')
+      }
       box.append(diff)
       if (!canEdit) return
       const row = el('div', 'row')

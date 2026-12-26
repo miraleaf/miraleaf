@@ -106,6 +106,10 @@ test('a member removed, made a viewer, signed out or whose token was revoked can
   // A full token revoked: its socket ends.
   const token = (await bob.post('/api/tokens', { name: 'desk', scope: 'full' })).data
   const tokened = await peer(app, mainFile.id, bearer(token.token))
+  tokened.write('%TOKEN-EDIT\n')
+  await sleep(250)
+  assert.ok(!(await text()).includes('%TOKEN-EDIT'))
+  assert.equal(tokened.ws.readyState, WebSocket.OPEN)
   await bob.del(`/api/tokens/${token.id}`)
   assert.equal(await tokened.closed, 4403)
 

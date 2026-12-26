@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import { ArrowDownWideNarrow, Mail, MailOpen, BookOpen, BookmarkPlus, Check, ChevronDown, ChevronRight, Clock3, ExternalLink, History, Image, Loader2, MessageCircle, Pause, Play, Plus, RefreshCw, Rss, Search, Send, Share2, SlidersHorizontal, Star, Trash2, WifiOff, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, del, get, post, put, watchAccount } from '../api.js'
 import { localizedPath, subscriptionDirectoryPath } from '@shared/public-pages.js'
+import { Feedback } from '../components/Feedback.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import { followIdentity } from '../desktop.js'
@@ -843,12 +844,14 @@ function Flow({url,run,scope,initial,view,query,feeds,zone,act,busy,collections,
           <MailOpen size={15}/>{t('subMarkLoaded')}</button>}
       </div>}
       {pending && <button className="flow-refresh" onClick={reload}><RefreshCw size={15}/>{t('subNewPapers')}</button>}
+      {error && <Feedback area="subscription" diagnostic="failed"/>}
       <Timeline rows={visible} render={a=><Paper article={a} topic={topics.get(a.feed)} zone={zone} actions={actions} open={open}
         onFigure={(a,figure)=>patch(a,{figure,figureChecked:true})}/>}/>
       {!visible.length && !append && <div className="flow-message">
         <p>{t(query?'subNoHits':view==='later'?'subLaterEmpty':view==='saved'?'subSavedEmpty':view==='unread'?'subCaughtUp':'subEmpty')}</p>
         {(query||view!=='all'||run) && <button onClick={clear}>{t('subClear')}</button>}
         {query && <button onClick={()=>create({query})}>{t('subFollow')}</button>}
+        {(query || run || view==='all') && <Feedback area="subscription" diagnostic="empty"/>}
       </div>}
       {append && <NextPage {...page} enabled={!reading}/>}
     </div>
@@ -891,6 +894,7 @@ function Reports({feed,localZone,allowance,initial,choose,close}) {
       </>:t('subPaused')}</div>
       {!issue?t('uxLoading'):issue.error?<button onClick={retry}>{t('uxRetry')}</button>:!issue.run?t('subEmpty'):
         <><Summary issue={issue} onIssue={setRun} open={a=>choose({feed:feed.id,run:issue.run,article:a.id})} localZone={localZone} allowance={allowance}/>
+        {!issue.articles.length && <Feedback area="subscription" diagnostic="empty"/>}
         <button disabled={!issue.articles.length} onClick={()=>choose({feed:feed.id,run:issue.run})}>{t('subFromIssue')}</button></>}
     </section>
   </Modal>
@@ -1071,7 +1075,7 @@ export function Subscriptions({ me, config }) {
         <Rss size={15} aria-hidden="true"/><span>{t('subExplore')}</span>
       </a>
     </Header>
-    {error && <div role="alert" className="error-box">{error} <button onClick={() => act(refresh)}>{t('uxRetry')}</button></div>}
+    {error && <div role="alert" className="error-box">{error} <Feedback area="subscription" diagnostic="failed"/> <button onClick={() => act(refresh)}>{t('uxRetry')}</button></div>}
     {disconnected && <div className="sub-offline" role="status">
       <WifiOff size={15} aria-hidden="true"/>{t('subOffline')}
       <button className="ghost small" onClick={syncAll} aria-label={t('uxRetry')} title={t('uxRetry')}><RefreshCw size={14}/></button>

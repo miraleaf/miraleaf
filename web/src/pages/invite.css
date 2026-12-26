@@ -1,0 +1,29 @@
+.invite-page dialog.modal-backdrop {
+  background: linear-gradient(150deg, #f0f2ff99, #f7f8fb 80%), url(/contours.svg) center top / cover no-repeat, #e2e6ff;
+}
+.invite-page .modal { overflow-wrap: anywhere; }
+.invite-page .modal.invite-card { width: min(430px, 94vw); padding: clamp(20px, 5vw, 30px); gap: 16px; }
+.invite-card .brand-name { font-size: 26px; }
+.invite-card h1 { margin: 8px 0 -6px; color: var(--leaf); font-size: 14px; font-weight: 600; }
+.invite-details h2 { margin: 0; font-size: 26px; letter-spacing: -.02em; line-height: 1.28; }
+.invite-details p { margin: 10px 0; line-height: 1.5; color: var(--ink-2); font-size: 15px; }
+.invite-details bdi { font-weight: 600; color: var(--ink); }
+.invite-role { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: var(--leaf-soft); color: var(--leaf-2); font-size: 13px; font-weight: 550; }
+.invite-page .auth-card .invite-details { border-left: 3px solid var(--leaf); padding-left: 14px; }
+.invite-page .auth-card .invite-details h2 { font-size: 18px; }
+.invite-note { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+.invite-actions { display: flex; gap: 12px; padding-top: 20px; border-top: 1px solid var(--line); margin-top: 6px; }
+.invite-actions button { flex: 1; justify-content: center; min-height: 44px; font-size: 15px; white-space: normal; }
+
+/* 项目共享弹窗。预览和复制使用同一段纯文本。 */
+.share-dialog .invite-copy { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; gap: 12px; padding: 12px; }
+.invite-copy :is(code, pre) { line-height: 1.55; padding: 0; user-select: text; }
+.invite-copy pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 var(--sans); }
+.invite-copy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.invite-copy-actions button { justify-content: center; min-height: 34px; }
+.invite-copy-actions .link { margin-right: auto; }
+.invite-copy-actions [aria-expanded=true] svg { transform: rotate(180deg); }
+@media (max-width: 540px) {
+  .invite-copy-actions .link { width: 100%; justify-content: flex-start; }
+  .invite-copy-actions button:not(.link) { flex: 1; padding-inline: 6px; min-height: 40px; }
+}

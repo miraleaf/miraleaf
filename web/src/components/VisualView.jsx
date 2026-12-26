@@ -7,6 +7,7 @@ import { createVisual } from '../visual/engine.js'
 import { createLive } from '../visual/live.js'
 
 const SOURCE_FILE = /\.(tex|sty|cls|bib|bbx|cbx|def|clo|ltx)$/i
+export const visualFiles = files => files.filter(file => file.type === 'text' && SOURCE_FILE.test(file.path) && file.size < 600_000)
 
 /**
  * Page-faithful, editable rendering of the whole document (see visual/engine.js).
@@ -35,7 +36,7 @@ export function VisualView({ projectId, project, canEdit, userId = null, user = 
   const live = useRef(null)
   /** Draw the files: from their documents once they have synced, read over HTTP before. `force` draws them even when they are what the page shows. */
   const load = useCallback(async (force = true) => {
-    const wanted = project.files.filter(file => file.type === 'text' && SOURCE_FILE.test(file.path) && file.size < 600_000)
+    const wanted = visualFiles(project.files)
     live.current?.follow(wanted)
     const followed = live.current?.texts()
     const texts = followed && wanted.every(file => typeof followed[file.path] === 'string')

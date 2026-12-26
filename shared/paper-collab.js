@@ -28,8 +28,8 @@ export function diffLines(oldText, newText) {
   return diffOf(splitLines(oldText), splitLines(newText));
 }
 
-/** The diff of two lists of lines. */
-function diffOf(a, b) {
+/** The diff of two sequences, e.g. lines or the review units in hunks.js. */
+export function diffOf(a, b) {
   const n = a.length;
   const m = b.length;
   // Guard against pathological inputs; LaTeX sources are small, but a

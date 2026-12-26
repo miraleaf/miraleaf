@@ -26,6 +26,12 @@ test('layout comes from class options, known templates, local style files and ge
   assert.ok(Math.abs(article.text[0] - (597.5 - 2 * 72.27)) < 0.1)
   assert.ok(Math.abs(article.margin.left - 72.27) < 0.1)
   const neurips = detectLayout(parsePreamble('\\documentclass{article}\n\\usepackage[final]{neurips_2026}\n\\begin{document}'))
+  assert.equal(neurips.titleDate, '')
+  assert.equal(article.titleDate, '\\today')
+  assert.equal(detectLayout(parsePreamble('\\documentclass{article}\\date{}')).titleDate, '')
+  assert.equal(detectLayout(parsePreamble('\\documentclass{article}\\date{May 12}')).titleDate, 'May 12')
+  const aaai = detectLayout(parsePreamble('\\documentclass{article}\n\\usepackage[submission]{aaai2027}'), {}, { profile: { columns: 2 } })
+  assert.deepEqual([aaai.name, aaai.titleDate, aaai.profile], ['AAAI', '', 'exact'])
   assert.deepEqual([neurips.name, neurips.columns, neurips.parindent, neurips.cite], ['NeurIPS', 1, 0, 'numeric'])
   // An unknown template is read from its own .sty.
   const custom = detectLayout(parsePreamble('\\documentclass{article}\n\\usepackage{myconf}\n\\begin{document}'), {

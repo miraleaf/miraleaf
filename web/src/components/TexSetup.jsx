@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Feedback } from './Feedback.jsx'
 import { usage } from '../usage.js'
 import { bridge, hasDesktop, onTexProgress } from '../desktop.js'
 
@@ -139,8 +140,8 @@ export function TexSetup({ setup, compile, busy, openSettings, t }) {
   return (
     <div className="issues-list tex-setup small">
       {waiting && <p>{t('texWaiting')}</p>}
-      {phase === 'failed' && <p role="alert">{t('texFailedHint')}</p>}
-      {phase === 'missing' && <p>{t(nativeSetup ? 'texSetup' : 'texSetupLegacy')}</p>}
+      {phase === 'failed' && <p role="alert">{t('texFailedHint')} <Feedback area="compile" diagnostic="missing_tex"/></p>}
+      {phase === 'missing' && <p>{t(nativeSetup ? 'texSetup' : 'texSetupLegacy')} <Feedback area="compile" diagnostic="missing_tex"/></p>}
       <div className="row gap">
         {waiting ? <>
           <button className="small" onClick={openSettings}>{t('texSettings')}</button>

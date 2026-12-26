@@ -51,15 +51,17 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await snap(alice, '02-no-compiler')
 
   // Invite Bob as an editor.
-  await alice.getByRole('button', { name: 'Share' }).click()
+  // 从键盘打开，再验证关闭后焦点回到同一个按钮。
+  await alice.getByRole('button', { name: 'Share' }).press('Enter')
   await alice.getByRole('button', { name: 'Create invite link' }).click()
   const inviteUrl = await alice.locator('.token-box code').textContent()
   await alice.keyboard.press('Escape')
   await expect(alice.getByRole('dialog')).toHaveCount(0)
   await expect(alice.getByRole('button', { name: 'Share' })).toBeFocused()
   await bob.goto(inviteUrl)
+  await expect(bob.getByRole('dialog')).toContainText('Alice')
+  await bob.getByRole('button', { name: '接受', exact: true }).click()
   await register(bob, { name: 'Bob', email: `bob-${stamp}@example.com` })
-  await bob.getByRole('button', { name: '加入项目' }).click()
   await bob.waitForSelector('.cm-editor')
 
   // Both open the introduction; edits flow both ways in real time.
@@ -88,7 +90,7 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await expect.poll(() => editorText(alice)).toContain('We use a masking ratio')
   await selectText(alice, 'We use a masking ratio of $\\rho = 0.75$')
   await alice.locator('.rail button', { hasText: 'Agent' }).click()
-  await expect(alice.locator('.chip.accent')).toContainText('Selection')
+  await expect(alice.locator('.chip.accent', { hasText: 'Selection' })).toBeVisible()
   const script = {
     steps: [
       { tool: 'get_user_context' },

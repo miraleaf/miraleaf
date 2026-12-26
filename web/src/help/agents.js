@@ -80,7 +80,7 @@ export const agentsHelp = {
     limits: {
       title: '它不会做什么',
       items: [
-        '不会接受或拒绝修改，也不会删除文献。这两件事需要权限为 `full` 的令牌，在“账户”页创建。',
+        '文稿改动由你或有编辑权限的合作者在“审阅”中逐段接受或拒绝。`full` 令牌也不能代为决定。删除文献需要未绑定项目的 `full` 权限。',
         '令牌可访问这个项目、你的文献库和研究订阅。你可以随时在连接对话框或账户页撤销。',
         '模型由你的 agent 提供，不消耗这里的 AI 额度。',
       ],
@@ -172,7 +172,7 @@ export const agentsHelp = {
     limits: {
       title: 'What it does not do',
       items: [
-        'It does not accept or reject edits, and it does not delete library items. Those need a token of scope `full`, made on the Account page.',
+        'You or another editor accept or reject each passage in Review. Even a `full` token cannot decide. Deleting library items requires an unbound `full` token.',
         'The token can access this project, your library and your research feeds. Revoke it in the dialog or on the Account page.',
         'The model is your agent\'s, so nothing is taken from the AI allowance here.',
       ],

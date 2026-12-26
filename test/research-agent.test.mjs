@@ -333,14 +333,16 @@ test('research tools: AI use, bibliography audit, citation checks, runs and clai
     const run = graph.nodes.find(node => node.runId === 'agent-1')
     assert.ok(graph.edges.some(edge => edge.kind === 'produces' && edge.from === run.id && edge.to === artifact.id))
 
-    // A generated table, accepted with a full token; edited by hand afterwards, the Submit checks point it out.
+    // A generated table, accepted by a signed-in editor; edited by hand afterwards, the Submit checks point it out.
     const table = await call('put_file', { path: 'tables/main.tex', text: '\\begin{tabular}{lr}\nOurs & 68.4\\\\\n\\end{tabular}\n', run: 'agent-1' })
-    assert.equal((await toolCaller(app, projectId, full)('accept_proposal', { proposal_id: table.data.proposalId })).data.status, 'accepted')
+    assert.equal((await toolCaller(app, projectId, full)('accept_proposal', { proposal_id: table.data.proposalId })).status, 403)
+    assert.equal((await alice.post(`/api/projects/${projectId}/file-proposals/${table.data.proposalId}/accept`, {})).data.status, 'accepted')
+    const late = await call('put_file', { path: 'tables/main.tex', text: 'new\n' })
+    assert.equal(late.status, 200)
     await upload(alice, projectId, 'tables/main.tex', '\\begin{tabular}{lr}\nOurs & 69.0\\\\\n\\end{tabular}\n')
     assert.ok((await alice.get(`/api/projects/${projectId}/submission`)).data.findings.some(item => item.id === 'generated.edited.tables/main.tex'))
     // An offer for a file someone changed meanwhile is refused at accept.
-    const late = await call('put_file', { path: 'tables/main.tex', text: 'new\n' })
-    await upload(alice, projectId, 'tables/main.tex', 'changed by hand\n')
+    assert.equal((await call('put_file', { path: 'tables/main.tex', text: 'another change\n' })).status, 409)
     assert.equal((await alice.post(`/api/projects/${projectId}/file-proposals/${late.data.proposalId}/accept`)).status, 409)
 
     // All of it is in the record of AI use.

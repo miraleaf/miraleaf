@@ -475,6 +475,8 @@ export function detectLayout(preamble, texts = {}, options = {}) {
   const names = [{ name: preamble.cls, cls: true }, ...preamble.packages.map(pkg => ({ name: pkg.name }))]
   const known = TEMPLATES.find(template => names.some(item => template.test.test(item.name) && (!template.cls || item.cls)))
   if (known) Object.assign(layout, known, { test: undefined })
+  // AAAI 等模板虽以 article 为基类，却会自行排版标题。只在标准标题中应用默认日期。
+  layout.titleDate = known ? '' : preamble.date ?? '\\today'
   if (twocolumn) layout.columns = 2
   if (preamble.options.includes('onecolumn')) layout.columns = 1
   // Local style/class files override: they are the ground truth for unknown templates.

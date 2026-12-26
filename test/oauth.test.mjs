@@ -219,6 +219,16 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
     assert.deepEqual([granted.token_type, granted.scope], ['Bearer', 'full'])
     const bound = { authorization: `Bearer ${granted.access_token}` }
     assert.deepEqual([(await fetch(`${app.base}/api/projects/${projectId}`, { headers: bound })).status, (await fetch(`${app.base}/api/projects`, { headers: bound })).status, (await fetch(`${app.base}/api/tokens`, { headers: bound })).status], [200, 403, 403])
+    const projectUrl = app.base + '/api/projects/' + projectId
+    const sdkUrl = app.base + '/api/sdk/projects/' + projectId
+    const catalog = await (await fetch(sdkUrl + '/tools', { headers: bound })).json()
+    assert.ok(catalog.some(tool => tool.name === 'propose_edit'))
+    assert.ok(!catalog.some(tool => ['accept_proposal', 'reject_proposal', 'project_library'].includes(tool.name)))
+    for (const action of ['accept', 'reject']) {
+      for (const url of [sdkUrl + '/tools/' + action + '_proposal', projectUrl + '/proposals/pending/' + action, projectUrl + '/file-proposals/pending/' + action]) {
+        assert.equal((await fetch(url, { method: 'POST', headers: bound })).status, 403)
+      }
+    }
     // The page never comes with full access chosen by the request, and a client on another site is shown as that site.
     const asked = (await alice.get(`/api/oauth/authorize?${new URLSearchParams({ ...params, scope: 'full' })}`)).data
     assert.deepEqual([asked.scope, asked.local, asked.redirect], ['agent', true, 'http://127.0.0.1:5555'])

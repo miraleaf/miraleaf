@@ -12,6 +12,12 @@ Every message you send carries a `<miraleaf-context>` block built from your curr
 
 The selection chip in the composer shows what will be attached. Clear it to ask about the project in general. Comments (“Ask agent to address”), visual-view blocks (✦) and ontology claims (✦) open the same conversation with a prepared request.
 
+**Visual / PDF** lets the built-in agent inspect individual pages on demand during a chat turn. It starts enabled when you open a project. Switch it off before sending to prevent new page reads. Only the signed-in window that sent the message can answer. External agents, reviewers and automated compile diagnostics do not have this access.
+
+For example, ask “Compare the first page of Visual and the PDF. Where does the date under the author come from?” The agent can check the rendered title, including a generated date that never appears literally in the source. It reads Visual directly or uses a temporary preview when another view is open. The desktop app reads the local build even if PDF sharing is off. The browser reads the project's shared PDF. Inspection never triggers a full build or uploads the PDF file.
+
+Each request sends the model the page number, page count, positioned text (up to 24,000 characters) and source of the page. A server configured for image input can also send a JPEG of that page. The tool reports truncation, unreadable text layers, pending edits and whether a PDF matches the current source. A local build reopened in another session can have unknown freshness. Check the PDF after recompiling if its freshness is uncertain.
+
 After a failed or partial build, click **Ask AI for a fix** in the issues bar to send a request about that report. Compiling alone never starts a diagnosis. The request uses the first errors and nearby source lines, leaving your draft and selection alone. If no built-in model is ready, the request can wait for your external agent. Review any proposed edit before accepting it and compiling again.
 
 For a local rewrite, the built-in agent can propose replacement text directly when the selection matches the source exactly once, matches the reported lines, is at most 6,000 characters long and has no pending proposal on its file. The prompt includes up to 320 characters on each side. The server checks the original file and pending proposals again before expanding `replace_selection` into a normal `propose_edit`. A changed file or a new proposal requires the agent to read the file and check the pending work again. Moving the cursor during a turn leaves the target unchanged.
@@ -26,6 +32,7 @@ The agent works only through Miraleaf's tools. They are one layer (`lib/agent/ex
 |---|---|
 | `project_overview` | files, outline, last compile, open proposals/comments, ontology stats |
 | `read_file`, `search_project` | numbered file reads and project-wide search |
+| `inspect_page` | built-in chat only. Read `view: visual` or `view: pdf` at a physical `page` (1-based). Defaults to the visible page in the active view, otherwise page 1. |
 | `propose_edit`, `create_file` | create a **proposal**; nothing changes until the user accepts hunks |
 | `compile_project` | ask the user's desktop app to compile, return errors with file:line; answers at once when the user has no desktop app on the project (the app's event socket says `?client=desktop`) |
 | `diagnose_compile` | on request, read the user's latest build errors, nearby source lines and report freshness without recompiling |
@@ -80,6 +87,7 @@ With `MIRALEAF_AI_BACKEND=direct` (or automatically on older Node) Miraleaf runs
 | `DEEPSEEK_API_KEY` | — | required for any AI |
 | `MIRALEAF_AI_BACKEND` | `auto` | `auto`, `dsh`, `direct`, `off` |
 | `MIRALEAF_AI_MODEL` | `deepseek-flash` | e.g. `deepseek-v4-pro` |
+| `MIRALEAF_AI_PAGE_IMAGES` | `false` | Enable JPEG page images only with a model and backend that accept image tool results. Positioned text remains available either way. |
 | `MIRALEAF_AI_MAX_TOKENS` | `16384` | output cap per request |
 | `MIRALEAF_AI_MAX_SESSIONS` | `8` | concurrent Harness runtimes |
 | `MIRALEAF_AI_IDLE_MINUTES` | `5` | runtime reaping |

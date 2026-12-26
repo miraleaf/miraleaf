@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Ellipsis, FolderOpen, Search, AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
 import { connectEvents, get, patch, post } from '../api.js'
+import { answerPage, visiblePage } from '../agentPages.js'
 import { answerCompileRequest, bridge, compileProject, desktopSession, hasDesktop } from '../desktop.js'
 import { useI18n } from '../i18n.js'
 import { usage } from '../usage.js'
+import { BuildAdvice } from '../components/BuildAdvice.jsx'
 import { useTexProgress } from '../texProgress.js'
 import { TexSetup, useTexSetup } from '../components/TexSetup.jsx'
 import { navigate } from '../main.jsx'
@@ -140,6 +142,7 @@ export function Project({ projectId, me, config }) {
     return () => media.removeEventListener('change', resized)
   }, [])
   const [insightsKey, setInsightsKey] = useState(0)
+  const [pausedReview, setPausedReview] = useState(false)
   const [submitKey, setSubmitKey] = useState(0)
   const [sideWidth, setSideWidth] = useStoredState('miraleaf.sideWidth', 236)
   const [desktopHidden, setDesktopHidden] = useStoredState('miraleaf.sideHidden', false)
@@ -190,6 +193,18 @@ export function Project({ projectId, me, config }) {
   const [visualFocus, setVisualFocus] = useState(null)
   const [visualSelection, setVisualSelection] = useState(null)
   const visualApi = useRef(null)
+  const editorArea = useRef(null)
+  const [windowId] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''))
+  const [allowPages, setAllowPages] = useState(true)
+  const pageView = () => allowPages ? { windowId, mode, page: visiblePage(editorArea.current, mode) } : undefined
+  const pageRequest = useRef(null)
+  pageRequest.current = event => {
+    if (!allowPages || project?.id !== projectId) return
+    const shared = !hasDesktop && sharedPdf
+    return answerPage(event, { windowId, project, visual: visualApi.current, editor: editorApi.current,
+      pdfUrl: shared ? `/api/projects/${projectId}/pdf` : pdfUrl, hash: shared?.hash,
+      buildId: hasDesktop && typeof pdfVersion === 'string' ? pdfVersion : undefined })
+  }
   const [allText, setAllText] = useState({})
   const editorApi = useRef(null)
   const pendingJump = useRef(null)
@@ -253,12 +268,14 @@ export function Project({ projectId, me, config }) {
     loadProject().then(data => {
       usage('writing.load',data?'ok':'error',performance.now()-started)
       if (!data) return
+      setPausedReview(data.pausedReview === true)
+      if (['partial','failure'].includes(data.build?.status)) setIssuesOpen(true)
       if (!data.files.some(file => file.id === currentId)) setCurrentId(data.files.find(file => file.path === data.main)?.id ?? data.files[0]?.id ?? null)
     })
     loadComments(); loadProposals(); loadOntology(); loadSymbols(); loadAgent()
     // The last PDF this computer built for the project, if any.
     if (!hasDesktop) return
-    const readPdf = () => bridge.pdfUrl(projectId).then(setPdfUrl).catch(() => {})
+    const readPdf = () => bridge.pdfUrl(projectId).then(url => { setPdfUrl(url); setPdfVersion(Date.now()) }).catch(() => {})
     const built = ({ data }) => {
       if (data?.type === 'pdf' && data.projectId === projectId) readPdf()
     }
@@ -287,7 +304,7 @@ export function Project({ projectId, me, config }) {
       const result = await compileProject(projectId, { requestId, share: shareRef.current })
       setBuild(result)
       if (!requestId || !manualBuild.current) setPhase(result.noTex ? 'missing' : null)
-      if (result.pdfUrl) { setPdfUrl(result.pdfUrl); setPdfVersion(Date.now()) }
+      if (result.pdfUrl) { setPdfUrl(result.pdfUrl); setPdfVersion(result.id ?? Date.now()) }
       setVisualKey(key => key + 1)
       if (result.status === 'failure' || result.status === 'partial') setIssuesOpen(true)
     } catch (problem) {
@@ -330,12 +347,14 @@ export function Project({ projectId, me, config }) {
       case 'comments': loadComments(); break
       case 'proposals': loadProposals(); break
       case 'ontology': loadOntology(); break
-      case 'insights': case 'reviews': setInsightsKey(key => key + 1); break
+      case 'reviews': setPausedReview(false); setInsightsKey(key => key + 1); break
+      case 'insights': setInsightsKey(key => key + 1); break
       case 'versions': setHistoryKey(key => key + 1); setSubmitKey(key => key + 1); break
       case 'revisions': setSubmitKey(key => key + 1); break
       // Builds are per user; this is our own report echoed back (e.g. from another window).
       case 'compile.done': setBuild(event.build); break
       case 'pdf': setSharedPdf(event.pdf ?? null); break
+      case 'page.request': pageRequest.current?.(event)?.catch(() => {}); break
       // The agent wants a compile: only the desktop app can run one.
       case 'compile.request': if (hasDesktop) answerCompileRequest(event.requestId, runCompileRef.current); break
       case 'agent': {
@@ -360,7 +379,7 @@ export function Project({ projectId, me, config }) {
       }
       default: break
     }
-  }), [projectId])
+  }, windowId), [projectId, windowId])
 
   // Export reminders stay long enough to read, then leave on their own.
   useEffect(() => {
@@ -492,7 +511,7 @@ export function Project({ projectId, me, config }) {
     clearTimeout(contextTimer.current)
     try {
       if (about) await post(`/api/projects/${projectId}/agent/context`, { file: about.file, line: about.fromLine, selection: { file: about.file, fromLine: about.fromLine, toLine: about.toLine, text: about.text.slice(0, 20000) } })
-      await post(`/api/projects/${projectId}/agent/messages`, { text })
+      await post(`/api/projects/${projectId}/agent/messages`, { text, pageView: pageView() })
     } catch (problem) {
       setNotice(problem.message)
       throw problem
@@ -709,7 +728,7 @@ export function Project({ projectId, me, config }) {
             )}
             {mode === 'source' && hasDesktop && <button className="ghost small" onClick={forwardSearch} disabled={!pdfUrl}>{t('jumpToPdf')} →</button>}
           </div>
-          <div className="editor-area">
+          <div className="editor-area" ref={editorArea}>
             {current && current.type === 'text' && (
               <div style={{ display: mode === 'source' ? 'contents' : 'none' }}>
                 <Editor key={`${current.id}-${editorKey}`} projectId={projectId} fileId={current.id} path={current.path} readOnly={!canEdit} suggesting={canEdit && suggesting} user={me.user}
@@ -759,6 +778,8 @@ export function Project({ projectId, me, config }) {
                 openSettings={() => bridge.openSettings().catch(problem => setError(problem.message))} />
             ) : (
               <div className="issues-list">
+                {failedBuild && <BuildAdvice build={build} jumpTo={jumpTo} busy={compiling}
+                  retry={hasDesktop ? () => compile('compile') : null}/>}
                 {!build?.issues?.length && <p className="muted small pad">{t(failedBuild ? 'compileCheckLog' : 'noIssues')}</p>}
                 {build?.issues?.map((issue, index) => (
                   <button key={index} className={`issue ${issue.level}`} onClick={() => issue.file && jumpTo(issue.file, issue.line)}>
@@ -781,6 +802,7 @@ export function Project({ projectId, me, config }) {
           </div>}
           {panel === 'agent' && !visitorLogin && (
             <AgentPanel cli={cli} desktopDownload={config.desktopDownload} assignment={assignment} setAssignment={setAssignment} comments={comments} onShowComment={showComment} refresh={loadAgent} text={agentText} setText={setAgentText} projectId={projectId} state={agent} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onOpenReview={() => setPanel('review')} presetRef={agentPreset}
+              pageView={pageView} allowPages={allowPages} setAllowPages={setAllowPages}
               context={mode === 'visual' && visualSelection ? { file: visualSelection.file, line: visualSelection.fromLine, selection: visualSelection }
                 : mode === 'visual' && visualFocus ? { file: visualFocus.file, line: visualFocus.line, selection: { fromLine: visualFocus.line, toLine: visualFocus.line + visualFocus.text.split('\n').length - 1, text: visualFocus.text } } : { file: current?.path, line: cursorLine, selection }}
               reminder={reminder} checkTex={checkTex} fixBuild={canAskFix ? askBuildFix : null} fixBusy={fixBusy}
@@ -819,6 +841,15 @@ export function Project({ projectId, me, config }) {
       {notice && !error && <div className="toast warn-box notice-toast" role="status" onClick={() => setNotice('')}>{notice}</div>}
       {reminder && panel !== 'agent' && !agent.busy && !error && !notice &&
         <AgentWaitNotice reminder={reminder} lang={lang} onOpen={() => setPanel('agent')} />}
+      {pausedReview && canEdit && panel !== 'insights' && !reminder && !error && !notice &&
+        <div className="toast warn-box notice-toast" role="status">
+          {lang==='zh'?'上次 AI 审稿因额度用完而暂停。':'Your last review paused at the AI limit.'}
+          <div className="row gap wrap">
+            <button className="link small" onClick={()=>{setPausedReview(false);setPanel('insights')}}>
+              {lang==='zh'?'查看额度与续审选项':'Check allowance and resume options'}</button>
+            <button className="ghost small" onClick={()=>setPausedReview(false)}>{lang==='zh'?'稍后':'Later'}</button>
+          </div>
+        </div>}
       {quick && <QuickActions items={actions} onClose={() => setQuick(false)} />}
       {references && <ProjectLibrary project={{ ...project, id: projectId }} onClose={() => setReferences(false)} />}
       {share && <ShareDialog project={project} me={me} config={config} onClose={() => { setShare(false); loadProject() }} />}

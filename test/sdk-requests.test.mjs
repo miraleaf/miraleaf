@@ -562,7 +562,7 @@ test('directed requests stay with the connection, carry answers and keep the ori
     const answers = (await panel()).messages.filter(m => m.content.final)
     assert.deepEqual(answers.map(m => m.content.request), [second, first])
     assert.equal(answers[1].content.links[0].id, draft.proposalId)
-    await alice.post(root + '/proposals/' + draft.proposalId + '/accept', { hunk: 'all' })
+    await alice.post(root + '/file-proposals/' + draft.proposalId + '/accept', { hunk: 'all' })
     const preview = (await alice.get(root + '/agent/changes/' + draft.proposalId)).data
     assert.equal(preview.applied, 1)
     assert.equal(preview.changes[0].added, 'A short note')

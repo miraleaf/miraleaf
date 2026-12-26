@@ -3,6 +3,7 @@ import { localizedPath } from '@shared/public-pages.js'
 import { ChartNoAxesColumn, Check, Copy, CreditCard, LockKeyhole, LogOut, Settings2, Shield, Users, X, Bot, BookOpen, KeyRound, Languages, Monitor, Plug, Puzzle, Trash2 } from 'lucide-react'
 import { AgentPlugins } from '../components/AgentPlugins.jsx'
 import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
+import { Feedback } from '../components/Feedback.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import { Header } from './Dashboard.jsx'
@@ -182,6 +183,7 @@ export function Account({ me, config, onSignOut, onChange }) {
               </section>
 
               {ExperienceChoice && !me.user.isAdmin && <ExperienceChoice />}
+              <Feedback account/>
               <section className="card">
                 <h3><LockKeyhole size={16} />{t('changePassword')}</h3>
                 <form className="account-form" onSubmit={changePassword} onChange={() => { setMessage(''); setPasswordError('') }}>
