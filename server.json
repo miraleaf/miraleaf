@@ -3,7 +3,7 @@
   "name": "io.github.miraleaf/miraleaf",
   "title": "Miraleaf",
   "description": "Subscribe to new papers, read and manage references, and cite them in LaTeX with your AI agent.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "websiteUrl": "https://miraleaf.org/help/agents",
   "repository": {
     "url": "https://github.com/miraleaf/miraleaf",
