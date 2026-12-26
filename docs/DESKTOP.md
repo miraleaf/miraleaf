@@ -20,7 +20,7 @@ Get your installer from the [Miraleaf download page](https://miraleaf.org/downlo
 | macOS, Intel | `Miraleaf-<version>-mac-x64.dmg` |
 | Windows, x64 | `Miraleaf-<version>-win-x64.exe` |
 | Windows, ARM | `Miraleaf-<version>-win-arm64.exe` |
-| Linux, x64 | `Miraleaf-<version>-linux-x64.AppImage` |
+| Linux, x64 | `Miraleaf-<version>-linux-x86_64.AppImage` |
 | Linux, ARM64 | `Miraleaf-<version>-linux-arm64.AppImage` |
 
 Check the release notes for signing details. On macOS, open the disk image and drag Miraleaf to Applications. On Windows, run the installer for your processor. On Linux, make the AppImage executable in its file properties or with `chmod +x filename.AppImage`, then open it. Verify the SHA-256 on the download page before installing. To build locally, see *Develop and package* below.
@@ -41,7 +41,7 @@ Release builds check for updates on launch and every four hours. Downloads run i
 
 Click the button to install and reopen Miraleaf. Wait for project sync and compilation to finish first. If you have an unsaved library, subscription or writing draft, you can cancel the restart to save it. Restart closes all windows. After the upgrade, the app reopens only the workspace that requested the restart on the same server. It does not restore unsent messages or selections.
 
-The server must serve the updated web interface. Earlier installers, including 0.1.5, need one manual upgrade. On a server with the download mirror, they show **Get update** when a newer build for the platform is available. Browsers have no desktop update prompt.
+The server must serve the updated web interface. If you use 0.1.5 or earlier, quit Miraleaf and install [0.1.6](https://github.com/miraleaf/miraleaf/releases/tag/desktop-v0.1.6) or a newer version manually once. On a server with the download mirror, they show **Get update** when a newer build for the platform is available. Browsers have no desktop update prompt.
 
 ## Write with a local CLI
 
