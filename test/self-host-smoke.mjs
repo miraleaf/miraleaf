@@ -41,7 +41,10 @@ for (let attempt = 0; ; attempt++) {
   }
 }
 const json = async (path, body) => (await request(path, body)).json()
-assert.match(await (await request('/')).text(), /<div id="root">/)
+const home = await (await request('/')).text()
+// 首屏带有等待客户端接管的标记，同时应已输出真正的主页内容。
+assert.match(home, /<div id="root"[^>]*>[\s\S]*?<h1\b/)
+assert.match(home, /<script type="application\/json" id="first-paint">/)
 assert.match(await (await request('/sdk/miraleaf.mjs')).text(), /SPDX-License-Identifier: MIT/)
 assert.equal((await json('/api/config')).snippets, true)
 const credentials = { email, password: `test-paper-${run}` }
