@@ -8,8 +8,8 @@ import { inviteMessage } from '../lib/invite-mail.mjs'
 // announced to the person it was shared with. Only where the server sends mail.
 
 const PASSWORD = 'correct horse battery'
-const linkIn = text => text.match(/https?:\/\/\S+\/invite\/[\w-]+/)?.[0]
-const tokenOf = url => url.split('/invite/')[1]
+const linkIn = text => text.match(/https?:\/\/\S+\/invite\/[\w-]+\?lang=(?:en|zh)/)?.[0]
+const tokenOf = url => new URL(url).pathname.split('/invite/')[1]
 
 /** An account on a server that sends mail: the code is read from the stand-in SMTP server. */
 async function signUp(app, smtp, email) {
@@ -60,7 +60,12 @@ test('without a mail server nothing is mailed: the link stays', { timeout: 60_00
     assert.equal(app.sql.get('SELECT COUNT(*) AS n FROM invites').n, 0)
     const link = await owner.post(`/api/projects/${projectId}/invites`, { role: 'editor' })
     assert.equal(link.status, 201)
-    assert.ok(link.data.url)
+    assert.equal(link.data.url, app.base + '/invite/' + link.data.token + '?lang=en')
+    await owner.patch('/api/account/preferences', { uiLanguage: 'zh' })
+    for (const [language, expected] of [[undefined, 'zh'], ['en', 'en'], ['zh-CN', 'zh'], ['fr', 'en']]) {
+      const { data } = await owner.post('/api/projects/' + projectId + '/invites', { role: 'viewer', language })
+      assert.equal(data.url, app.base + '/invite/' + data.token + '?lang=' + expected)
+    }
   } finally {
     await app.stop()
   }
@@ -90,6 +95,7 @@ test('a project invitation mailed: the link goes only to the address, which then
     assert.match(mail.text, /Read only · Read the paper and comment on it/)
     const url = linkIn(mail.text)
     assert.ok(url?.startsWith(app.base))
+    assert.ok(url.endsWith('?lang=en'))
     assert.ok(mail.html.includes(`href="${url}"`), 'the button carries the same link')
     assert.match(mail.html, /Sparse &lt;Graph&gt; Notes/)
     assert.doesNotMatch(mail.html, /<img|url\(|src=/i)
@@ -126,11 +132,14 @@ test('a project invitation mailed: the link goes only to the address, which then
     // The same address once a minute; mailed again later, the earlier link ends.
     assert.equal((await owner.post(`/api/projects/${projectId}/invites`, { role: 'editor', email: 'cy@example.com' })).status, 201)
     const first = linkIn((await smtp.next()).text)
-    assert.match((await smtp.messages.at(-1)).subject, /邀请你加入项目/, 'Chinese unless the interface asks for English')
+    assert.ok(first.endsWith('?lang=en'))
+    assert.match(smtp.messages.at(-1).subject, /invited you to the project/)
     assert.equal((await owner.post(`/api/projects/${projectId}/invites`, { role: 'editor', email: 'cy@example.com' })).status, 429)
     Date.now = () => realNow() + 61_000
-    assert.equal((await owner.post(`/api/projects/${projectId}/invites`, { role: 'editor', email: 'cy@example.com' })).status, 201)
+    assert.equal((await owner.post(`/api/projects/${projectId}/invites`, { role: 'editor', email: 'cy@example.com', language: 'zh' })).status, 201)
     const second = linkIn((await smtp.next()).text)
+    assert.ok(second.endsWith('?lang=zh'))
+    assert.match(smtp.messages.at(-1).subject, /邀请你加入项目/)
     Date.now = realNow
     assert.notEqual(first, second)
     assert.equal((await client(app.base).get(`/api/invites/${tokenOf(first)}`)).status, 404)
@@ -192,7 +201,7 @@ test('a collection shared with someone tells them by mail', { timeout: 60_000 },
     const mail = await smtp.next()
     assert.deepEqual(mail.to, ['reader@example.com'])
     assert.equal(mail.subject, 'Olga invited you to the collection “World models”')
-    assert.ok(mail.text.includes(`${app.base}/library`))
+    assert.ok(mail.text.includes(app.base + '/library?lang=en'))
     assert.match(mail.html, /Collection invitation/)
 
     // No account, no invitation and no mail; a member changed in role is not mailed.

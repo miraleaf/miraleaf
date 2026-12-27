@@ -32,6 +32,18 @@ import { ProjectLibrary } from '../components/ProjectLibrary.jsx'
 import { ReferencesPanel } from '../components/ReferencesPanel.jsx'
 import { labelMap, outline as outlineOf } from '@shared/latex.js'
 
+// 按完整头像分配宽度，人数较多时留一个位置显示剩余人数。
+function Presence({ online, compact }) {
+  const limit = compact ? 3 : 5
+  const visible = online.length > limit ? limit - 1 : online.length
+  const rest = online.slice(visible)
+  return <div className="presence">
+    {online.slice(0, visible).map(person => <span key={person.id} className="avatar" style={{ background: colorFor(person.id) }}
+      title={person.name}>{[...person.name][0]?.toUpperCase()}</span>)}
+    {rest.length > 0 && <span className="avatar presence-more" title={rest.map(person => person.name).join(', ')}>+{rest.length}</span>}
+  </div>
+}
+
 function WorkspacePane({ compact, open, close, label, className, width, children }) {
   const { t } = useI18n()
   if (!compact) return <aside className={className} style={{ width: open ? width : 0 }} inert={!open}>{children}</aside>
@@ -179,6 +191,7 @@ export function Project({ projectId, me, config }) {
   const [agent, setAgent] = useState({ messages: [], busy: false, results: {}, requests: [], outside: null })
   const [symbols, setSymbols] = useState(null)
   const [online, setOnline] = useState([])
+  const hasLivePresence = useRef(false)
   const [connected, setConnected] = useState(null)
   const interrupted = useRef(false)
   useEffect(() => {
@@ -226,7 +239,8 @@ export function Project({ projectId, me, config }) {
       setProject(data)
       setBuild(data.build)
       setSharedPdf(data.pdf ?? null)
-      setOnline(data.online)
+      // 初次加载的快照可能晚于实时在线名单到达，不能覆盖刚出现的头像。
+      if (!hasLivePresence.current) setOnline(data.online)
       return data
     } catch (problem) { setError(problem.message) }
   }, [projectId])
@@ -333,6 +347,7 @@ export function Project({ projectId, me, config }) {
         break
       case 'disconnected':
         interrupted.current = true
+        hasLivePresence.current = false
         usage('system.sync','error')
         setConnected(false)
         latestPresence.current = { disconnected: true, participants: [], seen: null }
@@ -343,7 +358,12 @@ export function Project({ projectId, me, config }) {
       // A file's text changed (someone typing in the source editor, a block saved on another Visual page or on a phone):
       // the Visual page reads the files again; it keeps what is being typed in a block (render in visual/engine.js).
       case 'text': setVisualKey(key => key + 1); break
-      case 'presence': if (event.online) setOnline(event.online); break
+      case 'presence':
+        if (event.online) {
+          hasLivePresence.current = true
+          setOnline(event.online)
+        }
+        break
       case 'comments': loadComments(); break
       case 'proposals': loadProposals(); break
       case 'ontology': loadOntology(); break
@@ -633,6 +653,7 @@ export function Project({ projectId, me, config }) {
       {['pdflatex', 'xelatex', 'lualatex'].map(engine => <option key={engine}>{engine}</option>)}
     </select>
   )
+  const compileLabel = preparing ? t(setupTitle) : compiling ? installing?.label ?? t('compiling') : t(pdfUrl ? 'recompile' : 'texBuildPdf')
   const actions = quick ? [
     { label: t(focus ? 'uxExitFocus' : 'uxFocus'), Icon: focus ? Minimize2 : Maximize2, run: () => setFocus(!focus) },
     { label: t('files'), Icon: FolderOpen, run: () => setSideHidden(false) },
@@ -664,9 +685,7 @@ export function Project({ projectId, me, config }) {
             if (name !== project.name) patch(`/api/projects/${projectId}`, { name }).catch(problem => { field.value = project.name; setError(problem.message) })
           }} />
         {project.role === 'viewer' && <span className="role-pill">{t('readOnly')}</span>}
-        <div className="presence">
-          {online.map(person => <span key={person.id} className="avatar" style={{ background: colorFor(person.id) }} title={person.name}>{person.name.slice(0, 1).toUpperCase()}</span>)}
-        </div>
+        <Presence online={online} compact={compact} />
         <span className="grow" />
         <DesktopUpdate busy={compiling || cli?.busy || !connected}
           draft={agentText || cli?.draft || commentText || reviewNote || Object.values(replies).some(Boolean)}
@@ -681,16 +700,16 @@ export function Project({ projectId, me, config }) {
         {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : <WifiOff size={14} className="danger" aria-label={t('uxOffline')} />}
         <div className="project-engine">{engineChoice}</div>
         {hasDesktop ? (
-          <button className="compile-button" disabled={compiling} onClick={() => compile('compile')} title={installing?.title || '⌘/Ctrl + S'}>
+          <button className="compile-button" aria-label={compileLabel} disabled={compiling} onClick={() => compile('compile')} title={installing?.title || '⌘/Ctrl + S'}>
             {compiling ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
-            {preparing ? t(setupTitle) : compiling ? installing?.label ?? t('compiling') : t(pdfUrl ? 'recompile' : 'texBuildPdf')}
+            <span>{compileLabel}</span>
           </button>
         ) : (
           <a className="button compile-button" href={config?.desktopDownload} target="_blank" rel="noreferrer" title={t('needDesktop')}><MonitorDown size={15} />{t('getDesktop')}</a>
         )}
         <a className="button ghost small" href={download} title={t('downloadZip')}><Download size={14} /></a>
         <button className="ghost small refs-trigger" onClick={() => setPanel('refs')} title={t('libReferences')}><Library size={14} /></button>
-        <button className="small share-trigger" onClick={visitorLogin || (() => setShare(true))}><Share2 size={14} />{t('share')}</button>
+        <button className="small share-trigger" aria-label={t('share')} onClick={visitorLogin || (() => setShare(true))}><Share2 size={14} /><span>{t('share')}</span></button>
       </header>
 
       {connected === false && <div className="connection-note" role="status">{t('uxOffline')}</div>}

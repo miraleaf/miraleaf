@@ -529,7 +529,7 @@
   .lp-eyebrow { font-size: 12px; letter-spacing: .03em; }
   .lp-nav .brand-row { gap: 5px; }
   .lp-nav .brand-row .brand-name { font-size: 22px; }
-  .lp-nav .lp-language svg { display: none; }
+  .lp-nav .lp-language { padding-inline: 4px; }
   .lp-nav .lp-toggle { padding: 7px 4px; }
 }
 

@@ -2,7 +2,8 @@ import { AiReply } from './AiReply.jsx'
 import { ConfirmAction } from './ConfirmAction.jsx'
 import { Modal } from './Modal.jsx'
 import { AgentWaitNotice, TaskCard, ReadingRoom, conversations } from './Collaboration.jsx'
-import { MessagesSquare, ArrowDown, Eye, EyeOff } from 'lucide-react'
+import { GithubRepositories } from './GithubRepositories.jsx'
+import { Github, MessagesSquare, ArrowDown, Eye, EyeOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Bot, CornerDownLeft, Loader2, Plug, RotateCcw, Sparkles, Wrench, X, Puzzle } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
@@ -77,6 +78,7 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
   const [sending, setSending] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [queueOnce, setQueueOnce] = useState(false)
+  const [github, setGithub] = useState(false)
   const [plugins, setPlugins] = useState(false)
   const [, tick] = useState(0)
   const scroller = useRef(null)
@@ -85,6 +87,7 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
   // Requests go to an agent outside the server; `seen` is when one last asked for work.
   const listening = Boolean(outside?.seen)
   const agents = state.participants ?? []
+  const repositories = state.githubGrants?.[assignee || (status?.ready && !handoff ? 'builtin' : '')]
   // Keep a draft addressed to its original recipient even if the connection goes away.
   const unavailable = Boolean(assignee && !agents.some(a => a.id === assignee))
   const withoutListener = Boolean(outside && !agents.length && !assignee && !handoff)
@@ -193,6 +196,8 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
       {connecting && <ConnectAgent projectId={projectId} desktopDownload={desktopDownload} builtinReady={status?.ready} participants={agents} onClose={() => { setConnecting(false); refresh?.() }} />}
       {confirmReset && <ConfirmAction title={L('Clear this conversation and withdraw open requests?', '清空此对话并撤回未完成的任务？')}
         action={t('resetChat')} onClose={() => setConfirmReset(false)} onConfirm={() => del('/api/projects/' + projectId + '/agent')} />}
+      {github && canEdit && <GithubRepositories key={projectId} projectId={projectId} builtinReady={status?.ready} participants={agents}
+        desktopDownload={desktopDownload} onClose={() => { setGithub(false); refresh?.() }} />}
       {plugins && <AgentPlugins projectId={projectId} onClose={() => setPlugins(false)} />}
       {transfer && <ConfirmAction title={L('Send this request to Miraleaf AI?', '将这条请求改发给 Miraleaf AI？')}
         detail={L('Miraleaf AI will receive the original message and selection and use your project or personal AI allowance. If it accepts the request, the external agent can no longer claim it.',
@@ -212,6 +217,7 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
           {AgentFunding && status?.ready && <AgentFunding projectId={projectId} busy={busy} />}
         </>}
         <span className="grow" />
+        {canEdit && <button className="ghost tiny" title={L('GitHub repositories', 'GitHub 仓库')} aria-label={L('GitHub repositories', 'GitHub 仓库')} onClick={() => setGithub(true)}><Github size={14}/></button>}
         <button className="ghost tiny" title={t('agentPlugins')} onClick={() => setPlugins(true)}><Puzzle size={13} /></button>
         <button className="ghost tiny" title={t('connectAgent')} aria-label={t('agentAdvanced')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
         <button className="ghost tiny" title={t('resetChat')} onClick={() => setConfirmReset(true)}><RotateCcw size={13} /></button>
@@ -285,6 +291,8 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
             title={L('Send individual Visual or PDF pages to the model on request. Includes local builds even when PDF sharing is off.', '允许按需将 Visual 或 PDF 单页内容发给模型。关闭 PDF 共享时也可读取本机编译结果。')}>
             {allowPages ? <Eye size={12} /> : <EyeOff size={12} />} Visual / PDF
           </button>}
+          {canEdit && repositories > 0 && <button className="chip-button chip accent" onClick={() => setGithub(true)}
+            title={L('Manage GitHub access for this paper', '管理本项目的 GitHub 授权')}><Github size={12}/> GitHub · {repositories}</button>}
           {context.file && <span className="chip">{context.file}{context.line ? `:${context.line}` : ''}</span>}
           {context.selection
             ? <span className="chip accent">{t('selection')} {context.selection.fromLine}–{context.selection.toLine}<button className="chip-x" onClick={onClearSelection}><X size={10} /></button></span>

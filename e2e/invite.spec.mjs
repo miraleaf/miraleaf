@@ -42,7 +42,12 @@ test('匿名预览显示项目名、邀请人和权限，退出表单再拒绝�
     const writes = []
     page.on('request', req => { if (req.method() === 'POST') writes.push(req.url()) })
     await page.setViewportSize({ width: 320, height: 640 })
-    await page.goto(url + '?lang=zh')
+    const bare = url.split('?')[0]
+    await page.addInitScript(() => localStorage.setItem('miraleaf.lang', 'zh'))
+    await page.goto(bare)
+    await details(page, 'Can edit')
+    await button(page, 'Chinese').click()
+    await expect(page).toHaveURL(bare + '?lang=zh')
     await details(page, '可编辑')
     await expect(page.locator('form')).toHaveCount(0)
     await expect(button(page, '拒绝')).toBeInViewport()
@@ -58,7 +63,7 @@ test('匿名预览显示项目名、邀请人和权限，退出表单再拒绝�
     expect(writes).toEqual([])
     expect((await (await page.request.get(app.base + '/api/me')).json()).user).toBeNull()
     expect(app.sql.get('SELECT uses FROM invites').uses).toBe(0)
-    await page.goto(url + '?lang=zh')
+    await page.goto(bare + '?lang=zh')
     await details(page, '可编辑')
   } finally { await app.stop() }
 })
@@ -96,7 +101,7 @@ test('仅邀请注册的站点预填邮件地址，切换表单保留项目，�
   const app = await boot({ MIRALEAF_SMTP_URL: smtp.url, MIRALEAF_REGISTRATION: 'invite' })
   try {
     const { project } = await issue(app, { role: 'viewer', email })
-    const url = (await smtp.next()).text.match(/http:\/\/\S+\/invite\/[\w-]+/)[0]
+    const url = (await smtp.next()).text.match(/http:\/\/\S+\/invite\/[\w-]+\?lang=en/)[0]
     await page.goto(url)
     await details(page, 'Read only')
     await button(page, 'Accept').click()
@@ -204,8 +209,8 @@ test.describe('复制项目邀请', () => {
 
   for (const lang of ['zh', 'en']) test(`链接与完整邀请分别复制，预览、收件人和手动复制一致 · ${lang}`, async ({ page, browser }) => {
     const app = await boot()
-    const reader = await browser.newPage({ locale: 'en-US' })
     const zh = lang === 'zh'
+    const reader = await browser.newPage({ locale: zh ? 'en-US' : 'zh-CN' })
     const copyLink = zh ? '复制邀请链接' : 'Copy invite link'
     const copyMessage = zh ? '复制邀请信息' : 'Copy invitation'
     try {
@@ -225,9 +230,20 @@ test.describe('复制项目邀请', () => {
       })
       await button(page, zh ? '共享' : 'Share').click()
       const dialog = page.getByRole('dialog')
+      // 模拟另一设备刚改了账户偏好，当前窗口的文案和链接仍应保持一致。
+      await page.request.patch(app.base + '/api/account/preferences', {
+        data: { uiLanguage: zh ? 'en' : 'zh' }, headers: { 'x-csrf-token': csrf },
+      })
       if (!zh) await field(dialog, 'Invite permission').selectOption('viewer')
       await button(dialog, zh ? '生成邀请链接' : 'Create invite link').click()
       const url = await dialog.locator('.token-box code').textContent()
+      expect(new URL(url).search).toBe('?lang=' + lang)
+      const preview = await reader.request.get(url, { headers: { 'Accept-Language': zh ? 'en-US' : 'zh-CN' } })
+      const html = await preview.text()
+      expect(html).toContain('property="og:locale" content="' + (zh ? 'zh_CN' : 'en_US') + '"')
+      expect(html).toContain(zh ? '/og.png' : '/og-en.png')
+      expect(html).not.toContain(new URL(url).pathname.split('/').pop())
+      expect(html).not.toContain(title)
       await button(dialog, copyLink).click()
       expect(await page.evaluate(() => window.copied)).toBe(url)
       await button(dialog, copyMessage).click()
@@ -246,7 +262,7 @@ test.describe('复制项目邀请', () => {
       await page.setViewportSize({ width: 320, height: 720 })
       expect(await dialog.locator('.share-dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       await reader.goto(message.split('\n').find(line => line.startsWith(app.base)))
-      await details(reader, zh ? 'Can edit' : 'Read only')
+      await details(reader, zh ? '可编辑' : 'Read only')
       await page.evaluate(() => { window.blockCopy = true })
       for (const [name, expected] of [[copyLink, url], [copyMessage, message]]) {
         await button(dialog, name).click()
@@ -256,7 +272,7 @@ test.describe('复制项目邀请', () => {
       await dialog.getByTitle(zh ? '撤销' : 'Revoke', { exact: true }).click()
       await expect(dialog.locator('.token-box')).toHaveCount(0)
       await reader.reload()
-      await expect(reader.getByRole('alert')).toContainText('invalid or expired')
+      await expect(reader.getByRole('alert')).toContainText(zh ? '邀请链接无效或已过期' : 'invalid or expired')
     } finally {
       await reader.close()
       await app.stop()

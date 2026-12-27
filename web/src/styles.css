@@ -87,6 +87,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--leaf); box-shado
 input.small, select.small, select.tiny { padding: 4px 7px; font-size: 12px; }
 textarea { resize: vertical; width: 100%; }
 label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-2); }
+.language-switch { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+:is(.language-switch, .language-choice) > svg { flex: none; }
 label.language-choice { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; margin-right: 12px; }
 .error-box { background: var(--red-soft); color: var(--red); border: 1px solid #f0c4bd; padding: 7px 10px; border-radius: 7px; font-size: 13px; }
 .warn-box { background: var(--amber-soft); color: #7a5208; border: 1px solid #efd9a6; padding: 6px 9px; border-radius: 7px; display: flex; gap: 6px; align-items: center; margin: 6px 0; }
@@ -158,8 +160,9 @@ label.language-choice { flex-direction: row; align-items: center; gap: 6px; font
 .project-title { border: 1px solid transparent; background: transparent; font-size: 21px; padding: 2px 6px; max-width: 40vw; }
 .project-title:hover:not(:disabled) { border-color: var(--line); }
 .project-title:disabled { color: var(--ink); }
-.presence { display: flex; margin-left: 6px; }
-.avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 600; border: 2px solid var(--card); margin-left: -5px; }
+.presence { display: flex; flex: none; align-items: center; gap: 1px; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 600; border: 2px solid var(--card); }
+.presence-more { width: auto; min-width: 24px; padding-inline: 4px; border-radius: 99px; color: var(--leaf); background: var(--leaf-soft); }
 .compile-button { background: var(--leaf); color: #fff; border-color: var(--leaf); font-weight: 600; padding: 6px 14px; }
 .compile-button:hover:not(:disabled) { background: var(--leaf-2) !important; }
 .workspace { flex: 1; display: flex; min-height: 0; }

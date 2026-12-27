@@ -3,13 +3,14 @@ import { Eye, PencilLine } from 'lucide-react'
 import { localizedPath } from '@shared/public-pages.js'
 import { get, post } from '../api.js'
 import { Modal } from '../components/Modal.jsx'
+import { LanguageSwitch } from '../components/LanguageSwitch.jsx'
 import { useI18n } from '../i18n.js'
 import { replacePath } from '../navigation.js'
 import { Login } from './Login.jsx'
 import './invite.css'
 
 export function Invite({ token, user, config, onSignedIn }) {
-  const { t, lang, setLang } = useI18n()
+  const { t, lang } = useI18n()
   const [invite, setInvite] = useState(null)
   const [loginAttempt, setLoginAttempt] = useState(null)
   const [joining, setJoining] = useState(false)
@@ -83,7 +84,7 @@ export function Invite({ token, user, config, onSignedIn }) {
       </Login> : <section className="modal invite-card">
         <header className="row between">
           <div className="brand-row"><span className="brand-mark" /><span className="brand-name serif">{config.siteName}</span></div>
-          <button className="link" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{t('language')}</button>
+          <LanguageSwitch className="link" />
         </header>
         <h1>{t('projectInvite')}</h1>
         {details}

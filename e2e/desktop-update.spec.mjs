@@ -9,7 +9,7 @@ for (const language of ['zh', 'en']) test(`desktop update stays in the toolbar w
   expect(signup.status()).toBe(201)
   const { csrf } = await signup.json()
   const project = await page.request.post('/api/projects', {
-    headers: { 'x-csrf-token': csrf }, data: { name: 'Mountain observatory survey', template: 'blank' },
+    headers: { 'x-csrf-token': csrf }, data: { name: 'Mountain observatory survey and an extended comparison of atmospheric measurements', template: 'blank' },
   })
   const { id } = await project.json()
   const button = page.locator('.desktop-update')
@@ -75,9 +75,33 @@ for (const language of ['zh', 'en']) test(`desktop update stays in the toolbar w
   await expect(page.locator('.library-workspace')).toBeVisible()
   await checkBar('.app-header', 900)
   await page.locator('.topnav button').last().click()
+  if (language === 'zh') {
+    // 模拟打开项目前的空名单晚于实时在线事件到达。
+    const joined = new Promise(resolve => page.on('websocket', socket => {
+      if (new URL(socket.url()).pathname !== `/events/${id}`) return
+      socket.on('framereceived', ({ payload }) => {
+        if (JSON.parse(payload).type === 'presence') resolve()
+      })
+    }))
+    await page.route(`**/api/projects/${id}`, async route => {
+      const response = await route.fetch()
+      await joined
+      await route.fulfill({ response, json: { ...await response.json(), online: [] } })
+    }, { times: 1 })
+  }
   await page.locator(`a[href="/project/${id}"]`).first().click()
   await expect(page.locator('.project-bar .desktop-update')).toBeEnabled()
-  for (const width of [520, 680, 900, 1080, 1291, 1440]) await checkBar('.project-bar', width)
+  const avatar = page.locator('.project-bar .presence .avatar').first()
+  await expect(avatar).toBeVisible()
+  for (const width of [320, 390, 520, 680, 761, 861, 896, 900, 1080, 1291, 1440]) {
+    await checkBar('.project-bar', width)
+    await expect(page.locator('.share-trigger')).toBeInViewport({ ratio: 1 })
+    if (width > 760) {
+      // 整个工具栏不溢出时，头像本身仍可能被父容器截去一半。
+      await expect(avatar).toBeInViewport({ ratio: 1 })
+      expect(await avatar.evaluate(el => el.parentElement.clientWidth >= el.offsetWidth)).toBe(true)
+    }
+  }
   await page.locator('[data-tool=agent]').click()
   const draft = page.locator('.agent-compose textarea')
   await draft.fill('Check the telescope aperture')

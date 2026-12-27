@@ -1,0 +1,16 @@
+.gh-dialog { width: min(510px, 94vw); overflow-wrap: anywhere; line-height: 1.5; }
+.gh-dialog :is(input, select, .grow) { min-width: 0; max-width: 100%; }
+.gh-dialog svg, .gh-account svg { flex: none; }
+.gh-dialog input:not([type=checkbox], [type=radio], [type=search]) { display: block; margin-top: 5px; width: 100%; }
+.gh-dialog input[type=search] { width: 115px; }
+.gh-dialog select { max-width: 45%; }
+.gh-stack { display: flex; flex-direction: column; gap: 10px; }
+.gh-card, .gh-options { border: 1px solid var(--line); border-radius: 10px; }
+.gh-card { padding: 14px; }
+.gh-options { overflow: auto; max-height: 184px; }
+.gh-choice { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.gh-choice + .gh-choice { border-top: 1px solid var(--line); }
+.gh-choice:hover, .gh-choice:has(:checked) { background: var(--paper-2); }
+.gh-choice input { flex: none; margin: 0; accent-color: var(--leaf); }
+.gh-account { padding: 6px 10px; border-radius: 8px; background: var(--paper-2); }
+.gh-dialog .row:empty { display: none; }

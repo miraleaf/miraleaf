@@ -69,7 +69,7 @@ The fonts that come with KaTeX (KaTeX_*.woff2, served with the web app) are unde
 | gopd | 1.2.0 | MIT |
 | has-symbols | 1.1.0 | MIT |
 | hasown | 2.0.4 | MIT |
-| hono | 4.13.18 | MIT |
+| hono | 4.13.28 | MIT |
 | html-to-image | 1.11.13 | MIT |
 | http-errors | 2.0.1 | MIT |
 | iconv-lite | 0.7.3 | MIT |
@@ -2085,7 +2085,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## hono 4.13.18
+## hono 4.13.28
 
 Licence: MIT · https://hono.dev
 

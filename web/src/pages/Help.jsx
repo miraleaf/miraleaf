@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, BookOpen, Check, ChevronDown, CircleHelp, Copy, FileCheck2, Globe, KeyRound, List, MessageSquareText, Plug, Puzzle, Search, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Check, ChevronDown, CircleHelp, Copy, FileCheck2, KeyRound, List, MessageSquareText, Plug, Puzzle, Search, ShieldCheck } from 'lucide-react'
+import { LanguageSwitch } from '../components/LanguageSwitch.jsx'
 import { useI18n } from '../i18n.js'
 import { downloadLink, localizedPath, privacyLink } from '@shared/public-pages.js'
 import { agentsHelp } from '../help/agents.js'
@@ -111,7 +112,7 @@ function useGuideNavigation() {
 }
 
 export function Help({ config, signedIn, origin = location.origin }) {
-  const { t, lang, setLang } = useI18n()
+  const { t, lang } = useI18n()
   const ui = labels[lang]
   const text = agentsHelp[lang]
   const { active, token, choose } = useGuideNavigation()
@@ -136,7 +137,7 @@ export function Help({ config, signedIn, origin = location.origin }) {
         </a>
         <div className="lp-nav-end">
           {download && <a className="button ghost small" href={download}>{ui.download}</a>}
-          {!signedIn && <button className="ghost small" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}><Globe size={15} />{t('language')}</button>}
+          {!signedIn && <LanguageSwitch className="ghost small lp-language" compact />}
           {!signedIn && <a className="button lp-cta small" href={localizedPath('/demo', lang)}>{ui.start}</a>}
         </div>
       </header>

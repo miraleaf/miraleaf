@@ -27,6 +27,8 @@ export const publicPages = {
   },
 }
 
+// 服务端直接生成的页面也在首屏显示语言图标。
+export const languageGlobe = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>'
 export const isPublicPage = path => Object.hasOwn(publicPages, path)
 export const officialSubscriptionsPath = '/subscriptions/official'
 export const subscriptionDirectoryPath = '/subscriptions/explore'

@@ -89,5 +89,5 @@
   .guide .help-ask .say { grid-column: 1 / -1; }
 }
 @media (max-width: 365px) {
-  .guide .lp-nav-end svg, .guide-options button svg { display: none; }
+  .guide-options button svg { display: none; }
 }

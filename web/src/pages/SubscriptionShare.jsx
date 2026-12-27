@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, Copy, Download, ExternalLink, Link2, QrCode, Rss, Share2, X } from 'lucide-react'
 import { get, post, del } from '../api.js'
+import { LanguageSwitch } from '../components/LanguageSwitch.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../navigation.js'
 import { Login } from './Login.jsx'
@@ -51,7 +52,7 @@ function SocialLink({name,base,params}) {
 function ShareOptions({info,content,disable,busy}) {
   const {t,lang}=useI18n()
   const {plan,papers}=content
-  const url=location.origin+'/s/'+info.token
+  const url=location.origin+localizedPath('/s/'+info.token,lang)
   const schedule=timing(plan,t)
   const short=t('subShareIntro').replace('{name}',plan.name)
   const redFooter=t('subRedFooter')
@@ -207,7 +208,7 @@ export function SubscriptionShare({feeds,initial,close}){
 }
 
 export function SharedSubscription({token,join,me,visitor,config,onSignedIn,activity=false,initialData=null}) {
-  const {lang,setLang,t}=useI18n()
+  const {lang,t}=useI18n()
   const otherLanguage = activity && token && !showActivity(lang)
   const [data,setData]=useState(initialData)
   const [error,setError]=useState('')
@@ -264,12 +265,11 @@ export function SharedSubscription({token,join,me,visitor,config,onSignedIn,acti
   const callToAction=activity?(me?'subActivitySubscribe':'subActivityJoin'):(me?'subShareFollow':'subShareGuest')
   return <div className={activity?'ss-page ss-activity':'ss-page'}>
     <header><a className="brand-row" href={localizedPath('/',lang)}><span className="brand-mark"/><span className="brand-name serif">Miraleaf</span></a>
-      {activity ? <a className="button ghost" href={localizedPath('/activities', lang==='zh'?'en':'zh')}>{t('language')}</a>
-        : <button className="ghost" onClick={()=>setLang(lang==='zh'?'en':'zh')}>{t('language')}</button>}
+      <LanguageSwitch className={activity ? 'button ghost' : 'ghost'} href={activity ? localizedPath('/activities', lang==='zh'?'en':'zh') : undefined} />
       {me && <a href="/subscriptions">{t('subShareReturn')}</a>}</header>
     <main>
       {error && <p className="error-box" role="alert">{error} <button onClick={()=>retry(v=>v+1)}>{t('uxRetry')}</button></p>}
-      {otherLanguage ? <div className="ss-status"><h1>{t('subActivity')}</h1><p>This activity is available in Chinese.</p><a href="/activities?lang=zh">View in Chinese</a></div>
+      {otherLanguage ? <div className="ss-status"><h1>{t('subActivity')}</h1><p>This activity is available in Chinese.</p><LanguageSwitch href="/activities?lang=zh" label="View in Chinese" /></div>
         : gone?<div className="ss-status">{t(activity?'subActivityClosed':'subShareMissing')}</div>: !plan? !error && <div className="ss-status">{t('uxLoading')}</div>:<>
         <section className="ss-cover">
           <strong><Rss size={16}/>{activity && t('subActivity')+'　/　'}{t('subShareTag')}</strong>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, X } from 'lucide-react'
 import { localizedPath, privacyLink, isAuthPage } from '@shared/public-pages.js'
 import { post } from '../api.js'
+import { LanguageSwitch } from '../components/LanguageSwitch.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate, replacePath } from '../navigation.js'
 import { slot } from '../plugins.js'
@@ -28,7 +29,7 @@ function VisitorButton({ onVisit, disabled }) {
 
 export function Login({ children, config, onSignedIn, invite, invitedEmail = '', register, hasDraft, resetPage, signedInEmail, onReset, onVisit, visitor, onDismiss, SignupFields = slot('SignupFields') }) {
   const afterSignUp = slot('afterSignUp')
-  const { t, lang, setLang } = useI18n()
+  const { t, lang } = useI18n()
   const canRegister = config.registration === 'open' || (config.registration === 'invite' && !!invite)
   const [mode, setMode] = useState(resetPage && config.passwordReset ? 'reset' : register && canRegister ? 'register' : 'login')
   const [form, setForm] = useState({ email: signedInEmail ?? invitedEmail, password: '', confirm: '', name: '', code: '' })
@@ -184,7 +185,7 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
           <VisitorButton onVisit={onVisit} disabled={busy || sending} />
         </div>}
         {config.links?.privacy && <p className="small center"><a href={privacyLink(config.links.privacy, lang)}>{lang === 'zh' ? '隐私政策' : 'Privacy policy'}</a></p>}
-        <p className="small center"><button type="button" className="link muted" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>{t('language')}</button></p>
+        <p className="small center"><LanguageSwitch className="link muted" /></p>
       </form>
     </div>
   )

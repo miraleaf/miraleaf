@@ -40,6 +40,9 @@ test('a revocable public preview and private delivery copies with independent re
   assert.equal(subs.list(owner).feeds[0].publishing,true)
   assert.ok(!JSON.stringify(subs.list(owner)).includes(link.token))
   assert.match(link.token,/^[\w-]{32}$/)
+  assert.ok(link.url.endsWith('/s/'+link.token+'?lang=en'))
+  await a.patch('/api/account/preferences',{uiLanguage:'zh'})
+  assert.ok((await a.get(path)).data.url.endsWith('/s/'+link.token+'?lang=zh'))
   assert.equal((await a.post(path,{confirm:true,includeQuery:true})).data.token,link.token)
   const pub='/api/shared/subscriptions/'+link.token
   assert.equal((await guest.get(pub)).data.total,0)

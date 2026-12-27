@@ -74,15 +74,9 @@ function App({ initial = null, failed = false }) {
   const [config, setConfig] = useState(initial?.config ?? null)
   // The site follows its URL, independently of the workspace and browser language.
   const [siteLang, setSiteLang] = useState(urlLanguage)
-  const [appLang, setAppLang] = useState(() => {
-    if ((sharedFeed || invitation) && !hasDesktop) {
-      const asked = urlLanguage()
-      if (asked) return asked
-      if (!localStorage.getItem('miraleaf.lang') && navigator.language.startsWith('zh')) return 'zh'
-    }
-    return initialLang()
-  })
-  const onSite = !hasDesktop && (activity || ((sharedFeed || invitation) && siteLang) || isAuthPage(path) || (isPublicPage(path) && !(path === '/' && me)))
+  const [appLang, setAppLang] = useState(initialLang)
+  // 分享页和预览卡片采用同一语言，离开分享页后恢复自己的工作区语言。
+  const onSite = !hasDesktop && (activity || !!sharedFeed || !!invitation || isAuthPage(path) || (isPublicPage(path) && !(path === '/' && me)))
   const lang = onSite ? publicLanguage(siteLang) : appLang
   const t = useMemo(() => translator(lang), [lang])
   const setLang = useCallback(next => {

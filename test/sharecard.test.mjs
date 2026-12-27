@@ -16,7 +16,25 @@ test('the public site defaults to English regardless of the browser or fetcher',
   assert.equal(cardLanguage(request({ headers: { 'user-agent': 'Twitterbot/1.0' } })), 'en')
   assert.equal(cardLanguage(request({ query: { lang: 'zh' }, headers: { 'accept-language': 'en' } })), 'zh')
   assert.equal(cardLanguage(request({ query: { lang: 'fr' }, headers: { 'accept-language': 'fr' } })), 'en')
-  assert.equal(cardLanguage(request({ path: '/s/sample', headers: { 'accept-language': 'zh' } })), 'zh')
+})
+
+test('邀请与订阅预览只跟随链接语言，忽略抓取端语言，且不暴露私人邀请', () => {
+  const page = createShareCard({ file: path.resolve(import.meta.dirname, '../web/index.html'), config: { publicUrl: 'https://miraleaf.org' } })
+  for (const [lang, expected] of [[undefined, 'en'], ['fr', 'en'], ['en', 'en'], ['zh', 'zh']]) {
+    const zh = expected === 'zh'
+    const headers = { 'accept-language': zh ? 'en-US' : 'zh-CN', 'user-agent': zh ? 'Slackbot' : 'UnknownFetcher' }
+    const query = { lang, ref: 'hidden-ref' }
+    const invite = page(request({ path: '/invite/hidden-secret', query, headers }))
+    const feed = page(request({ path: '/s/sample', query, headers }), { token: 'sample', plan: { name: 'Example' } })
+    for (const html of [invite, feed]) {
+      assert.ok(html.includes('property="og:locale" content="' + (zh ? 'zh_CN' : 'en_US') + '"'))
+      assert.ok(html.includes('property="og:image" content="https://miraleaf.org/' + (zh ? 'og.png' : 'og-en.png') + '"'))
+      assert.doesNotMatch(html, /hidden-secret|hidden-ref/)
+    }
+    assert.ok(invite.includes('property="og:url" content="https://miraleaf.org/' + (zh ? '?lang=zh' : '') + '"'))
+    assert.ok(feed.includes('property="og:url" content="https://miraleaf.org/s/sample?lang=' + expected + '"'))
+    assert.match(invite, zh ? /文献订阅、管理与 LaTeX/ : /Paper Subscriptions, Reference Management/)
+  }
 })
 
 test('share card: title, Open Graph and X tags with the server\'s address, the page read again when rebuilt', () => {

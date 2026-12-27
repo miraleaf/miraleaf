@@ -89,7 +89,7 @@ export function ShareDialog({ project, me, config, onClose }) {
     setError('')
     if (creating) return
     setCreating(true)
-    try { setLink(await post(`/api/projects/${project.id}/invites`, { role })); setSentTo(''); loadInvites() } catch (problem) { setError(problem.message) }
+    try { setLink(await post(`/api/projects/${project.id}/invites`, { role, language: lang })); setSentTo(''); loadInvites() } catch (problem) { setError(problem.message) }
     finally { setCreating(false) }
   }
 

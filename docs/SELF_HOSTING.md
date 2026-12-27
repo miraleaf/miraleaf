@@ -27,6 +27,21 @@ For a local trial the defaults in `.env.example` work as they are. Visit [the sa
 
 The image contains a small TeX Live (LaTeX, TikZ/pgfplots, `algorithms`, `preview`; about 700 MB) used only for fragment rendering; build with `--build-arg MIRALEAF_TEX=0` to leave it out, or set `MIRALEAF_SNIPPETS=off` to keep it idle. To compile papers, users install the desktop app (macOS / Windows) and point it at your server's URL. Set `MIRALEAF_DESKTOP_DOWNLOAD_URL` if you publish the installers somewhere other than this repository's releases.
 
+## GitHub repositories for paper projects
+
+An owner or editor can use **Agent → GitHub repositories** to link public and private repositories on github.com. By default they can use a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for a single selected repository. Choose **Contents → Read-only** and a short expiration. Keep credentials out of chat, manuscripts and MCP settings. Use HTTPS except for local testing on loopback.
+
+For browser authorization and a repository picker, configure a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
+
+1. Register the exact callback `https://your-host.example/api/github/callback` under the origin in `MIRALEAF_PUBLIC_URL`. Request read-only repository **Contents** and the automatic **Metadata** permission. Keep expiring user tokens enabled. Leave webhooks, setup redirects and automatic authorization during installation off. Allow installation by other accounts if the instance serves multiple organizations.
+2. Set `MIRALEAF_GITHUB_APP_SLUG` (the name following `github.com/apps/`), `MIRALEAF_GITHUB_CLIENT_ID` and `MIRALEAF_GITHUB_CLIENT_SECRET` in the server environment. Restart the service. Use a dedicated App for this instance. Its private signing key is unnecessary.
+3. In the project dialog, install the App on the selected repositories, connect your GitHub account, then pick a repository and the individual agents. GitHub organizations may require approval. After changing installation access, refresh the picker. Authorization uses session-bound, single-use state and PKCE. Complete it in the same browser within ten minutes, on the same server process.
+4. Use **Check access** and compare the displayed commit with the default branch. Test the [agent tools](SDK.md#github-repository-access) from the chosen connection. Review GitHub App access periodically and revoke unnecessary tokens at GitHub.
+
+Each read checks that the repository is still in the GitHub App installation. If its position in the list changes, Miraleaf checks the saved page and up to eight nearby pages of 100 repositories each. After large changes to an installation, you may need to unlink and select the repository again.
+
+Credentials are stored encrypted in SQLite using AES-256-GCM. To supply a separate encryption key, set `MIRALEAF_GITHUB_ENCRYPTION_KEY` to 64 random hexadecimal digits before first use (generate with `openssl rand -hex 32`). Otherwise the first connection creates `github.key` in the private data directory with permissions 0600. Protect and back up that key separately from the database. Losing or changing it requires reconnection. Avoid logging request bodies, OAuth callback query strings or authorization headers at the proxy. Password recovery and administrative password resets remove GitHub credentials and links.
+
 ## Reverse proxy
 
 `deploy/nginx.conf` is a complete example. Two things matter: WebSocket upgrades for `/collab/` and `/events/`, and `client_max_body_size` large enough for zip imports. `/mcp` should not be exposed (Miraleaf only accepts it from loopback anyway).

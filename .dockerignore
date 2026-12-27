@@ -2,6 +2,7 @@
 node_modules
 dist
 data
+**/github.key
 spool
 .env
 .env.*

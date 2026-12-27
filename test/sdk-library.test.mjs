@@ -61,11 +61,14 @@ test('one tool layer: what an outside agent, a full token and the built-in agent
   // The built-in agent: the same tools, less those that need the caller's own computer, play a review the server runs itself,
   // work through what was asked in the app while the server has no model (test/sdk-requests.test.mjs), or change the library
   // (it reads it only: what it reads may be written to steer it; test/security.test.mjs).
+  // GitHub 读取只对已授权的内置助手对话开放，不能从审稿、编译或评论触发。
+  const github = ['github_repositories', 'github_list_directory', 'github_read_file']
   const builtin = builtinSchemas({ projectId: 'p', user: {} }).map(tool => tool.name)
+  assert.deepEqual(builtinSchemas({ projectId: 'p', user: {}, githubTurn: true }).map(tool => tool.name).filter(name => !builtin.includes(name)), github)
   assert.deepEqual(outside.filter(name => !builtin.includes(name)), ['guide', 'record_ai_message', 'review_start', 'review_comment', 'submit_review', 'list_requests', 'take_request', 'reply_request', 'finish_request', 'library_zotero_begin', 'library_zotero_write', 'library_import_folder_tree', 'library_import_references', 'library_import_records', 'library_add', 'library_update', 'library_create_collection', 'library_copy', 'library_link', 'library_set_references', 'library_annotate', 'library_aspects', 'library_apply_extraction',
     'library_compare', 'library_list_requests', 'library_take_request', 'library_reply_request', 'library_finish_request',
     'subscription_plan', 'subscription_confirm', 'subscription_list', 'subscription_run', 'subscription_issue', 'subscription_inbox',
-    'subscription_article', 'subscription_figure', 'subscription_seen', 'subscription_star', 'subscription_save', 'subscription_follow', 'build_status', 'export_project'])
+    'subscription_article', 'subscription_figure', 'subscription_seen', 'subscription_star', 'subscription_save', 'subscription_follow', 'build_status', 'export_project', ...github])
   // Only the built-in chat can inspect a rendered page from the active editor.
   assert.deepEqual(builtin.filter(name => !outside.includes(name)), ['inspect_page'])
   // A simulated reviewer keeps its own set.

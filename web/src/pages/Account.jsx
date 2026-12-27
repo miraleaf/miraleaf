@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { localizedPath } from '@shared/public-pages.js'
-import { ChartNoAxesColumn, Check, Copy, CreditCard, LockKeyhole, LogOut, Settings2, Shield, Users, X, Bot, BookOpen, KeyRound, Languages, Monitor, Plug, Puzzle, Trash2 } from 'lucide-react'
+import { ChartNoAxesColumn, Check, Copy, CreditCard, LockKeyhole, LogOut, Settings2, Shield, Users, X, Globe, BookOpen, KeyRound, Languages, Plug, Puzzle, Trash2 } from 'lucide-react'
+import { GithubAccount } from '../components/GithubRepositories.jsx'
 import { AgentPlugins } from '../components/AgentPlugins.jsx'
 import { del, get, kTokens, patch, post, relativeTime } from '../api.js'
 import { Feedback } from '../components/Feedback.jsx'
@@ -23,6 +24,7 @@ export function Account({ me, config, onSignOut, onChange }) {
   const [agentLang, setAgentLang] = useState(me.user.agentLanguage ?? 'en')
   const [langError, setLangError] = useState('')
   const [account, setAccount] = useState(me.account)
+  const [github, setGithub] = useState(null)
   const [tokens, setTokens] = useState([])
   const [plugins, setPlugins] = useState(false)
   const [projects, setProjects] = useState([])
@@ -57,6 +59,7 @@ export function Account({ me, config, onSignOut, onChange }) {
     setLoadError('')
     Promise.all([
       get('/api/account').then(setAccount),
+      section === 'tokens' && get('/api/github/account').then(setGithub),
       section === 'tokens' && get('/api/tokens').then(setTokens),
       section === 'tokens' && get('/api/projects').then(setProjects),
       section === 'admin' && !AdminDirectory && get('/api/admin/users').then(setUsers),
@@ -176,8 +179,8 @@ export function Account({ me, config, onSignOut, onChange }) {
               <section className="card">
                 <h3><Languages size={16} /> {t('languages')}</h3>
                 <div className="row gap wrap">
-                  <label className="language-choice"><Monitor size={14} /> {t('interfaceLanguage')} {languageChoice('uiLanguage', lang)}</label>
-                  <label className="language-choice"><Bot size={14} /> {t('agentLanguage')} {languageChoice('agentLanguage', agentLang)}</label>
+                  <label className="language-choice"><Globe size={15} aria-hidden="true" /> {t('interfaceLanguage')} {languageChoice('uiLanguage', lang)}</label>
+                  <label className="language-choice"><Globe size={15} aria-hidden="true" /> {t('agentLanguage')} {languageChoice('agentLanguage', agentLang)}</label>
                 </div>
                 {langError && <div className="error-box">{langError}</div>}
               </section>
@@ -205,6 +208,7 @@ export function Account({ me, config, onSignOut, onChange }) {
                   <a className="small" href={localizedPath('/help/agents', lang)} target="_blank" rel="noreferrer"><BookOpen size={13} /> {t('agentHelpTitle')}</a>
                 </span>
               </div>
+              <GithubAccount account={github} onDisconnect={() => setGithub(null)} />
               {plugins && <AgentPlugins onClose={() => setPlugins(false)} />}
               <p className="muted small">{t('logFromCode')}: <code>miraleaf log-run</code> / <a href="/sdk/miraleaf_logger.py" download><code>miraleaf_logger.py</code></a></p>
               <form className="account-form" onSubmit={createToken}>

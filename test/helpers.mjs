@@ -6,10 +6,10 @@ import { readConfig } from '../lib/config.mjs'
 import { startServer } from '../lib/server.mjs'
 
 /** Boot an isolated Miraleaf on a random port with a throwaway data dir. */
-export async function boot(env = {}) {
+export async function boot(env = {}, options) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'miraleaf-test-'))
   const config = readConfig({ PORT: '0', HOST: '127.0.0.1', MIRALEAF_DATA_DIR: dataDir, MIRALEAF_AI_BACKEND: 'off', ...env })
-  const instance = await startServer(config)
+  const instance = await startServer(config, options)
   config.publicUrl = `http://127.0.0.1:${config.port}`
   const base = config.publicUrl
   return {

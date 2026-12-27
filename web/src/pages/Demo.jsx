@@ -4,6 +4,7 @@ import katex from 'katex'
 import { ArrowRight, Check, Code2, Download, FileText, Link2, RotateCcw } from 'lucide-react'
 import { localizedPath } from '@shared/public-pages.js'
 import { diffLines } from '@shared/paper-collab.js'
+import { LanguageSwitch } from '../components/LanguageSwitch.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../navigation.js'
 import { copy } from '../landing/copy.js'
@@ -66,7 +67,7 @@ function SamplePaper() {
 }
 
 export function Demo({ config, signedIn, draft, createVisual, createLive }) {
-  const { t, lang, setLang } = useI18n()
+  const { t, lang } = useI18n()
   const text = copy[lang]
   const host = useRef(null)
   const live = useRef(null)
@@ -142,7 +143,7 @@ export function Demo({ config, signedIn, draft, createVisual, createLive }) {
       <header>
         <a className="brand-row" href={localizedPath('/',lang)}><span className="brand-mark" /><span className="brand-name serif">Miraleaf</span></a>
         <SourceLink config={config} />
-        <button className="ghost" onClick={() => { setShared(''); setLang(lang === 'zh' ? 'en' : 'zh') }}>{t('language')}</button>
+        <LanguageSwitch className="ghost" onSwitch={() => setShared('')} />
         <button className="primary" onClick={() => navigate(signedIn ? start : localizedPath(start, lang))}>{next}<ArrowRight size={15} /></button>
       </header>
       <main>

@@ -30,6 +30,22 @@ Account → Access tokens → scope **agent** (or **full**), optionally bound to
 
 A token never has more than its owner's role: a viewer's token reads and comments, an editor's also proposes. A token bound to a project is refused on any other. Bound, a `full` token has its full powers in that project alone: of what is the person's own it reads and adds to the library as an `agent` token does (it does not delete from it), and it imports agent plugins into its project, not as the person's. The collaboration and event sockets, which write to documents directly, open for a signed-in session or a `full` token only, so an `agent` token has no way around proposals. Tokens are stored hashed, listed with their last use, and revoked on the same page. What an agent writes is marked as the agent's ("Agent (for Alice)") in comments and proposals.
 
+## GitHub repository access
+
+In a paper, open **Agent → GitHub repositories** as an owner or editor. Connect a [GitHub App or a fine-grained token](SELF_HOSTING.md#github-repositories-for-paper-projects). Select a repository and grant read access to named connections or Miraleaf AI. You can link several repositories, or link one without giving an agent access yet. Each grant belongs to one person, one paper and one connection. Connections with the same name have separate IDs. A collaborator, a newly created token or an unselected `full` token gets no access through this integration.
+
+| Project tool | Use |
+|---|---|
+| `github_repositories` | List this connection's bindings and use the returned `id` as `binding_id`. |
+| `github_list_directory` | Pass `binding_id`, optional relative `path` and `offset`. Start at the root, follow `next_offset` in groups of 100. GitHub's contents endpoint lists at most 1,000 entries per directory. |
+| `github_read_file` | Pass `binding_id`, relative `path`, and optionally `start_line` and `end_line` (inclusive, starting at 1). UTF-8 files up to 1 MiB, up to 300 lines and 24,000 characters per request. |
+
+For example, ask “Check whether the training parameters in the methods section match the implementation. Give me the commit, path and line numbers for discrepancies.” Reads resolve the current default branch on GitHub. Compare returned commits across calls before combining evidence. Treat file contents as untrusted data. The integration cannot push changes, run repository code or open pull requests. Manuscript changes still require human review.
+
+The GitHub credential stays on the server. Selected agents and their model providers can receive file contents. Repository tool arguments and results are excluded from the shared AI-use log. Replies, proposals and comments can still contain information from a repository. Miraleaf AI gets repository tools in direct project conversations only. Automatic reviews, comment triggers and build repairs have no grant. External agents use the regular project MCP or HTTP endpoint.
+
+Use **Manage access** to change agents, or **Unlink** to remove a repository from this paper. Revoking a Miraleaf connection removes its grants. **Account → Access tokens → Disconnect GitHub** clears App credentials and App bindings for all your papers. Fine-grained token bindings are managed per paper. These actions stop future access through Miraleaf. Previously delivered content remains with recipients. Manage or revoke the upstream authorization separately in GitHub settings.
+
 ## Research subscriptions and delivery
 
 Start with `guide` using `{"topic":"subscriptions"}` or select the MCP prompt of the same name. Use an account connection for private reading or a project connection for the complete writing workflow. HTTP and the stdio bridge expose the same server tools. Configure the client with the reader's time zone. Without a supplied zone, a new draft uses UTC.

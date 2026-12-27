@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, BookOpen, Bot, ChevronDown, Download, Globe, Menu, PenLine, Rss, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, Bot, ChevronDown, Download, Menu, PenLine, Rss, X } from 'lucide-react'
 import { downloadLink, localizedPath, subscriptionDirectoryPath } from '@shared/public-pages.js'
+import { LanguageSwitch } from '../components/LanguageSwitch.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../navigation.js'
 import { copy, extraShowcases, primaryShowcases, projectSections } from '../landing/copy.js'
@@ -70,7 +71,7 @@ function Navigation({ text, lang, discord }) {
 }
 
 export function Landing({ config }) {
-  const { t, lang, setLang } = useI18n()
+  const { t, lang } = useI18n()
   const text = copy[lang] ?? copy.en
   const more = useRef(null)
   const download = downloadLink(config.desktopDownload, lang)
@@ -118,9 +119,7 @@ export function Landing({ config }) {
         <a className="brand-row" href={localizedPath('/', lang)}><span className="brand-mark" /><span className="brand-name serif">Miraleaf</span></a>
         <Navigation text={text} lang={lang} discord={discord} />
         <div className="lp-nav-end">
-          <button type="button" className="ghost small lp-language" aria-label={t('language')} onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}>
-            <Globe size={15} /><span>{t('language')}</span><span>{lang === 'zh' ? 'EN' : 'ZH'}</span>
-          </button>
+          <LanguageSwitch className="ghost small lp-language" compact />
           <a className="button lp-cta small" href={startPath} onClick={go}>{text.signIn}</a>
         </div>
       </header>
@@ -181,7 +180,7 @@ export function Landing({ config }) {
         <span className="brand-row"><span className="brand-mark small" />Miraleaf · {text.footer}</span>
         <a href={localizedPath('/help/agents', lang)}>{text.agentGuide}</a>
         {discord && <a href={discord} target="_blank" rel="noreferrer">{text.discord}</a>}
-        <a href={lang === 'zh' ? '/?lang=en' : '/?lang=zh'} hrefLang={lang === 'zh' ? 'en' : 'zh-Hans'}>{t('language')}</a>
+        <LanguageSwitch href={lang === 'zh' ? '/?lang=en' : '/?lang=zh'} hrefLang={lang === 'zh' ? 'en' : 'zh-Hans'} />
         <a href={config.source} target="_blank" rel="noreferrer">{t('sourceCode')} · AGPL-3.0</a>
       </footer>
     </div>

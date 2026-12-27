@@ -9,6 +9,7 @@ test-results/
 playwright-report/
 .DS_Store
 *.sqlite*
+github.key
 e2e/scratch/
 .miraleaf-out/
 .superleaf-out/

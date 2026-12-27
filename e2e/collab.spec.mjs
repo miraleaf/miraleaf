@@ -60,6 +60,9 @@ test('two people edit, comment, review agent proposals and link evidence togethe
   await expect(alice.getByRole('button', { name: 'Share' })).toBeFocused()
   await bob.goto(inviteUrl)
   await expect(bob.getByRole('dialog')).toContainText('Alice')
+  // 英文邀请优先于接收者的浏览器语言，接收者仍可切换到中文。
+  await expect(bob.getByRole('button', { name: 'Accept', exact: true })).toBeVisible()
+  await bob.getByRole('button', { name: 'Chinese', exact: true }).click()
   await bob.getByRole('button', { name: '接受', exact: true }).click()
   await register(bob, { name: 'Bob', email: `bob-${stamp}@example.com` })
   await bob.waitForSelector('.cm-editor')

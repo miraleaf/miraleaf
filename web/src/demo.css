@@ -49,8 +49,12 @@
   .try-page footer button { padding: 3px; font-size: 11px; flex: none; max-width: 42%; }
   .try-editor .visual-host { padding-block: 7px; }
 }
+@media (max-width: 450px) {
+  .try-page header .brand-name { display: none; }
+  .try-page header .primary { white-space: normal; line-height: 1.2; }
+}
 @media (max-width: 365px) {
-  .try-page header .brand-name, .try-code .try-bar span { display: none; }
+  .try-page header .primary svg, .try-code .try-bar span { display: none; }
 }
 @media (max-height: 630px) {
   .try-page { height: auto; min-height: 100%; }

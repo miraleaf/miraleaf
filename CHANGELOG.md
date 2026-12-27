@@ -1,5 +1,18 @@
 # Miraleaf release notes
 
+## Community edition v0.3.0 · 2026-12-27
+
+- Link a public or private GitHub repository to a paper project. Grant read access separately to selected agent connections. Revoke access in Miraleaf at any time.
+- Share invitations and subscription previews in the intended language. Collaboration avatars now stay visible beside the language switch.
+- Update Hono, a dependency of the MCP SDK, from 4.13.18 to 4.13.28 to address [GHSA-fchq-xxfc-3c5m](https://github.com/advisories/GHSA-fchq-xxfc-3c5m).
+
+Back up the [server data](docs/SELF_HOSTING.md#backups-and-upgrades) before upgrading. If you enable [GitHub repositories](docs/SELF_HOSTING.md#github-repositories-for-paper-projects), preserve the encryption key alongside the data in a protected backup.
+
+## Desktop v0.1.8 · 2026-12-27
+
+- The desktop bundle includes the updated shared links. Update the server to v0.3.0 for GitHub repository access and the latest collaboration interface.
+- Installers and signed update manifests are available for macOS, Windows and Linux on x64 and Arm64.
+
 ## Desktop v0.1.5 · 2026-12-16
 
 - Local figure previews now work in papers that load `fontspec` or `unicode-math`. The preview renderer omits incompatible font setup while keeping TikZ and drawing commands. Full-paper compilation still uses the original document and engine.
