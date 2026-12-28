@@ -84,12 +84,23 @@ test('subscription refresh shows a quiet offline status and reconnects', async (
 
     // 系统仍显示联网时，请求也可能无法到达服务器。
     const endpoint = app.base + '/api/subscriptions'
-    await page.route(endpoint, route => route.abort('failed'))
+    // 重连或轮询也会刷新订阅。保持故障直至点击，避免后台请求提前移除重试按钮。
+    await page.route(endpoint, async route => {
+      const clicked = await page.evaluate(() => window.subscriptionRetryClicked)
+      return clicked ? route.continue() : route.abort('failed')
+    })
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await expect(page.locator('.sub-offline')).toBeVisible()
+    const retry = page.locator('.sub-offline button')
+    await expect(retry).toBeVisible()
+    await retry.evaluate(button => button.addEventListener('click', () => {
+      window.subscriptionRetryClicked = true
+    }, { once: true, capture: true }))
+    const retried = page.waitForResponse(r => r.url() === endpoint && r.ok())
+    await retry.click()
+    await retried
     await page.unroute(endpoint)
-    await page.locator('.sub-offline button').click()
     await expect(page.locator('.sub-offline')).toHaveCount(0)
+    await expect(draft).toHaveValue('山间雾气')
     await page.route(endpoint, route => route.fulfill({ status: 503, body: '维护中' }))
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect(page.getByRole('alert')).toContainText('维护中')
