@@ -1,4 +1,13 @@
 import { test, expect } from '@playwright/test'
+import { boot } from '../test/helpers.mjs'
+
+// 每个升级场景独立注册，避免用尽其他用例共用服务器的正常注册额度。
+test.use({
+  baseURL: async ({}, use) => {
+    const app = await boot()
+    try { await use(app.base) } finally { await app.stop() }
+  },
+})
 
 for (const language of ['zh', 'en']) test(`desktop update stays in the toolbar without stealing focus (${language})`, async ({ page }) => {
   const errors = []
