@@ -342,9 +342,9 @@ export function Project({ projectId, me, config }) {
     switch (event.type) {
       case 'connected':
         if (interrupted.current) {
-          const { restart, since, access } = interrupted.current
+          const { restart, since, access, link } = interrupted.current
           interrupted.current = null
-          if (!access) usage(restart ? 'system.restart' : 'system.sync', 'ok', performance.now() - since)
+          if (!access) usage(restart ? 'system.restart' : 'system.sync', 'ok', performance.now() - since, link)
           // 补回断线期间漏掉的项目事件，保留当前编辑器和未同步的本地修改。
           loadProject()
           loadSymbols()
@@ -362,10 +362,10 @@ export function Project({ projectId, me, config }) {
         }
         break
       case 'disconnected':
-        interrupted.current = { restart: event.restart, since: performance.now(), access: event.access }
+        interrupted.current = { restart: event.restart, since: performance.now(), access: event.access, link:event.link }
         setAccessIssue(event.access ? event : null)
         hasLivePresence.current = false
-        if (!event.restart && !event.access) usage('system.sync','error')
+        if (!event.access) usage(event.restart ? 'system.restart' : 'system.sync', event.restart ? 'start' : 'error', undefined, event.link)
         setConnection(event.restart ? 'restart' : 'disconnected')
         latestPresence.current = { disconnected: true, participants: [], seen: null }
         setAgent(state => ({ ...state, participants: [], outside: state.outside && { seen: null } }))

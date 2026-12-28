@@ -1,5 +1,27 @@
 # Miraleaf release notes
 
+## Community edition v0.5.0 · 2026-12-28
+
+- Connect Codex from the account or project setup dialog. Review the scope of a connection and inspect token details before sharing a command.
+- Set read-only access or restrict the tools available to agents on a self-hosted server. OAuth clients must use a matching redirect address.
+- Keep the paper selection controls available when the library switches to a narrow window. Check deployment readiness before passing new connections to a replacement server.
+
+## Desktop v0.1.10 · 2026-12-28
+
+For the updated connection dialogs and library controls, use this desktop release with Miraleaf Server 0.5.0 or the updated hosted service.
+
+- Check which account or project an agent can access before connecting it.
+- Find the Codex setup and sign-in steps together.
+- Adjust the selected papers in a narrow library window after reloading.
+
+### 中文
+
+请配合新版官网或 0.5.0 及以上的自托管服务使用，连接设置和文献库界面由服务端提供。
+
+- 连接智能体前，可以核对授权范围是整个账号还是指定项目。
+- 在同一个窗口查看 Codex 配置命令和登录步骤。
+- 文献库刷新后切换到窄窗口，仍可调整提问时选中的论文。
+
 ## Community edition v0.4.0 · 2026-12-28
 
 - Inspect individual changes and preview or restore saved versions from project history. Earlier text versions share storage through reverse deltas.

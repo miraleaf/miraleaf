@@ -19,10 +19,16 @@ set -euo pipefail
 DEPLOY_USER=${DEPLOY_USER:-ubuntu}
 DEPLOY_KEY=${DEPLOY_KEY:-$HOME/.ssh/id_ed25519}
 DEPLOY_PORT=${DEPLOY_PORT:-18090}
+[[ $DEPLOY_PORT =~ ^[1-9][0-9]{0,4}$ ]] && (( DEPLOY_PORT <= 65535 )) || { echo "Invalid application port"; exit 1; }
+DEPLOY_GATE_PORT=${DEPLOY_GATE_PORT:-$((DEPLOY_PORT + 1))}
+DEPLOY_DRAIN_SECONDS=${DEPLOY_DRAIN_SECONDS:-90}
+[[ $DEPLOY_GATE_PORT =~ ^[1-9][0-9]{0,4}$ && $DEPLOY_DRAIN_SECONDS =~ ^(0|[1-9][0-9]{0,4})$ ]] &&
+  (( DEPLOY_GATE_PORT <= 65535 && DEPLOY_GATE_PORT != DEPLOY_PORT )) || { echo "Invalid gate port or drain time"; exit 1; }
 # The folder on the server; its default kept the name from before the project was renamed Miraleaf,
 # because docker compose names the data volume after it (an install from then keeps its data).
 DEPLOY_DIR=${DEPLOY_DIR:-superleaf}
 MODE=${1:-deploy}
+[[ $MODE == deploy || $MODE == --rollback ]] || { echo "Expected deploy or --rollback"; exit 1; }
 
 if [ "$MODE" = deploy ] && [ -z "${DEEPSEEK_API_KEY:-}" ] && [ -t 0 ]; then
   read -rsp "DeepSeek API key for the agent (Enter to skip / keep the server's): " DEEPSEEK_API_KEY; echo
@@ -32,13 +38,17 @@ SSH=(ssh -i "$DEPLOY_KEY" -o StrictHostKeyChecking=accept-new -o ServerAliveInte
 b64() { printf %s "$1" | base64 | tr -d '\n'; }
 REMOTE_ENV="DOMAIN='$DEPLOY_DOMAIN' PORT='$DEPLOY_PORT' DIR='$DEPLOY_DIR' MODE='$MODE' DEEPSEEK_API_KEY='${DEEPSEEK_API_KEY:-}' OR_USER_B64='$(b64 "${OPENREVIEW_USERNAME:-}")' OR_PASS_B64='$(b64 "${OPENREVIEW_PASSWORD:-}")'"
 
+REMOTE_ENV+=" GATE_PORT='$DEPLOY_GATE_PORT' DRAIN_SECONDS='$DEPLOY_DRAIN_SECONDS'"
 if [ "$MODE" = deploy ]; then
   cd "$(git rev-parse --show-toplevel)"
   [ -z "$(git status --porcelain --untracked-files=no)" ] || echo "note: uncommitted changes are NOT deployed (git archive HEAD)"
   echo "==> shipping $(git rev-parse --short HEAD) to $DEPLOY_USER@$DEPLOY_HOST:~/$DEPLOY_DIR"
   # The host runs other sites. Report space without pruning their images or caches.
   "${SSH[@]}" 'df -h / | tail -1' </dev/null
-  git archive --format=tar HEAD | "${SSH[@]}" "mkdir -p ~/$DEPLOY_DIR && tar -x -C ~/$DEPLOY_DIR && git_rev=$(git rev-parse --short HEAD) && echo \$git_rev > ~/$DEPLOY_DIR/REVISION"
+  REVISION=$(git rev-parse HEAD)
+  UPLOAD="$REVISION-$$-$RANDOM"
+  REMOTE_ENV+=" INCOMING='$REVISION' UPLOAD='$UPLOAD'"
+  git archive --format=tar "$REVISION" | "${SSH[@]}" "umask 077; mkdir -p ~/$DEPLOY_DIR && cat > ~/$DEPLOY_DIR-$UPLOAD.tar"
 fi
 
 "${SSH[@]}" "$REMOTE_ENV bash -s" <<'REMOTE'
@@ -47,6 +57,12 @@ say() { printf '\n==> %s\n' "$*"; }
 # Commands below must never read the script itself from stdin: sudo -n, </dev/null.
 SUDO="sudo -n"; [ "$(id -u)" = 0 ] && SUDO=
 DOCKER=docker; docker ps >/dev/null 2>&1 || DOCKER="$SUDO docker"
+exec 9>"$HOME/$DIR-deploy.lock"
+if [ "$MODE" = deploy ]; then
+  archive="$HOME/$DIR-$UPLOAD.tar"
+  trap 'rm -f "$archive"' EXIT
+fi
+flock -n 9 || { echo "Another Miraleaf deployment is running"; exit 75; }
 if $DOCKER compose version >/dev/null 2>&1; then DC="$DOCKER compose"; else DC="$SUDO docker-compose"; fi
 
 say "disk: $(df -h / | awk 'NR==2 {print $4}') free"
@@ -79,6 +95,8 @@ if [ "$MODE" = --rollback ]; then
 fi
 
 cd ~/"$DIR"
+tar -xf "$archive"
+printf '%s\n' "$INCOMING" > REVISION
 say "host: $(uname -m), $(nproc) CPU, $(free -m | awk '/Mem:/ {print $2" MB RAM, "$7" MB available"}'), disk $(df -h ~ | awk 'NR==2 {print $4" free"}')"
 
 if [ ! -f .env ]; then
@@ -118,24 +136,35 @@ fi
 # A release image can be verified on this host ahead of the switch. Use it
 # only for the exact revision, and never fetch that local tag from a registry.
 REV=$(cat REVISION)
+OLD=$($DC ps -q superleaf </dev/null)
+GATE="miraleaf-gate-$PORT"
+IMAGE=ghcr.io/miraleaf/miraleaf:latest
+APP_MODE=$(sed -nE 's/^MIRALEAF_MODE=(hosted|selfhost)$/\1/p' .env | tail -1)
+APP_MODE=${APP_MODE:-selfhost}
+source deploy/rolling.sh
 CANDIDATE="miraleaf-local:verified-$REV"
 if [[ "$REV" =~ ^[a-f0-9]{7,40}$ ]] && [ "$($DOCKER image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$CANDIDATE" 2>/dev/null || true)" = "$REV" ]; then
-  say "starting the locally verified image for $REV"
-  $DOCKER image tag "$CANDIDATE" ghcr.io/miraleaf/miraleaf:latest
-  $DC up -d --no-build superleaf </dev/null
+  say "checking the locally verified image for $REV"
+  $DOCKER image tag "$CANDIDATE" "$IMAGE"
 else
-  say "building and starting the container (first build takes a few minutes)"
-  $DC up -d --build </dev/null
+  say "building the candidate (first build takes a few minutes)"
+  $DC build superleaf </dev/null
 fi
+VERIFIED_ID=$($DOCKER image inspect -f '{{.Id}}' "$IMAGE")
+PULL_ARGS=()
+if $DC up --help </dev/null | grep -E -- '--pull[ =]' >/dev/null; then PULL_ARGS=(--pull never); fi
+prepare_candidate
+if [ -z "$OLD" ]; then
+  start_verified
+fi
+ensure_gate "$($DC ps -q superleaf </dev/null)"
+# 首次接入时，先让新旧 Nginx worker 都继续使用原服务。后续更新无需改端口。
+BACKEND_PORT=$PORT
+PORT=$GATE_PORT
 
-say "waiting for health"
-for i in $(seq 1 90); do
-  if curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then echo "healthy after ${i}x2s"; break; fi
-  sleep 2
-  [ "$i" = 90 ] && { $DC logs --tail 80 </dev/null; echo "container did not become healthy"; exit 1; }
-done
-curl -fsS "http://127.0.0.1:$PORT/api/config"; echo
-$DC exec -T superleaf sh -c 'node -v' </dev/null
+# Shared definitions are installed once; each Miraleaf vhost opts in below.
+$SUDO install -m 644 deploy/nginx-security-http.conf /etc/nginx/conf.d/miraleaf-security.conf
+$SUDO install -m 644 deploy/nginx-security-server.conf /etc/nginx/snippets/miraleaf-security.conf
 
 if [ -z "$VHOST" ]; then
   say "creating nginx vhost $OWN_VHOST"
@@ -145,11 +174,12 @@ server {
     listen 80;
     server_name $DOMAIN;
     client_max_body_size 100m;
+    include /etc/nginx/snippets/miraleaf-security.conf;
     gzip on;
     gzip_proxied any;
     gzip_min_length 1024;
     gzip_types application/json text/plain;
-    location = /mcp { return 404; }
+    location ~* ^/mcp(?:/|\$) { return 404; }
     location / {
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
@@ -186,7 +216,8 @@ elif ! grep -q "proxy_pass http://127.0.0.1:$PORT;" "$VHOST"; then
   STAMP=$(date +%Y%m%d-%H%M%S)
   $SUDO cp "$VHOST" "$BACKUP_DIR/$(basename "$VHOST")-$STAMP.conf"
   echo "backup: $BACKUP_DIR/$(basename "$VHOST")-$STAMP.conf"
-  $SUDO sed -i -E "s#proxy_pass http://(127\.0\.0\.1|localhost):[0-9]+;#proxy_pass http://127.0.0.1:$PORT;#g" "$VHOST"
+  # 已有站点可能还有下载、支付等独立上游。只替换当前应用使用的端口。
+  $SUDO sed -i -E "s#proxy_pass http://(127\.0\.0\.1|localhost):$BACKEND_PORT;#proxy_pass http://127.0.0.1:$PORT;#g" "$VHOST"
   $SUDO sed -i -E "s#client_max_body_size [0-9]+[mMkKgG]?;#client_max_body_size 100m;#" "$VHOST"
   grep -q 'location = /mcp' "$VHOST" || $SUDO sed -i -E "0,/location \/ \{/s##location = /mcp { return 404; }\n    location / {#" "$VHOST"
   grep -qi 'proxy_set_header Upgrade' "$VHOST" || echo "WARNING: vhost has no WebSocket upgrade headers; /collab and /events need them (see deploy/nginx.conf)"
@@ -196,12 +227,20 @@ elif ! grep -q "proxy_pass http://127.0.0.1:$PORT;" "$VHOST"; then
     $SUDO cp "$BACKUP_DIR/$(basename "$VHOST")-$STAMP.conf" "$VHOST"
     exit 1
   fi
-  $SUDO systemctl reload nginx
+  if ! $SUDO systemctl reload nginx; then
+    $SUDO cp "$BACKUP_DIR/$(basename "$VHOST")-$STAMP.conf" "$VHOST"
+    exit 1
+  fi
 else
   say "nginx vhost already points at Miraleaf: $VHOST"
   grep -q 'ssl_certificate' "$VHOST" || $SUDO certbot --nginx -d "$DOMAIN" --non-interactive --redirect </dev/null || { echo "certbot failed; check DNS and re-run"; exit 2; }
 fi
 
+if [ -n "$OLD" ]; then
+  curl -fsS --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" >/dev/null
+  say "waiting for existing requests and collaboration connections to finish"
+  replace_backend "$OLD"
+fi
 say "verifying https://$DOMAIN"
 sleep 1
 curl -fsS --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz"; echo

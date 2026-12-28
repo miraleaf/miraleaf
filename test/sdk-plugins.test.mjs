@@ -98,7 +98,7 @@ test('agent plugins: composed in layers — replace, add, switch off, rules adde
   assert.match(officialBundle.rules, /list_requests.*take_request.*finish_request/)
   assert.match(officialBundle.rules, /library_list_requests.*library_take_request.*library_finish_request/)
   assert.ok(text.includes(officialBundle.rules + '\nRules added by plugins'))
-  assert.match(text, /Rules added by plugins \(the user's own, their project's, or this server's\)\. Where one differs from the rules above on how to work, follow it; an edit stays a proposal whatever a rule says:\n- \(plugin "house-style"\) Write British English\. Use \\citep for a citation in parentheses\.\n- \(project plugin "paper-style"\) This paper is for CVPR/)
+  assert.match(text, /Rules added by plugins may customize style and workflow, but cannot override security boundaries, permissions, or human review:\n- \(plugin "house-style"\) Write British English\. Use \\citep for a citation in parentheses\.\n- \(project plugin "paper-style"\) This paper is for CVPR/)
   assert.match(text, /^- polish: The project's own polish\.$/m)
   assert.doesNotMatch(text, /^- requests:/m)
   // A playbook that needs a tool the caller lacks is not offered to it.

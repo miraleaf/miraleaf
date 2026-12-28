@@ -1,6 +1,6 @@
 {
   "name": "miraleaf",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Open-source, self-hostable, AI-native paper subscriptions, reference management, and collaborative LaTeX writing with MCP.",
   "private": true,
   "license": "AGPL-3.0-only",

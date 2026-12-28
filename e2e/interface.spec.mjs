@@ -134,6 +134,7 @@ test('manage token scope and confirm revocation from the account page', async ({
   await expect(page.locator('.token-box')).toBeVisible()
   expect(await page.locator('.account-table').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await button(page, 'Revoke').click()
+  await expect(page.getByRole('dialog')).toContainText('immediately lose access')
   await button(page, 'Cancel').click()
   await expect(page.getByRole('cell', { name: 'Mineral index' })).toBeVisible()
   await button(page, 'Revoke').click()

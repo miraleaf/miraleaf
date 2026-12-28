@@ -1,7 +1,7 @@
 {
   "name": "miraleaf-desktop",
   "productName": "Miraleaf",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Miraleaf desktop for paper subscriptions, reference management, and collaborative LaTeX writing with local compilation.",
   "license": "AGPL-3.0-only",
   "private": true,

@@ -131,6 +131,8 @@ function LibraryPage({ me, config, drafts, setDrafts, libraryView, target }) {
       else setCompact(screen.matches)
     }
     screen.addEventListener('change', change)
+    // 首次渲染到注册监听之间也可能切换宽度，及时恢复窄屏文献问答的“调整选择”入口。
+    change()
     return () => screen.removeEventListener('change', change)
   }, [])
   // Each item keeps only the edited fields. A late save may not clear newer typing.

@@ -75,6 +75,71 @@ test('OAuth discovery and consent preserve an explicitly configured legacy origi
   assert.equal(foreign.issuer, app.base)
 })
 
+test('本地项目授权按用户、项目和客户端名称提示重复，允许多设备，撤销只影响一条凭证', async t => {
+  const app = await boot()
+  t.after(() => app.stop())
+  const user = client(app.base)
+  await user.register('nearby-grants@example.org')
+  const create = async name => (await user.post('/api/projects', { name, template: 'blank' })).data.id
+  const project = await create('Sand')
+  const other = await create('Dune')
+  const resource = id => `${app.base}/api/sdk/projects/${id}/mcp`
+  const verifier = 'k'.repeat(64)
+  async function register(port, name = 'Codex') {
+    const redirect_uri = typeof port === 'number' ? `http://localhost:${port}/callback` : port
+    const { data: { client_id } } = await user.post('/oauth/register', { client_name: name, redirect_uris: [redirect_uri] })
+    return { response_type: 'code', redirect_uri, client_id, resource: resource(project), code_challenge_method: 'S256',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url') }
+  }
+  const recent = async request => (await user.get('/api/oauth/authorize?' + new URLSearchParams(request))).data.recentGrant
+  const approve = async (params, check_recent = true) => (await user.post('/api/oauth/authorize', { ...params, approve: true, check_recent })).data
+  async function exchange({ client_id, redirect_uri }, { redirect }) {
+    const code = new URL(redirect).searchParams.get('code')
+    const reply = await user.post('/oauth/token', { grant_type: 'authorization_code', code, client_id, redirect_uri, code_verifier: verifier })
+    assert.equal(reply.status, 200)
+    return reply.data.access_token
+  }
+  const first = await register(38211)
+  const second = await register(38212)
+  assert.equal(await recent(second), false)
+  const allowed = await approve(first)
+  // 第二个窗口先打开、后提交。第一个窗口仍在等客户端换取令牌。
+  assert.deepEqual(await approve(second), { recentGrant: true })
+  assert.equal(app.sql.get('SELECT count(*) n FROM oauth_codes').n, 1)
+  const original = await exchange(first, allowed)
+  const originalId = (await user.get('/api/tokens')).data[0].id
+  assert.equal(await recent(second), true)
+  const colleague = client(app.base)
+  const member = await colleague.register('second-grants@example.org')
+  app.sql.run('INSERT INTO members (project_id,user_id,role) VALUES (?,?,?)', project, member.id, 'viewer')
+  assert.equal((await colleague.get('/api/oauth/authorize?' + new URLSearchParams(second))).data.recentGrant, false)
+  assert.equal(await recent({ ...second, resource: resource(other) }), false)
+  assert.equal(await recent({ ...second, resource: app.base + '/api/sdk/mcp' }), false)
+  assert.equal(await recent(await register(38213, 'Other client')), false)
+  assert.equal(await recent(await register('https://elsewhere.example/callback')), false)
+  const denied = await user.post('/api/oauth/authorize', { ...second, approve: false, check_recent: true })
+  assert.equal(new URL(denied.data.redirect).searchParams.get('error'), 'access_denied')
+  assert.equal((await user.get('/api/tokens')).data.length, 1)
+  const separate = await exchange(second, await approve(second, false))
+  assert.notEqual(original, separate)
+  const init = token => fetch(resource(project), {
+    method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      ...(token && { authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize',
+      params: { clientInfo: { name: 'trial', version: '1' }, capabilities: {}, protocolVersion: '2025-03-26' } }),
+  })
+  assert.match((await (await init()).json()).error, /sign in required/)
+  assert.equal((await init(original)).status, 200)
+  assert.equal((await user.del('/api/tokens/' + originalId)).status, 200)
+  const invalid = await init(original)
+  assert.equal(invalid.status, 401)
+  assert.match((await invalid.json()).error, /invalid access token/)
+  assert.equal((await init(separate)).status, 200)
+  app.sql.run('UPDATE tokens SET created=? WHERE project_id=?', new Date(Date.now() - 11 * 60_000).toISOString(), project)
+  assert.equal(await recent(second), false)
+  assert.equal((await init(separate)).status, 200)
+})
+
 test('OAuth: discovery, registration, consent, token — as an MCP client and as the SDK does it', { timeout: 60_000 }, async t => {
   const app = await boot()
   t.after(() => app.stop())

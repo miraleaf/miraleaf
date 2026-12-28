@@ -30,7 +30,7 @@ Try [the sample](http://localhost:5173/demo) on your dev server. If the page ren
 
 ## Guidelines
 
-- Follow the [Miraleaf Brand Charter](../CHARTER.md) when writing or translating product descriptions, documentation, and promotional copy.
+- Follow the [Miraleaf Brand Charter](https://github.com/miraleaf/miraleaf/blob/main/CHARTER.md) when writing or translating product descriptions, documentation, and promotional copy.
 - Keep the agent's write path reviewable: new agent tools must create proposals, comments or ontology changes — never write files directly.
 - Server messages are bilingual `中文 / English`; the UI shows the half matching the user's language.
 - Add a test for every bug fix and API change. Prefer testing through the HTTP API (`test/helpers.mjs`).

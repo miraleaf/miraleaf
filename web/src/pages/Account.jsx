@@ -12,6 +12,7 @@ import { desktopSession } from '../desktop.js'
 import { slot } from '../plugins.js'
 import { Meter } from '../components/Meter.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.jsx'
+import { RevokeDetails, TokenCreated } from '../components/TokenDetails.jsx'
 import './account.css'
 
 export function Account({ me, config, onSignOut, onChange }) {
@@ -250,7 +251,7 @@ export function Account({ me, config, onSignOut, onChange }) {
                     <tbody>
                       {tokens.map(token => (
                         <tr key={token.id}>
-                          <td className="strong">{token.name}</td>
+                          <td className="strong">{token.name}<div><TokenCreated token={token} /></div></td>
                           <td data-label={t('projects')} className="muted">{token.scope === 'library' ? '—' : token.projectName ?? t('uxAllProjects')}</td>
                           <td data-label={t('scope')}><span className="role-pill">{token.scope}</span></td>
                           <td data-label={t('uxLastUsed')} className="muted small">{token.lastUsed ? relativeTime(token.lastUsed, lang) : '—'}</td>
@@ -296,7 +297,7 @@ export function Account({ me, config, onSignOut, onChange }) {
           </div>
         </div>
         {confirm && <ConfirmAction title={t(confirm.token ? 'uxCancelToken' : confirm.user.disabled ? 'uxConfirmEnable' : 'uxConfirmDisable')}
-          detail={confirm.token?.name ?? confirm.user?.email} action={t(confirm.token ? 'inviteRevoke' : confirm.user.disabled ? 'uxEnable' : 'uxDisable')}
+          detail={confirm.token ? <RevokeDetails token={confirm.token} /> : confirm.user?.email} action={t(confirm.token ? 'inviteRevoke' : confirm.user.disabled ? 'uxEnable' : 'uxDisable')}
           onClose={() => setConfirm(null)} onConfirm={applyChange} />}
       </main>
     </div>

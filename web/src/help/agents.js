@@ -22,11 +22,11 @@ export const agentsHelp = {
       privacy: '隐私政策',
     },
     connect: {
-      title: '用项目令牌连接',
+      title: '将助手连接到项目',
       steps: [
         '打开项目，在 Agent 面板右上角点插头图标。',
-        '选择 Claude Code、Codex、Gemini CLI 或 MCP，点“生成令牌”。令牌只属于这个项目，只显示这一次。',
-        '把给出的命令粘贴到终端。Codex 给出的是几行配置，加到 `~/.codex/config.toml` 里。',
+        '选择 Claude Code、Codex、Gemini CLI 或 MCP，按提示添加服务并在浏览器授权。Codex 只需运行一次添加命令。已连上这个项目时，直接在助手中发送任务消息。',
+        '只有手动配置或读取本机 PDF 时才需要点“生成令牌”。项目令牌只显示一次。请按界面提示保存配置，切勿将令牌发到聊天框。',
         '要核对实验代码，点击项目 Agent 面板的 GitHub 图标，绑定仓库并勾选允许读取的连接。私有仓库也可绑定，协作者不会继承授权。',
         '要从面板指派任务，请对助手说“处理我在 Miraleaf 里提的请求，然后继续等新的。”助手开始查询本项目的任务后，名字旁的圆点会变绿。',
       ],
@@ -89,7 +89,7 @@ export const agentsHelp = {
     trouble: {
       title: '遇到问题',
       items: [
-        ['连接失败，提示 401', '令牌不对或已被撤销：重新生成一个，再粘贴一次。'],
+        ['连接失败，提示 401', '首次连接时，助手可能先收到 401 再打开授权页。若已连接，无需撤销。若持续提示凭证无效，先核对项目地址并重新打开助手会话。Codex 已添加正确地址、仍需登录且没有待确认的授权页时，再运行一次 `codex mcp login miraleaf`。若手动配置的令牌已撤销，请在原配置中替换令牌。'],
         ['`codex exec` 里所有工具都被拒绝', '非交互运行时，在配置里给这个服务器加一行 `default_tools_approval_mode = "approve"`。'],
         ['在写作页使用本机 CLI 和实验文件夹', '在终端安装并登录 CLI。打开桌面端的论文项目，在 Agent 面板的“项目 Agent”菜单里选 Codex、Claude Code 或 Gemini CLI。点击“添加文件夹”，选择可供读取的实验目录。每轮发送前确认授权，模型服务商可能收到读取的数据。点击文件夹旁的 × 可移除授权，离开项目会清空本机对话和授权。'],
         ['Codex 说它不能修改', '确认你有项目编辑权限，要求 Codex 用 `propose_edit` 提交改稿。修改论文无需授予本机磁盘写入权限。'],
@@ -115,11 +115,11 @@ export const agentsHelp = {
       privacy: 'Privacy policy',
     },
     connect: {
-      title: 'Connect with a project token',
+      title: 'Connect an assistant to a project',
       steps: [
         'Open the project and click the plug at the top of the Agent panel.',
-        'Choose Claude Code, Codex, Gemini CLI or MCP and click “Create token”. The token is for this project only and is shown once.',
-        'Paste the command into a terminal. For Codex it is a few lines to add to `~/.codex/config.toml`.',
+        'Choose Claude Code, Codex, Gemini CLI or MCP. Follow the setup steps and approve in your browser. Run the Codex add command once. Already connected to this project? Go straight to the task message in your assistant.',
+        'Choose “Create token” only for manual setup or to read local PDFs. The project token is shown once. Save it as instructed and keep it out of chat.',
         'To check experiment code, click the GitHub icon in the project Agent panel. Link a repository and select the connections allowed to read it. Private repositories are supported. Collaborators do not inherit access.',
         'To assign tasks from the panel, tell your agent “Handle what I asked in Miraleaf, then keep waiting for more.” Its dot turns green when it checks this project for work.',
       ],
@@ -182,7 +182,7 @@ export const agentsHelp = {
     trouble: {
       title: 'Troubleshooting',
       items: [
-        ['The connection fails with 401', 'The token is wrong or was revoked: create another and paste again.'],
+        ['The connection fails with 401', 'An initial 401 can start browser sign-in. If connected, keep the current grant. If invalid credentials persist, verify the project URL and reopen your session. Only run `codex mcp login miraleaf` once if Codex has the correct URL, sign-in is required and no approval is pending. For a revoked manual token, replace it in the existing configuration.'],
         ['Every tool is refused in `codex exec`', 'For runs without a person at the prompt, add `default_tools_approval_mode = "approve"` to this server in the configuration.'],
         ['Use a local CLI and experiment folders in the editor', 'Install and sign in to the CLI in your terminal. Open the desktop Agent panel and change Project agent to Codex, Claude Code or Gemini CLI. Use Add folder for read-only access. Confirm each turn. The provider may receive data the CLI reads. Remove a folder with ×. Leaving the project clears local chats and folder access.'],
         ['Codex says it may not edit', 'Check that you can edit the project and ask Codex to use `propose_edit`. Proposing edits requires no write access to your disk.'],

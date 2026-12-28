@@ -14,7 +14,7 @@ abstract: >-
 repository-code: "https://github.com/miraleaf/miraleaf"
 url: "https://miraleaf.org"
 license: AGPL-3.0-only
-version: "0.4.0"
+version: "0.5.0"
 date-released: 2026-12-28
 keywords:
   - LaTeX

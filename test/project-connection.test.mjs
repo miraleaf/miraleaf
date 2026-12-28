@@ -48,6 +48,26 @@ test('同一次掉线的重试只报告一次，恢复后的第二次断线仍�
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
+test('协作连接按首次异常分类，重试保留原因，连接异常不推断设备断网',t=>{
+  const {sockets,details}=setup(t)
+  const next=code=>{
+    const s=sockets.at(-1)
+    s.onopen()
+    s.onclose({code,reason:'do not record this'})
+    const event=details.at(-1)
+    t.mock.timers.tick(15000)
+    return event
+  }
+  assert.equal(next(1012).link.cause,'restart')
+  assert.equal(next(1013).link.cause,'busy')
+  assert.equal(next(1011).link.cause,'server')
+  assert.equal(next(1006).link.cause,'transport')
+  assert.equal(next(1000).link.cause,'closed')
+  sockets.at(-1).onclose({code:1006})
+  assert.equal(details.at(-1).link.cause,'closed')
+  assert.doesNotMatch(JSON.stringify(details),/do not record/)
+})
+
 test('握手失败但无法核实登录时继续退避，确认已退出时停止重连',async t=>{
   const {sockets,events,details}=setup(t,'current')
   let online=false

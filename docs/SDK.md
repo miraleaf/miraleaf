@@ -98,8 +98,9 @@ An agent can also connect by the address alone (`lib/oauth.mjs`). The MCP endpoi
 claude mcp add --transport http miraleaf https://miraleaf.org/api/sdk/projects/<project-id>/mcp
 # then /mcp in Claude Code → miraleaf → Authenticate
 codex mcp add miraleaf --url https://miraleaf.org/api/sdk/projects/<project-id>/mcp
-codex mcp login miraleaf
 ```
+
+For Codex, run the add command once and follow the browser prompt. If already connected to this project, keep that authorization. Check the configured URL with `codex mcp get miraleaf`. Only run `codex mcp login miraleaf` if that URL matches, no authorization is pending and Codex still requires sign-in. Reopen existing sessions after replacing a revoked credential. A second login creates a separate grant. If another prompt appears after connecting, cancel the duplicate login with Ctrl+C in its terminal and close the extra tab.
 
 Anyone can register a client under any name and send a signed-in person a link to the consent page, so the page is built for that: `full` is never chosen beforehand by the request and is given for one project only (never the whole account), and a client that waits on another site, not on this computer, is shown as that site with a warning, whatever it calls itself.
 

@@ -7,6 +7,9 @@
 .agent-step-head button.small:hover { border-color:currentColor }
 .agent-step-help,.agent-step-ready { margin:4px 0 7px; color:var(--ink-2); font-size:13px; line-height:1.55; overflow-wrap:anywhere }
 .agent-step-ready { margin:10px 0 0 }
+.codex-login { margin-top:6px; overflow-wrap:anywhere }
+.codex-login summary { color:var(--leaf); cursor:pointer }
+.codex-login code { user-select:text }
 .agent-step pre { margin:0; padding:9px 11px; border:1px solid var(--line); background:var(--paper-2); border-radius:8px; font:12.5px/1.5 var(--mono,monospace); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text }
 .agent-step pre.agent-step-message { background:var(--paper); border-left:3px solid var(--leaf); font:13px/1.55 var(--sans) }
 .connect-agent .agent-stages { display:flex; flex-wrap:wrap; gap:4px 8px; padding-top:10px; border-top:1px solid var(--line); color:var(--ink-2) }

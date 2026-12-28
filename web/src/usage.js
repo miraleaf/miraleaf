@@ -5,6 +5,6 @@ export function observeUsage(handler) {
   return () => { if (observer === handler) observer = undefined }
 }
 
-export function usage(action, result='ok', ms) {
-  observer?.(action, result, ms)
+export function usage(action, result='ok', ms, link) {
+  observer?.(action, result, ms, link)
 }

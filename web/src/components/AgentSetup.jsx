@@ -49,10 +49,10 @@ function setupSteps({ agent, name, pdfs, tokenMode, snippets, t, L }) {
       '在电脑终端粘贴命令并按回车。然后在同一目录打开 Claude Code，输入 /mcp，选择 miraleaf，按提示在浏览器中授权。',
       'Paste into your terminal and press Enter. Open Claude Code in the same folder, enter /mcp, select miraleaf and sign in through your browser.')
     else if (agent === 'codex') help = L(
-      '在电脑终端依次运行这两行命令。第一行添加当前项目，第二行打开浏览器授权。',
-      'Run both lines in your terminal. The first adds this project. The second starts browser sign-in.')
+      '首次连接时，在终端运行一次，按浏览器提示授权。已经连上但未接收任务？直接做第 2 步，无需撤销或重新登录。',
+      'Run this once for a new connection and approve in your browser. Connected but not receiving tasks? Skip to step 2 and keep your existing access.')
     else help = L('在电脑终端粘贴命令并按回车，然后按助手提示授权。', 'Paste into your terminal, press Enter and follow the sign-in prompts in your assistant.')
-    return { title: L(`在终端连接 ${name}`, `Connect ${name} in your terminal`), help, code, copy: terminal }
+    return { title: L(`在终端连接 ${name}`, `Connect ${name} in your terminal`), help, code, copy: terminal, codexLogin: agent === 'codex' && !tokenMode }
   })
   steps.push({
     title: L(`在${agent === 'mcp' ? '' : ' '}${chat} 的对话框中发送消息`, `Send a message in ${chat}`),
@@ -62,14 +62,13 @@ function setupSteps({ agent, name, pdfs, tokenMode, snippets, t, L }) {
   return steps
 }
 
-function Step({ step, number }) {
-  const { lang } = useI18n()
+function useCopyCode(code, chat = false) {
   const [status, setStatus] = useState('')
   const content = useRef(null)
   async function copy() {
     try {
-      await navigator.clipboard.writeText(step.code)
-      usage(step.chat ? 'agent.prompt' : 'agent.config')
+      await navigator.clipboard.writeText(code)
+      usage(chat ? 'agent.prompt' : 'agent.config')
       setStatus('copied')
     } catch {
       const range = document.createRange()
@@ -77,10 +76,35 @@ function Step({ step, number }) {
       const selection = window.getSelection()
       selection.removeAllRanges()
       selection.addRange(range)
-      usage(step.chat ? 'agent.prompt' : 'agent.config','error')
+      usage(chat ? 'agent.prompt' : 'agent.config','error')
       setStatus('manual')
     }
   }
+  return { status, content, copy }
+}
+
+// 新版 Codex 添加服务时已发起授权。仅在已配置同一地址却仍需登录时提供单独的恢复命令。
+export function CodexLoginHelp() {
+  const { lang } = useI18n()
+  const zh = lang === 'zh'
+  const command = 'codex mcp login miraleaf'
+  const { status, content, copy } = useCopyCode(command)
+  return <details className="codex-login small">
+    <summary>{zh ? '已添加 miraleaf，但 Codex 仍提示登录？' : 'Added miraleaf but Codex still needs sign-in?'}</summary>
+    <p className="agent-step-help">{zh
+      ? '在终端用 codex mcp get miraleaf 核对地址。若地址与上方一致、没有等待中的授权页且仍未登录，再运行下面的命令一次。授权后重新打开原来的 Codex 会话。'
+      : 'Check the URL with codex mcp get miraleaf in your terminal. Only run this once if the URL matches, no approval is pending and sign-in is still required. Reopen your Codex session afterward.'}</p>
+    <div className="row gap wrap">
+      <code ref={content}>{command}</code>
+      <button type="button" className="small" onClick={copy}>{status === 'copied' ? (zh ? '已复制' : 'Copied') : (zh ? '复制登录命令' : 'Copy sign-in command')}</button>
+    </div>
+    {status === 'manual' && <div role="status">{zh ? '已选中，请按 ⌘C 或 Ctrl+C 复制。' : 'Selected. Press ⌘C or Ctrl+C to copy.'}</div>}
+  </details>
+}
+
+function Step({ step, number }) {
+  const { lang } = useI18n()
+  const { status, content, copy } = useCopyCode(step.code, step.chat)
   return <li className="agent-step">
     <div className="agent-step-head">
       <span className="agent-step-number" aria-hidden="true">{number}</span>
@@ -93,6 +117,7 @@ function Step({ step, number }) {
     <p className="agent-step-help">{step.help}</p>
     <pre ref={content} className={step.chat ? 'agent-step-message' : ''}>{step.code}</pre>
     {status === 'manual' && <div className="small" role="status">{lang === 'zh' ? '已选中，请按 ⌘C 或 Ctrl+C 复制。' : 'Selected. Press ⌘C or Ctrl+C to copy.'}</div>}
+    {step.codexLogin && <CodexLoginHelp />}
   </li>
 }
 
@@ -104,7 +129,7 @@ export function AgentSetup({ agent, name, pdfs, tokenMode, snippets }) {
   return <div className="agent-setup">
     {tokenMode
       ? <div className="warn-box small">{L('连接配置中含有私人令牌，请勿发送到聊天框或分享给他人。', 'Your setup includes a private token. Keep it out of chats and do not share it.')}</div>
-      : <div className="small muted">{L('通过浏览器授权即可，无需生成令牌。已连接此项目可直接做第 2 步。', 'Use browser sign-in without creating a token. Already connected to this project? Skip to step 2.')}</div>}
+      : agent !== 'codex' && <div className="small muted">{L('通过浏览器授权即可，无需生成令牌。已连接此项目可直接做第 2 步。', 'Use browser sign-in without creating a token. Already connected to this project? Skip to step 2.')}</div>}
     <ol>
       {steps.map((step, index) => <Step key={index} step={step} number={index + 1} />)}
     </ol>

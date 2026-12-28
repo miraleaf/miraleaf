@@ -6,6 +6,14 @@ services:
     build: .
     image: ghcr.io/miraleaf/miraleaf:latest
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
     env_file: .env
     ports:
       - "127.0.0.1:${SUPERLEAF_HOST_PORT:-3000}:3000"   # TLS reverse proxy in front (deploy/nginx.conf)

@@ -30,16 +30,16 @@ export class ApiError extends Error {
 }
 
 export async function api(method, url, body, { raw = false, headers = {}, signal, keepalive = false } = {}) {
-  const isBlob = body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array
+  const rawBody = body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array || body instanceof FormData
   const response = await fetch(url, {
     method, signal, keepalive,
     credentials: 'same-origin',
     headers: {
       ...(csrf && method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
-      ...(body !== undefined && !isBlob ? { 'content-type': 'application/json' } : {}),
+      ...(body !== undefined && !rawBody ? { 'content-type': 'application/json' } : {}),
       ...headers,
     },
-    body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
+    body: body === undefined ? undefined : rawBody ? body : JSON.stringify(body),
   })
   if (raw) {
     if (!response.ok) throw new ApiError(response.status, (await response.json().catch(() => ({}))).error ?? response.statusText)
@@ -188,10 +188,12 @@ function connectSocket(path, onEvent, projectId, userId) {
   const open = () => {
     if (closed) return
     let opened = false
+    let connectedAt
     const current = socket = new WebSocket(wsUrl(path))
     current.onopen = () => {
       if (closed || socket !== current) return
       opened = true
+      connectedAt = performance.now()
       if (projectId) releaseDocuments(projectId, true)
       delay = 500
       notBefore = 0
@@ -217,7 +219,11 @@ function connectSocket(path, onEvent, projectId, userId) {
       if (!interrupted) {
         interrupted = true
         const restart = code === 1012
-        onEvent({ type: 'disconnected', restart })
+        // 1006 只能证明连接异常结束。不要把它直接归因于断网或服务重启。
+        const cause = restart ? 'restart' : code === 1013 ? 'busy' : code === 1011 ? 'server' :
+          serverOffline() ? 'offline' : !opened ? 'handshake' : [1000,1001].includes(code) ? 'closed' : 'transport'
+        const lifetime = opened ? Math.min(604800000,Math.max(0,Math.round(performance.now()-connectedAt))) : 0
+        onEvent({ type:'disconnected', restart, link:{cause,lifetime,hidden:!!globalThis.document?.hidden} })
       }
       // 1012 服务重启，1013 服务繁忙。用随机间隔错开批量重连。
       schedule(code === 1012 ? 1200 + Math.random() * 700 : code === 1013 ? 5000 + Math.random() * 1500 : 0)

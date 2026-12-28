@@ -1,7 +1,9 @@
 import { usage } from '../usage.js'
 import { Modal } from './Modal.jsx'
-import { AgentSetup } from './AgentSetup.jsx'
-import { useEffect, useState } from 'react'
+import { AgentSetup, CodexLoginHelp } from './AgentSetup.jsx'
+import { ConfirmAction } from './ConfirmAction.jsx'
+import { RevokeDetails, TokenCreated } from './TokenDetails.jsx'
+import { useEffect, useRef, useState } from 'react'
 import { localizedPath } from '@shared/public-pages.js'
 import { BookOpen, Check, Copy, FileText, KeyRound, Plug, Trash2, X } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
@@ -45,7 +47,7 @@ export function oauthSnippets({ agent, origin, projectId, labels }) {
   const url = endpoint(origin, projectId)
   if (agent === 'gemini') return [{ label: labels.terminal, code: `gemini mcp add --scope user --transport http miraleaf ${url}` }]
   if (agent === 'claude') return [{ label: labels.terminal, code: `claude mcp add --transport http miraleaf ${url}` }]
-  if (agent === 'codex') return [{ label: labels.terminal, code: `codex mcp add miraleaf --url ${url}\ncodex mcp login miraleaf` }]
+  if (agent === 'codex') return [{ label: labels.terminal, code: `codex mcp add miraleaf --url ${url}` }]
   return [{ label: 'URL (OAuth)', code: url }]
 }
 
@@ -56,17 +58,32 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
   const [pdfs, setPdfs] = useState(false)
   const [fresh, setFresh] = useState(null)
   const [tokens, setTokens] = useState([])
+  const [revoking, setRevoking] = useState(null)
+  const loadVersion = useRef(0)
   const [copied, setCopied] = useState(-1)
   const [error, setError] = useState('')
 
-  const load = () => get('/api/tokens').then(list => setTokens(list.filter(token => projectId
-    ? (token.scope === 'agent' && !token.projectId) || (token.projectId === projectId && ['agent', 'full'].includes(token.scope))
-    : !token.projectId && ['agent', 'full'].includes(token.scope)))).catch(() => {})
+  function load() {
+    const version = ++loadVersion.current
+    get('/api/tokens').then(list => {
+      // 撤销前发出的轮询可能更晚返回，不能让旧列表覆盖新状态。
+      if (version !== loadVersion.current) return
+      setTokens(list.filter(token => projectId
+        ? (token.scope === 'agent' && !token.projectId) || (token.projectId === projectId && ['agent', 'full'].includes(token.scope))
+        : !token.projectId && ['agent', 'full'].includes(token.scope)))
+    }).catch(() => {})
+  }
+  async function revoke() {
+    await del(`/api/tokens/${revoking.id}`)
+    setTokens(list => list.filter(token => token.id !== revoking.id))
+    if (fresh?.id === revoking.id) setFresh(null)
+    load()
+  }
   // Last use includes discovery. Only the project's live queue listeners can take assignments.
   const listening = new Set(participants.map(agent => agent.id))
   function projectStatus(token) {
     if (listening.has(token.id)) return <strong>{t('agentReadyForTasks')}</strong>
-    if (!token.lastUsed) return <>{t('agentAuthorized')} · {t('agentAwaitingAccess')}</>
+    if (!token.lastUsed) return <>{t('agentAuthorized')} · {t('agentAwaitingAccess')}<div>{t('agentNotUsed')}</div></>
     // 普通访问只能证明连接成功过。只有服务端确认本项目的监听后才能指派。
     const recent = Date.now() - Date.parse(token.lastUsed) < 90_000
     return <>{t(recent ? 'agentConnected' : 'agentPreviouslyConnected')} · {t('agentAwaitingQueue')}
@@ -131,6 +148,7 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
               <button className="ghost tiny" title={t('copy')} onClick={() => { navigator.clipboard?.writeText(snippet.code); setCopied(index) }}>{copied === index ? <Check size={13} /> : <Copy size={13} />}</button>
             </div>
           ))}
+          {agent === 'codex' && !fresh && !pdfs && <CodexLoginHelp />}
           <div className="muted small">{t('libAgentSetup')}</div>
           <div className="connect-snippet">
             <pre>{t('libAgentListen')}</pre>
@@ -143,15 +161,20 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
               {tokens.map(token => (
                 <tr key={token.id}>
                   <td><span className={`status-dot ${listening.has(token.id) ? 'ok' : ''}`} /></td>
-                  <td>{token.name}{projectId && !token.projectId && <div className="small muted">{t('agentAccountWide')}</div>}</td>
+                  <td>{token.name} <span className="small muted">· {token.scope}</span>
+                    {projectId && !token.projectId && <div className="small muted">{t('agentAccountWide')}</div>}
+                    <div><TokenCreated token={token} /></div>
+                  </td>
                   <td className="muted small">{projectId && token.scope === 'agent' ? projectStatus(token) : listening.has(token.id) ? t('agentListening')
                     : token.lastUsed ? `${t('agentLastUsed')} · ${relativeTime(token.lastUsed, lang)}` : t('agentNotUsed')}</td>
-                  <td>{(!projectId || token.projectId) && <button className="ghost tiny danger" title={t('agentRevoke')} onClick={async () => { await del(`/api/tokens/${token.id}`); if (fresh?.id === token.id) setFresh(null); load() }}><Trash2 size={13} /></button>}</td>
+                  <td>{(!projectId || token.projectId) && <button className="ghost tiny danger" title={t('agentRevoke')} onClick={() => setRevoking(token)}><Trash2 size={13} /></button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+        {revoking && <ConfirmAction title={t('uxCancelToken')} detail={<RevokeDetails token={revoking} />}
+          action={t('agentRevoke')} onConfirm={revoke} onClose={() => setRevoking(null)} />}
       </div>
     </Modal>
   )

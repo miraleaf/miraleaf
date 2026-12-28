@@ -4,6 +4,8 @@ Self-host Miraleaf to run paper subscriptions, a reference library, and collabor
 
 ## Requirements
 
+See [Security boundaries and deployment hardening](SECURITY.md) for firewall setup, container isolation, nginx rate limits, and optional Agent tool restrictions.
+
 - 1 vCPU / 1–2 GB RAM is enough for a lab of ~20 people (the server never compiles a paper; agent sessions are the main load, plus short `pdflatex` runs for single fragments — two at a time by default).
 - Docker, or Node.js ≥ 22.13 (≥ 24.9 for the DeepSeek Harness agent). A TeX distribution is optional: with `pdflatex` on the PATH the server renders fragments for the browser-only Visual view; without it that one feature is off.
 - A DNS name and TLS certificate for anything beyond a laptop.
@@ -48,7 +50,17 @@ Credentials are stored encrypted in SQLite using AES-256-GCM. To supply a separa
 
 ## One-command deploy to an existing server
 
-If the server already runs Docker, nginx and certbot, `deploy/deploy-remote.sh` ships the committed tree over SSH and builds and starts the container on `127.0.0.1:$DEPLOY_PORT`. When no vhost exists for `DEPLOY_DOMAIN` it creates one and obtains a certificate with certbot (point the DNS A record at the server first); when one exists it backs it up and switches its `proxy_pass`. Other sites on the server are not touched. `bash deploy/deploy-remote.sh --rollback` undoes the nginx change.
+On a Linux host with Docker Compose, nginx and certbot, `deploy/deploy-remote.sh` ships the committed tree over SSH. Point the DNS A record at the server first. The script creates a vhost and obtains a certificate or backs up the existing vhost before changing its upstream. `bash deploy/deploy-remote.sh --rollback` restores the previous nginx configuration. Database migrations may be one-way, so back up the data volume before upgrading.
+
+### Keeping collaboration connected during updates
+
+Use the remote deployment script for subsequent releases. The application keeps its original loopback port (`DEPLOY_PORT`) and Compose volume. Nginx forwards to a small TCP relay on `127.0.0.1:$DEPLOY_GATE_PORT`, by default the next port. Reserve both ports and route any additional public aliases through the relay. Direct Compose restarts and clients connecting straight to the application port bypass this protection.
+
+1. The script checks a candidate container with isolated temporary data, no external network and no production credentials. It verifies both `/healthz` and `/api/config`. Failure leaves the current service running.
+2. The relay forwards traffic to the current service until existing HTTP and WebSocket connections finish. After `DEPLOY_DRAIN_SECONDS` (90 by default), a busy release returns exit code 75 and the previous service keeps serving. Retry during a quiet period. A deployment lock also returns 75 if another update is running.
+3. When idle, the relay holds incoming connections while Compose replaces the single SQLite and collaborative-document writer. It resumes forwarding after the real service passes both checks. A disconnected deployment process triggers automatic readiness checks. Queued requests are forwarded once. The relay returns HTTP 503 with `Retry-After` above 512 queued connections or after 45 seconds.
+
+The temporary check cannot exercise a migration on real data. If the new service cannot start, inspect `docker compose logs superleaf` and correct the startup failure. The relay continues checking readiness. Restore an older release only together with a compatible database backup. The relay runs separately as `miraleaf-gate-$DEPLOY_PORT` on the default Compose network. Its control socket is accessible only inside its container.
 
 ```bash
 cp deploy/example.deploy.env deploy/myserver.deploy.env    # git-ignored

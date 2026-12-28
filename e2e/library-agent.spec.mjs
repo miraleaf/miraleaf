@@ -53,6 +53,9 @@ test('selected papers stay in sync and a real external MCP client answers the fr
     await expect(page.locator('.connect-agent').getByRole('link', { name: '说明' })).toHaveAttribute('href', '/help/agents?lang=zh')
     await expect(page.locator('.connect-agent')).toContainText(app.base + '/api/sdk/mcp')
     await expect(page.locator('.connect-agent')).toContainText('library_list_requests')
+    await page.locator('.connect-agent').getByRole('button', { name: 'Codex' }).click()
+    await expect(page.locator('.connect-agent .connect-snippet pre').first()).toHaveText(`codex mcp add miraleaf --url ${app.base}/api/sdk/mcp`)
+    await expect(page.locator('.connect-agent .codex-login summary')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(panel.getByRole('button', { name: '加入队列' })).toBeVisible()
     await agent.connect(new StreamableHTTPClientTransport(new URL(app.base + '/api/sdk/mcp'), {

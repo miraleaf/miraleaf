@@ -29,6 +29,7 @@ function VisitorButton({ onVisit, disabled }) {
 
 export function Login({ children, config, onSignedIn, invite, invitedEmail = '', register, hasDraft, resetPage, signedInEmail, onReset, onVisit, visitor, onDismiss, SignupFields = slot('SignupFields') }) {
   const afterSignUp = slot('afterSignUp')
+  const RegistrationFields = slot('RegistrationFields')
   const { t, lang } = useI18n()
   const canRegister = config.registration === 'open' || (config.registration === 'invite' && !!invite)
   const [mode, setMode] = useState(resetPage && config.passwordReset ? 'reset' : register && canRegister ? 'register' : 'login')
@@ -111,9 +112,11 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
       const saving = visitor ? { saveVisitor: true } : {}
       if (mode === 'login') await post('/api/auth/login', { ...saving, email: form.email.trim(), password: form.password })
       else {
-        await post('/api/auth/register', { ...saving, email: form.email.trim(), name: form.name, password: form.password, invite: invite ?? undefined, uiLanguage: lang, ...(coded ? { code: form.code } : {}) })
+        const fields = slot('registrationFields')?.(event.currentTarget)
+        await post('/api/auth/register', { ...fields, ...saving, email: form.email.trim(), name: form.name, password: form.password, invite: invite ?? undefined, uiLanguage: lang, ...(coded ? { code: form.code } : {}) })
         afterSignUp?.({ config, invite })
       }
+      slot('clearRegistrationFields')?.()
       await onSignedIn()
     } catch (problem) {
       setError(problem.message)
@@ -172,6 +175,7 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
           <label>{t('confirmPassword')}<input type="password" autoComplete="new-password" maxLength={200} value={form.confirm} onChange={update('confirm')} required /></label>
           <div className="small muted">{t('resetWarning')}</div>
         </>}
+        {mode === 'register' && RegistrationFields && <RegistrationFields />}
         {mode === 'register' && SignupFields && <SignupFields config={config} />}
         {error && <div id="auth-error" className="error-box" role="alert">{error}</div>}
         <button className="primary wide" disabled={busy || sending}>{t(busy ? pending : title)}</button>
