@@ -24,18 +24,19 @@ export function Modal({ label, onClose, children }) {
   )
 }
 
-export function NameDialog({ label, initial = '', placeholder, action, onSave, onClose }) {
+export function NameDialog({ label, initial = '', placeholder, action, onSave, onClose, preview }) {
   const { t } = useI18n()
   const [name, setName] = useState(initial)
+  const draft = preview?.(name.trim())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(event) {
     event.preventDefault()
-    if (busy || !name.trim()) return
+    if (busy || !name.trim() || draft?.error) return
     setBusy(true)
     setError('')
     try {
-      await onSave(name.trim())
+      await onSave(draft?.path ?? name.trim())
       onClose()
     } catch (problem) {
       setError(problem.message)
@@ -46,11 +47,13 @@ export function NameDialog({ label, initial = '', placeholder, action, onSave, o
     <form className="modal name-dialog" onSubmit={submit}>
       <h3 className="serif">{label}</h3>
       <input value={name} aria-label={label} placeholder={placeholder} onFocus={event => event.target.select()}
-        onChange={event => setName(event.target.value)} disabled={busy} />
-      {error && <div role="alert" className="error-box">{error}</div>}
+        onChange={event => { setName(event.target.value); setError('') }} disabled={busy}
+        aria-invalid={draft?.error ? true : undefined} />
+      {draft?.hint && <span role="status" className="small muted" style={{overflowWrap:'anywhere'}}>{draft.hint}</span>}
+      {(draft?.error || error) && <div role="alert" className="error-box">{draft?.error || error}</div>}
       <div className="row gap">
         <button type="button" onClick={onClose} disabled={busy}>{t('cancel')}</button>
-        <button className="primary" disabled={busy || !name.trim() || name.trim() === initial}>{busy ? t('uxSaving') : action}</button>
+        <button className="primary" disabled={busy || !!draft?.error || !name.trim() || name.trim() === initial}>{busy ? t('uxSaving') : action}</button>
       </div>
     </form>
   </Modal>

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, File, FileCode2, FileImage, FilePlus2, FolderClosed, FolderOpen, MoreHorizontal, Star, Upload } from 'lucide-react'
-import { api, del, patch, post } from '../api.js'
+import { api, del, patch } from '../api.js'
+import { newTextFile } from '@shared/project-file.js'
 import { NameDialog } from './Modal.jsx'
 import { ConfirmAction } from './ConfirmAction.jsx'
 import { useI18n } from '../i18n.js'
@@ -22,7 +23,19 @@ function buildTree(files) {
 const iconFor = path => /\.(png|jpe?g|gif|pdf|eps)$/i.test(path) ? FileImage : /\.(tex|sty|cls|bib)$/i.test(path) ? FileCode2 : File
 
 export function FileTree({ project, currentId, onOpen, canEdit, onError }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const L = (zh, en) => lang === 'zh' ? zh : en
+  function preview(input) {
+    const { path, issue } = newTextFile(input, project.files)
+    if (issue) return { error: {
+      invalid: L('请检查文件路径，例如 sections/intro.tex。文件夹之间用 / 分隔。', 'Check the path. Separate folders with / as in sections/intro.tex.'),
+      upload: L('图片、PDF 和字体请用「上传」添加。', 'Use Upload to add images, PDFs or fonts.'),
+      unsupported: L('不支持此后缀。可使用 .tex、.bib、.sty 或 .txt 等文本格式。', 'Unsupported extension. Use a text format such as .tex, .bib, .sty or .txt.'),
+      duplicate: L('同名文件已存在。请打开已有文件或换个名称。', 'That file already exists. Open it or choose another name.'),
+      conflict: L('文件与文件夹不能同名，请更改路径。', 'A file and a folder cannot share a name. Change the path.'),
+    }[issue] }
+    return { path, hint: path ? L('将创建 ', 'Creating ') + path : L('省略后缀时会补上 .tex。', 'Leave off the extension to use .tex.') }
+  }
   const tree = useMemo(() => buildTree(project.files), [project.files])
   const [collapsed, setCollapsed] = useState({})
   const [dialog, setDialog] = useState(null)
@@ -98,10 +111,12 @@ export function FileTree({ project, currentId, onOpen, canEdit, onError }) {
       {dialog?.type === 'delete' && <ConfirmAction title={t('delete') + ' · ' + dialog.file.path} action={t('delete')}
         onConfirm={() => del(`/api/projects/${project.id}/files/${dialog.file.id}`)} onClose={() => setDialog(null)} />}
       {dialog && dialog.type !== 'delete' && <NameDialog label={t(dialog.type)} initial={dialog.file?.path} placeholder="sections/new.tex"
+        preview={dialog.file ? undefined : preview}
         action={t(dialog.file ? 'rename' : 'create')} onClose={() => setDialog(null)}
         onSave={async path => {
           if (dialog.file) return patch(`/api/projects/${project.id}/files/${dialog.file.id}`, { path })
-          const created = await post(`/api/projects/${project.id}/files`, { path, content: '' })
+          // 预览后协作者仍可能先创建同名文件，交给服务器再次检查。
+          const created = await api('POST', `/api/projects/${project.id}/files`, { path, content: '' }, { headers: { 'If-None-Match': '*' } })
           onOpen({ id: created.id, path, type: 'text' })
         }} />}
       {dragging && <div className="drop-hint small">{t('dropHere')}</div>}

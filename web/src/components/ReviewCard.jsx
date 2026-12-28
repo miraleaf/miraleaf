@@ -3,30 +3,8 @@ import { Fragment, useState } from 'react'
 import { AlertTriangle, Check, FileText, MessageSquare, X } from 'lucide-react'
 import { post } from '../api.js'
 import { useI18n } from '../i18n.js'
-import { wordChanges } from '../../../shared/align.js'
+import { DiffSide } from './DiffSide.jsx'
 import { reviewParts } from '../../../shared/hunks.js'
-
-/**
- * One side of a hunk with the words that differ marked. Lines that were rewritten
- * beyond recognition are shown whole: marking nearly every word helps nobody.
- */
-function Side({ text, other, className }) {
-  if (!text) return null
-  const changes = other ? wordChanges(text, other).filter(change => change.end > change.start) : []
-  const marked = changes.reduce((sum, change) => sum + change.end - change.start, 0)
-  // Nothing of this side differs (the other only adds or only drops words): show it as it is.
-  if (other && !changes.length) return <div className={className}>{text}</div>
-  if (!changes.length || marked > text.length * 0.7) return <div className={`${className} whole`}>{text}</div>
-  const parts = []
-  let at = 0
-  for (const [index, change] of changes.entries()) {
-    if (change.start > at) parts.push(text.slice(at, change.start))
-    parts.push(<span key={index} className="w">{text.slice(change.start, change.end)}</span>)
-    at = change.end
-  }
-  if (at < text.length) parts.push(text.slice(at))
-  return <div className={className}>{parts}</div>
-}
 
 function Context({ lines }) {
   if (!lines.length) return null
@@ -102,8 +80,8 @@ export function ReviewCard({ projectId, proposal, canEdit, onJump, onShowComment
             {reviewParts(hunk).map((part, partIndex) => (
               <Fragment key={partIndex}>
                 <Context lines={part.before} />
-                <Side className="del" text={part.removed.join('\n')} other={part.added.join('\n')} />
-                <Side className="add" text={part.added.join('\n')} other={part.removed.join('\n')} />
+                <DiffSide className="del" text={part.removed.join('\n')} other={part.added.join('\n')} />
+                <DiffSide className="add" text={part.added.join('\n')} other={part.removed.join('\n')} />
                 <Context lines={part.after} />
               </Fragment>
             ))}

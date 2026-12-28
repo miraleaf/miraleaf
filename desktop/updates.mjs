@@ -1,4 +1,5 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { desktopNotes } from '../shared/desktop-notes.js'
 
 // Only reopen a workspace on the same server, once, on the expected version.
 // Never save a token, query string, fragment or path supplied by the renderer.
@@ -36,15 +37,18 @@ export function createDesktopUpdates(autoUpdater, notify) {
 
   let state = { phase: 'idle' }
   let checking = false
-  const set = (phase, version = state.version) => {
-    state = phase === 'idle' ? { phase } : { phase, version }
+  const set = (phase, release = state) => {
+    const { version, releaseNotes } = release
+    state = phase === 'idle' ? { phase } : { phase, version, ...(releaseNotes && { releaseNotes }) }
     notify(state)
   }
   function failed() {
     if (state.phase !== 'idle' && state.phase !== 'failed') set('failed')
   }
   autoUpdater.on('error', failed)
-  autoUpdater.on('update-downloaded', ({ version }) => set('ready', version))
+  autoUpdater.on('update-downloaded', ({ version, releaseNotes }) => {
+    set('ready', { version, releaseNotes: desktopNotes(releaseNotes, version) })
+  })
 
   async function check() {
     if (checking || !['idle', 'failed'].includes(state.phase)) return

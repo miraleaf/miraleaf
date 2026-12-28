@@ -5,6 +5,35 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createDesktopUpdates, rememberWorkspace, resumeWorkspace } from '../desktop/updates.mjs'
+import { releaseNotes } from '../desktop/scripts/release-notes.mjs'
+import { desktopNotes } from '../shared/desktop-notes.js'
+
+test('the current desktop release has bilingual advice and changes for both update channels', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url)))
+  const notes = releaseNotes(version)
+  assert.equal(notes?.version, version)
+  for (const lang of ['en', 'zh']) {
+    assert.ok(notes[lang]?.advice)
+    assert.ok(notes[lang].items.length)
+  }
+  assert.deepEqual(desktopNotes(JSON.stringify(notes), version), notes)
+  assert.deepEqual(desktopNotes(notes, version), notes)
+})
+
+test('desktop changelog entries match an exact version and stop at the next product', () => {
+  const log = [
+    '## Desktop v1.2.30 · 2026-08-01', '- Later',
+    '## Community edition v1.2.3 · 2026-07-01', '- Server only',
+    '## Desktop v1.2.3 · 2026-07-01', 'For readers.', '- Fixed **page**', '  selection.', '### 中文',
+    '建议读者升级。', '- 修复了[选页](https://example.org/)。', '### Downloads', 'Packaging information',
+    '## Desktop v1.2.2 · 2026-06-01', '- Older',
+  ].join('\r\n')
+  assert.deepEqual(releaseNotes('1.2.3', log), {
+    version: '1.2.3', en: { advice: 'For readers.', items: ['Fixed page selection.'] },
+    zh: { advice: '建议读者升级。', items: ['修复了选页。'] },
+  })
+  assert.equal(releaseNotes('1.2.1', log), null)
+})
 
 test('resume the last project only once, without its query or fragment, only on the expected server and version', t => {
   const dir = mkdtempSync(path.join(tmpdir(), 'desktop-update-'))
@@ -31,6 +60,22 @@ function setup() {
   const updates = createDesktopUpdates(updater, state => changes.push(state))
   return { updates, updater, changes, installs }
 }
+
+test('only bounded notes for the downloaded version reach windows, including after a failed restart', () => {
+  const { updater, updates, changes } = setup()
+  const notes = { version: '2.7.0', zh: { advice: '建议升级。', items: ['修复预览。'] } }
+  updater.emit('update-downloaded', { version: notes.version, downloadedFile: '/private/file',
+    releaseNotes: JSON.stringify({ ...notes, url: 'https://example.org/' }) })
+  assert.deepEqual(changes.at(-1), { phase: 'ready', version: notes.version, releaseNotes: notes })
+  updates.restart()
+  updater.emit('error', new Error('not installed'))
+  assert.deepEqual(updates.status(), { phase: 'failed', version: notes.version, releaseNotes: notes })
+  for (const releaseNotes of [JSON.stringify(notes), '{oops', '', undefined,
+    { version: '2.7.1', en: { items: ['a'.repeat(501)] } }, { version: '2.7.1', zh: { items: [{}] } }]) {
+    updater.emit('update-downloaded', { version: '2.7.1', releaseNotes })
+    assert.deepEqual(updates.status(), { phase: 'ready', version: '2.7.1' })
+  }
+})
 
 test('silent check and download, a single manual restart only after the download is verified', async () => {
   const { updater, updates, changes, installs } = setup()

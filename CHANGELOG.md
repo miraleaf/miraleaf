@@ -1,5 +1,31 @@
 # Miraleaf release notes
 
+## Community edition v0.4.0 · 2026-12-28
+
+- Inspect individual changes and preview or restore saved versions from project history. Earlier text versions share storage through reverse deltas.
+- Keep signed-in sessions active during foreground use. Reconnect collaborative documents after interruptions and choose the right file when opening a project.
+- Show account and project MCP clients the guides available to their connection.
+
+**Before upgrading, [back up the data directory](docs/SELF_HOSTING.md#backups-and-upgrades).** This release converts saved versions in place. To return to an earlier server, restore the matching pre-upgrade backup.
+
+## Desktop v0.1.9 · 2026-12-28
+
+Update if you use Miraleaf regularly or start the app before your network is ready. For session renewal and project history, update self-hosted servers to v0.4.0 as well.
+
+- The app retries startup when the server is briefly unavailable. Active sessions can renew without signing in again.
+- Review release notes before restarting and return to your project after the update.
+
+### 中文
+
+如果你经常使用 Miraleaf，或开机时网络尚未就绪，建议升级。自托管用户请同时将服务端更新至 v0.4.0，以使用登录续期和项目历史功能。
+
+- 启动时若暂时无法连接服务器，应用会自动重试。日常使用时可自动续期登录状态。
+- 重启前可查看更新说明，升级完成后可返回之前打开的项目。
+
+### Downloads
+
+Installers and signed update manifests are available for macOS, Windows and Linux on x64 and Arm64.
+
 ## Community edition v0.3.0 · 2026-12-27
 
 - Link a public or private GitHub repository to a paper project. Grant read access separately to selected agent connections. Revoke access in Miraleaf at any time.
@@ -10,13 +36,35 @@ Back up the [server data](docs/SELF_HOSTING.md#backups-and-upgrades) before upgr
 
 ## Desktop v0.1.8 · 2026-12-27
 
-- The desktop bundle includes the updated shared links. Update the server to v0.3.0 for GitHub repository access and the latest collaboration interface.
-- Installers and signed update manifests are available for macOS, Windows and Linux on x64 and Arm64.
+Update if shared links open in the wrong language. If you self-host, update your server to v0.3.0 as well.
+
+- The desktop app includes the updated links for invitations and subscription previews. They open in the language selected when sharing.
+- On server v0.3.0, collaborator avatars stay visible beside the language switch. You can also link GitHub repositories to projects.
+
+### 中文
+
+如果分享链接打开后语言不对，建议升级。自托管用户还需将服务器更新至 v0.3.0。
+
+- 桌面端已更新分享链接，邀请页和订阅预览会按分享时选定的语言打开。
+- 服务器升级后，语言切换按钮不再遮挡协作者头像。写作项目还可以关联 GitHub 仓库。
+
+### Downloads
+
+Installers and signed update manifests are available for macOS, Windows and Linux on x64 and Arm64.
 
 ## Desktop v0.1.5 · 2026-12-16
 
+If figures fail to preview in papers that use custom fonts, this update is for you.
+
 - Local figure previews now work in papers that load `fontspec` or `unicode-math`. The preview renderer omits incompatible font setup while keeping TikZ and drawing commands. Full-paper compilation still uses the original document and engine.
 - The desktop app refreshes cached figure previews after the update. Existing server and TeX settings stay in place.
+
+### 中文
+
+如果使用自定义字体的论文无法预览插图，建议升级。
+
+- 修复了加载 `fontspec` 或 `unicode-math` 后本地插图预览失败的问题。整篇论文仍使用原文档和原编译引擎。
+- 升级后会刷新插图预览缓存，保留原有服务器和 TeX 设置。
 
 ## Community edition v0.2.0 · 2026-12-16
 

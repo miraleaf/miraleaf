@@ -7,7 +7,7 @@ import '@fontsource-variable/instrument-sans'
 import '@fontsource/instrument-serif'
 import 'katex/dist/katex.min.css'
 import './styles.css'
-import { get, post, setCsrf, watchAccount } from './api.js'
+import { get, notifySignedIn, post, serverOffline, setCsrf, watchAccount } from './api.js'
 import { loadPlugins, slot } from './plugins.js'
 import { I18n, initialLang, translator } from './i18n.js'
 import { explicitLanguage, isActivityPage, isAuthPage, isPublicPage, canonicalPath, publicLanguage, publicPages, shareImage } from '@shared/public-pages.js'
@@ -40,12 +40,40 @@ function App({ initial = null, failed = false }) {
   const [path, setPath] = useState(location.pathname)
   // Never persist the sample or send its contents during sign-up. Only "Save as a project" uploads it.
   const demoDraft = useRef(null)
-  const [startupFailed, setStartupFailed] = useState(failed)
+  const [startupFailures, setStartupFailures] = useState(failed ? 1 : 0)
+  const connecting = useRef(false)
   const activity = isActivityPage(path)
   const sharedFeed=path.match(/^\/s\/([\w-]{32})(\/join)?\/?$/)
   const invitation = path.match(/^\/invite\/([^/]+)\/?$/)
   const [me, setMe] = useState(initial ? null : undefined)
   const visitor = me?.user?.visitor
+  // 只在打开工作台、回到前台或实际操作时续期。后台轮询、心跳不算使用。
+  useEffect(() => {
+    if (!me?.user || me.user.visitor || !Number.isFinite(me.renewInMs)) return
+    let next = Date.now() + me.renewInMs
+    let active = true
+    async function renew() {
+      if (!active || document.hidden || Date.now() < next || serverOffline()) return
+      next = Infinity
+      try {
+        const result = await post('/api/auth/renew', {})
+        if (Number.isFinite(result.renewInMs)) next = Date.now() + Math.max(60_000, result.renewInMs)
+      } catch (error) {
+        // 网络短暂不可用时保留会话，等下次操作再试。
+        if (error.status !== 401 && error.status !== 403) next = Date.now() + 60_000
+      }
+    }
+    const timer = setTimeout(renew, 0)
+    const events = ['visibilitychange', 'keydown', 'pointerdown', 'wheel']
+    for (const name of events) document.addEventListener(name, renew, { passive: true })
+    window.addEventListener('focus', renew)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      for (const name of events) document.removeEventListener(name, renew)
+      window.removeEventListener('focus', renew)
+    }
+  }, [me])
   const [showVisitorHint, setShowVisitorHint] = useState(false)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
@@ -118,6 +146,7 @@ function App({ initial = null, failed = false }) {
 
   const refresh = useCallback(async (fromVisitor = null) => {
     const data = await get('/api/me')
+    if (!data || typeof data !== 'object' || !Object.hasOwn(data, 'user')) throw new Error('Invalid session response')
     setCsrf(data.csrf)
     setVisitorMode(Boolean(data.user?.visitor))
     if (fromVisitor && data.user && !data.user.visitor) {
@@ -137,10 +166,27 @@ function App({ initial = null, failed = false }) {
     return data.user
   }, [])
 
-  const connect = useCallback(() => {
-    setStartupFailed(false)
-    Promise.all([get('/api/config').then(loadPlugins).then(setConfig), refresh()]).catch(() => setStartupFailed(true))
+  const connect = useCallback(async () => {
+    if (connecting.current) return
+    connecting.current = true
+    try {
+      await Promise.all([get('/api/config').then(loadPlugins).then(setConfig), refresh()])
+      setStartupFailures(0)
+    } catch { setStartupFailures(count => count + 1) }
+    finally { connecting.current = false }
   }, [refresh])
+  useEffect(() => {
+    if (!startupFailures) return
+    const retry = () => { if (!document.hidden && !serverOffline()) void connect() }
+    const timer = setTimeout(retry, Math.min(30_000, 1000 * 2 ** (startupFailures - 1)))
+    window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', retry)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', retry)
+      document.removeEventListener('visibilitychange', retry)
+    }
+  }, [startupFailures, connect])
   useEffect(() => {
     const onPop = () => {
       setShowVisitorHint(false)
@@ -171,7 +217,7 @@ function App({ initial = null, failed = false }) {
     const changed = ({ data }) => {
       if (data === 'signOut') location.replace('/')
       else if (data === 'signIn') location.reload()
-      else if (data === 'password') refresh().catch(() => setStartupFailed(true))
+      else if (data === 'password') refresh().catch(() => setStartupFailures(1))
     }
     desktopSession.addEventListener('message', changed)
     return () => desktopSession.removeEventListener('message', changed)
@@ -182,6 +228,7 @@ function App({ initial = null, failed = false }) {
     setConfig(current => current?.mail && !current.signupCode ? { ...current, signupCode: true } : current)
     const user = await refresh(visitor ? me.user.id : null)
     desktopSession?.postMessage('signIn')
+    if (!desktopSession) notifySignedIn()
     if (visitor) visitorSessionChanged()
     if (authPage(location.pathname)) { history.replaceState(null, '', '/'); setPath('/') }
     return user
@@ -211,7 +258,7 @@ function App({ initial = null, failed = false }) {
   const onVisit = config?.visitors && !hasDesktop && !me ? enterVisitor : undefined
   const needsAccount = visitor && (authPage(path) || /^\/(account|subscriptions|oauth\/authorize|library\/connect)(\/|$)/.test(path))
   let page
-  if (startupFailed) page = <div className="center-page"><div className="error-box" role="alert">{t('uxStartup')} <button onClick={connect}>{t('uxRetry')}</button></div></div>
+  if (startupFailures) page = <div className="center-page"><div className="error-box" role="alert">{t('uxStartup')} <button onClick={connect}>{t('uxRetry')}</button></div></div>
   else if (me === undefined || !config) page = <div className="splash"><span className="brand-mark" /></div>
   // Help is readable signed out: someone setting an agent up may be at a terminal, not in the app.
   else if (activity) page = <SharedSubscription key={lang} activity initialData={initial?.feed} token={config.activity?.token} me={visitor ? null : me} visitor={visitor} config={config} onSignedIn={signedIn}/>
@@ -258,7 +305,7 @@ async function start() {
     // 请求期间保留服务端页面，不让加载图标替换首屏。
     try {
       const [config, session] = await Promise.all([get('/api/config').then(loadPlugins), get('/api/me')])
-      if (!session.user) {
+      if (session?.user === null) {
         setVisitorMode(false)
         const initial = { ...JSON.parse(snapshot.textContent), config }
         hydrateRoot(root, <StrictMode><App initial={initial} /></StrictMode>)

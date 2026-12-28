@@ -108,7 +108,11 @@ test('expiration revokes access before collection, clearing only visitor-owned d
   const socket = new WebSocket(app.base.replace('http', 'ws') + '/collab/' + file.id, { headers: { cookie: v.cookie } })
   await once(socket, 'open')
   const closed = once(socket, 'close')
+  // 文本版本复用当前文档。单独上传附件验证访客过期后能回收二进制数据。
+  assert.equal((await v.call('POST', '/api/projects/' + project + '/files?path=leaf.png',
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), { 'content-type': 'application/octet-stream' })).status, 201)
   await v.post('/api/projects/' + project + '/versions', { label: 'First' })
+  assert.ok(app.sql.get('SELECT 1 FROM version_nodes WHERE project_id=?', project))
   assert.ok(app.sql.get('SELECT 1 FROM blobs'))
   app.sql.run('UPDATE visitors SET expires=? WHERE user_id=?', Date.now() - 1, guest.id)
   assert.equal((await v.get('/api/me')).data.user, null)
@@ -122,6 +126,7 @@ test('expiration revokes access before collection, clearing only visitor-owned d
   assert.equal(app.sql.get('SELECT * FROM library_items WHERE id=?', item.id), undefined)
   assert.equal(app.sql.get('SELECT * FROM files WHERE id=?', file.id), undefined)
   assert.equal(app.sql.get('SELECT * FROM versions WHERE project_id=?', project), undefined)
+  assert.equal(app.sql.get('SELECT * FROM version_nodes WHERE project_id=?', project), undefined)
   assert.ok(app.blobs.collect() > 0)
   assert.equal((await owner.get('/api/me')).data.user.id, kept.id)
   assert.equal((await owner.post('/api/auth/logout')).status, 200)

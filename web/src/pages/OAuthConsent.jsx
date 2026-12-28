@@ -51,6 +51,8 @@ export function OAuthConsent() {
                 </select>
               </label>
             )}
+            {!info.project && !projectId && scope === 'agent' &&
+              <p className="small">{t('oauthAccountStart')}</p>}
             <p className="small muted" title={info.redirect}>{t('oauthReturns')} {info.redirect}</p>
             <div className="row gap">
               <button className="primary" disabled={busy || (scope === 'full' && !info.project && !projectId)} onClick={() => answer(true)}><Check size={14} />{t('oauthAllow')}</button>

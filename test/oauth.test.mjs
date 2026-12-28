@@ -128,6 +128,42 @@ test('OAuth: discovery, registration, consent, token — as an MCP client and as
     await alice.del(`/api/tokens/${listed.id}`)
     assert.equal((await fetch(`${app.base}/api/sdk`, { headers: { authorization: `Bearer ${auth.kept.tokens.access_token}` } })).status, 401)
   }
+  await t.test('账号级 MCP 只提供可执行的引导，能直接列出文献集和订阅', async () => {
+    const url = new URL('/api/sdk/mcp', app.base)
+    const auth = provider('https://example.test/mcp/callback', target => approve(target))
+    const mcp = new Client({ name: 'account-probe', version: '1.0' })
+    const open = () => new StreamableHTTPClientTransport(url, { authProvider: auth })
+    await assert.rejects(mcp.connect(open()), error => error instanceof UnauthorizedError)
+    const authorized = open()
+    await authorized.finishAuth(auth.kept.code)
+    await mcp.connect(authorized)
+    try {
+      const tools = new Set((await mcp.listTools()).tools.map(tool => tool.name))
+      assert.ok(!tools.has('project_overview') && tools.has('library_collections') && tools.has('subscription_list'))
+      const prompts = (await mcp.listPrompts()).prompts.map(entry => entry.name)
+      const resource = (await mcp.readResource({uri:'miraleaf://guide'})).contents[0].text
+      const index = (await mcp.callTool({ name:'guide', arguments:{} })).content[0].text
+      assert.equal(index, resource)
+      for (const text of [mcp.getInstructions(), resource]) {
+        assert.match(text, /subscription_list/)
+        assert.match(text, /library_collections/)
+        assert.doesNotMatch(text, /project_overview|propose_edit|read_file|compile_project/)
+      }
+      assert.deepEqual(prompts, ['library','read','subscriptions'])
+      for (const topic of prompts) {
+        const guide = await mcp.callTool({name:'guide', arguments:{topic}})
+        assert.equal(guide.isError, false)
+        assert.doesNotMatch(guide.content[0].text,/project_overview|propose_edit|read_file|compile_project/)
+        for (const name of guide.content[0].text.match(/\b[a-z]+_\w+\b/g) ?? []) {
+          assert.ok(tools.has(name), 'Guide mentions an unavailable tool: ' + name)
+        }
+      }
+      for (const name of ['library_collections','subscription_list']) {
+        const result = await mcp.callTool({name, arguments:{}})
+        assert.equal(result.isError, false, result.content[0].text)
+      }
+    } finally { await mcp.close() }
+  })
   await t.test('an MCP client connects with nothing but the address', () => checkConnection(endpoint, approve))
   await t.test('the registry endpoint offers project tools after choosing a project at consent', () =>
     checkConnection(`${app.base}/api/sdk/mcp`, url => approve(url, { project_id: projectId })))

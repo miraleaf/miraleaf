@@ -167,16 +167,39 @@ function openMain(url = settings.serverUrl) {
   workspaces.set(contents, workspace)
   window.once('ready-to-show', () => window.show())
   lockDown(window, serverOrigin)
+  // 电脑刚启动时，网络或本机服务可能还没有就绪。只重试工作窗口的初始地址。
+  let starting = true, attempts = 0, retry
+  const retryStart = target => {
+    if (!starting || attempts >= 4 || !target || new URL(url).origin !== serverOrigin()) return false
+    if (new URL(target).href !== new URL(url).href) return false
+    clearTimeout(retry)
+    retry = setTimeout(() => {
+      if (!contents.isDestroyed() && starting && workspace.failed && new URL(url).origin === serverOrigin()) {
+        void window.loadURL(url).catch(() => {})
+      }
+    }, 1000 * 2 ** attempts++)
+    return true
+  }
   contents.on('did-start-navigation', ({ isMainFrame, isSameDocument, url }) => {
     if (!isMainFrame) return
+    clearTimeout(retry)
     if (!isSameDocument) { workspace.failed = false; writing.clear() }
     else writing.navigate(new URL(url).pathname.match(/^\/project\/([^/]+)/)?.[1])
   })
   contents.on('render-process-gone', writing.clear)
-  contents.once('destroyed', () => { workspaces.delete(contents); writing.clear() })
-  contents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
+  contents.once('destroyed', () => { clearTimeout(retry); workspaces.delete(contents); writing.clear() })
+  contents.on('did-navigate', (_event, target, status) => {
+    if (starting && [502,503,504].includes(status)) {
+      workspace.failed = true
+      if (retryStart(target)) return
+      openSettings(settings.serverUrl + ': HTTP ' + status, window)
+    }
+    starting = false
+  })
+  contents.on('did-fail-load', (event, code, description, target, isMainFrame) => {
     if (!isMainFrame || code === -3) return
     workspace.failed = true
+    if ([-7,-21,-100,-101,-102,-105,-106,-109,-118].includes(code) && retryStart(target)) return
     openSettings(settings.serverUrl + ': ' + description, window)
   })
   void window.loadURL(url).catch(() => {}) // did-fail-load 提供修改地址和重试入口
@@ -712,8 +735,14 @@ if (process.env.MIRALEAF_DESKTOP_DATA) app.setPath('userData', path.resolve(proc
 
 async function startDesktop() {
   loadSettings()
-  session.defaultSession.cookies.on('changed', (_event, cookie) => {
-    if (['miraleaf_session', 'superleaf_session'].includes(cookie.name)) clearWriting()
+  const cookies = session.defaultSession.cookies
+  cookies.on('changed', (_event, cookie, cause) => {
+    if (!['miraleaf_session', 'superleaf_session'].includes(cookie.name)) return
+    // 覆盖时先收到旧值移除，再收到新值写入。只延长期限时保留写作会话。
+    if (cause === 'overwrite') return
+    if (!['inserted-no-change-overwrite', 'inserted-no-value-change-overwrite'].includes(cause)) clearWriting()
+    // 尽快持久化登录和退出，避免用户刚刚操作便关闭应用导致状态滞后。
+    void cookies.flushStore().catch(() => console.warn('[session] could not flush cookies'))
   })
   webdavPassword = settings.webdav ? await decrypt(settings.webdav.password) : ''
   if (process.env.MIRALEAF_SERVER) settings.serverUrl = process.env.MIRALEAF_SERVER.replace(/\/+$/, '')

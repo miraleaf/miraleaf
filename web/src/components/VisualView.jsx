@@ -54,6 +54,7 @@ export function VisualView({ projectId, project, canEdit, userId = null, user = 
     // Every source file's document; the page is drawn from them as soon as they have all synced.
     let drawn = false
     live.current = createLive({
+      projectId,
       user: user ?? (userId ? { id: userId, name: '' } : null),
       onRemote: () => engine.current?.remote(),
       onStatus: ({ synced }) => { if (synced && !drawn && live.current?.texts()) { drawn = true; loadRef.current(false).catch(() => {}) } },

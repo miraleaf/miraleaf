@@ -192,8 +192,11 @@ export function Project({ projectId, me, config }) {
   const [symbols, setSymbols] = useState(null)
   const [online, setOnline] = useState([])
   const hasLivePresence = useRef(false)
-  const [connected, setConnected] = useState(null)
-  const interrupted = useRef(false)
+  const [connection, setConnection] = useState(null)
+  const [accessIssue, setAccessIssue] = useState(null)
+  const connected = connection === null ? null : connection === 'connected'
+  const offlineNote = accessIssue ? 'uxSync_' + accessIssue.access : connection === 'restart' ? 'uxRestarting' : 'uxOffline'
+  const interrupted = useRef(null)
   useEffect(() => {
     if (!project || !['visual','source','pdf'].includes(mode)) return
     usage('writing.' + mode,'view')
@@ -338,22 +341,36 @@ export function Project({ projectId, me, config }) {
   useEffect(() => connectEvents(projectId, event => {
     switch (event.type) {
       case 'connected':
-        if (interrupted.current) { usage('system.sync'); interrupted.current = false }
-        setConnected(true)
+        if (interrupted.current) {
+          const { restart, since, access } = interrupted.current
+          interrupted.current = null
+          if (!access) usage(restart ? 'system.restart' : 'system.sync', 'ok', performance.now() - since)
+          // 补回断线期间漏掉的项目事件，保留当前编辑器和未同步的本地修改。
+          loadProject()
+          loadSymbols()
+          loadComments().catch(() => {})
+          loadProposals().catch(() => {})
+          setHistoryKey(key => key + 1)
+          setVisualKey(key => key + 1)
+          setInsightsKey(key => key + 1)
+        }
+        setAccessIssue(null)
+        setConnection('connected')
         if (latestPresence.current?.disconnected) {
           latestPresence.current = null
           loadAgent().catch(() => {})
         }
         break
       case 'disconnected':
-        interrupted.current = true
+        interrupted.current = { restart: event.restart, since: performance.now(), access: event.access }
+        setAccessIssue(event.access ? event : null)
         hasLivePresence.current = false
-        usage('system.sync','error')
-        setConnected(false)
+        if (!event.restart && !event.access) usage('system.sync','error')
+        setConnection(event.restart ? 'restart' : 'disconnected')
         latestPresence.current = { disconnected: true, participants: [], seen: null }
         setAgent(state => ({ ...state, participants: [], outside: state.outside && { seen: null } }))
         break
-      case 'files': case 'project': loadProject(); loadSymbols(); setVisualKey(key => key + 1); break
+      case 'files': case 'project': loadProject(); loadSymbols(); setVisualKey(key => key + 1); setHistoryKey(key => key + 1); break
       case 'reload': loadProject(); setEditorKey(key => key + 1); break
       // A file's text changed (someone typing in the source editor, a block saved on another Visual page or on a phone):
       // the Visual page reads the files again; it keeps what is being typed in a block (render in visual/engine.js).
@@ -365,7 +382,7 @@ export function Project({ projectId, me, config }) {
         }
         break
       case 'comments': loadComments(); break
-      case 'proposals': loadProposals(); break
+      case 'proposals': loadProposals(); setHistoryKey(key => key + 1); break
       case 'ontology': loadOntology(); break
       case 'reviews': setPausedReview(false); setInsightsKey(key => key + 1); break
       case 'insights': setInsightsKey(key => key + 1); break
@@ -399,7 +416,7 @@ export function Project({ projectId, me, config }) {
       }
       default: break
     }
-  }, windowId), [projectId, windowId])
+  }, windowId, me.user.id), [projectId, windowId, me.user.id])
 
   // Export reminders stay long enough to read, then leave on their own.
   useEffect(() => {
@@ -490,14 +507,14 @@ export function Project({ projectId, me, config }) {
       event.preventDefault()
       if (!hasDesktop && key === 's') {
         const hint = mode === 'source' ? 'suggestHint' : 'suggestTitle'
-        setNotice(t(!connected ? 'uxOffline' : !canEdit ? 'readOnly' : suggesting && mode !== 'pdf' ? hint : 'uxSync'))
+        setNotice(t(!connected ? offlineNote : !canEdit ? 'readOnly' : suggesting && mode !== 'pdf' ? hint : 'uxSync'))
         return
       }
       compile()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [connected, canEdit, mode, suggesting, t, focus])
+  }, [connected, offlineNote, canEdit, mode, suggesting, t, focus])
 
   async function forwardSearch() {
     if (!current || !pdfUrl) return
@@ -697,7 +714,7 @@ export function Project({ projectId, me, config }) {
         <button className="ghost small quick-trigger" onClick={() => setQuick(true)} aria-label={t('uxMenu')} aria-keyshortcuts="Meta+k Control+k" title={t('uxFind')}>
           <Search size={15} /><span>{t('uxMenu')}</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
-        {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : <WifiOff size={14} className="danger" aria-label={t('uxOffline')} />}
+        {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : <WifiOff size={14} className="danger" aria-label={t(offlineNote)} />}
         <div className="project-engine">{engineChoice}</div>
         {hasDesktop ? (
           <button className="compile-button" aria-label={compileLabel} disabled={compiling} onClick={() => compile('compile')} title={installing?.title || '⌘/Ctrl + S'}>
@@ -712,7 +729,13 @@ export function Project({ projectId, me, config }) {
         <button className="small share-trigger" aria-label={t('share')} onClick={visitorLogin || (() => setShare(true))}><Share2 size={14} /><span>{t('share')}</span></button>
       </header>
 
-      {connected === false && <div className="connection-note" role="status">{t('uxOffline')}</div>}
+      {connected === false && <div className="connection-note" role="status">
+        {t(offlineNote)}
+        {accessIssue && <>
+          {['login','changed'].includes(accessIssue.access) && <> <a className="link" href="/login" target="_blank" rel="noreferrer">{t('signIn')}</a></>}
+          {' '}<button type="button" className="tiny" onClick={accessIssue.resume}>{t('uxResumeSync')}</button>
+        </>}
+      </div>}
       <div className="workspace">
         <WorkspacePane compact={compact} open={!sideHidden} close={() => setSheet(null)} label={t('files')}
           className={`sidebar ${sideHidden ? 'hidden' : ''}`} width={sideWidth}>

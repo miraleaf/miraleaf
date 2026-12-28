@@ -81,7 +81,8 @@ async function buildProject(projectId, { requestId, share = false } = {}) {
     issues: result.issues.slice(0, 500).map(issue => ({ level: issue.level, file: issue.file ?? null, line: issue.line ?? null, message: String(issue.message).slice(0, 4000) })),
     log: result.log.slice(-400_000), ...(requestId ? { requestId } : {}),
   })
-  if (share && manifest.sharePdf && !manifest.pdfCurrent && result.pdfUrl && result.status !== 'failure') {
+  // 有报错的 PDF 仅供本机排查，避免覆盖成员看到的上一份完整编译稿。
+  if (share && manifest.sharePdf && !manifest.pdfCurrent && result.pdfUrl && result.status === 'success') {
     sharePdf(projectId, manifest, result).catch(error => console.warn('[pdf] not shared:', error.message))
   }
   return { ...summary, pdfUrl: result.pdfUrl, noTex: result.noTex }

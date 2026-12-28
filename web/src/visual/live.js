@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import { wsUrl } from '../api.js'
+import { attachDocument } from '../document-connections.js'
 import { tidyPeers } from '../peers.js'
 
 /**
@@ -17,7 +18,7 @@ const LOCAL = 'visual'
 const palette = ['#1f6f8b', '#b5523b', '#6a4c93', '#2f7d4f', '#c27c0e', '#a23a72', '#3d5a80', '#7a6c1f']
 const colorFor = id => palette[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length]
 
-export function createLive({ user = null, onRemote, onStatus, localFiles, onLocalChange } = {}) {
+export function createLive({ projectId, user = null, onRemote, onStatus, localFiles, onLocalChange } = {}) {
   const docs = new Map() // path → { id, doc, text, provider, synced }
   let destroyed = false
 
@@ -32,7 +33,8 @@ export function createLive({ user = null, onRemote, onStatus, localFiles, onLoca
 
   function open(path, id) {
     const doc = new Y.Doc()
-    const provider = new WebsocketProvider(wsUrl('/collab'), id, doc, { disableBc: true })
+    const provider = new WebsocketProvider(wsUrl('/collab'), id, doc, { disableBc: true, connect: false })
+    attachDocument(projectId, provider, doc)
     const entry = { id, path, doc, text: doc.getText('content'), provider, synced: false }
     provider.awareness.on('change', () => tidyPeers(provider.awareness, colorFor))
     // `synced` once the document has been filled from the server: from then on it is edited here whether or not the socket

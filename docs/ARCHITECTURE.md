@@ -12,8 +12,10 @@ Miraleaf is one Node.js process (plus DeepSeek Harness subprocesses) with an emb
  bin/server.mjs ─ lib/server.mjs (wiring)
    ├─ lib/app.mjs          Express routes, auth guards, role checks, static UI
    ├─ lib/collab.mjs       DocManager: live Y.Docs, update-log persistence, server-side edits, relative-position anchors
-   ├─ lib/blobs.mjs        content-addressed blob store (binary files, versioned text), migration, garbage collection
+   ├─ lib/blobs.mjs        content-addressed binary assets, migration, garbage collection
+   ├─ lib/versions.mjs     per-file reverse deltas shared by versions and file activities
    ├─ lib/projects.mjs     projects, files, zip, versions (snapshots), restore
+   ├─ lib/history.mjs      project activity and per-event text changes
    ├─ lib/snippets.mjs     single fragments (TikZ, plots) rendered by pdflatex for the browser-only Visual view; sandboxed, cached, rate-limited
    ├─ lib/builds.mjs       file manifest for the desktop app, per-user build reports, agent compile requests
    ├─ lib/comments.mjs     anchored comment threads
@@ -42,11 +44,19 @@ The server is one event loop, so capacity is set by how long any single operatio
 |---|---|---|
 | `files.state` + `file_updates` | a compacted Yjs state plus an append-only log of merged updates | persisting a typing pause writes the edit (bytes), not the document; the log is folded back after 200 flushes or 512 KB, when the last editor leaves, and on startup after a crash |
 | `files.hash` | SHA-256 of the current content, refreshed lazily (`settle`) when someone asks | the build manifest, version diffs and `ETag`s are metadata queries |
-| `blobs` | binary files and versioned texts, stored once per distinct content | uploads, clones and versions of the same bytes share one copy |
-| `version_files` | a version as rows of (path → hash) | a snapshot writes only the files that changed since the last one; restore and diff skip unchanged files |
+| `blobs` | current binary files, shared PDFs, marked manuscripts and open file offers | identical assets share one copy |
+| `version_files` | a manifest of paths, types, hashes, sizes and node IDs | unchanged files share a node, including across renames |
+| `version_nodes` | a reverse patch per changed file state, linked to its newer state | the current file supplies the full content for every historical read |
+| `history.diff` | two node IDs for direct text writes, or the changed lines for suggestions and individual decisions | an activity stays readable after a version expires or a suggestion is settled |
 | text and symbol caches (LRU, keyed by hash) | decoded text / labels / citation keys of files nobody has open | reads of cold files never build a retained `Y.Doc`; memory is bounded by files being edited right now |
 
-Invariants: a file that is not live has an empty log and an accurate hash; a blob is deleted only when no `files` or `version_files` row references it (hourly mark-and-sweep over the two hash indexes).
+### Reverse history
+
+Each chain follows a stable file ID. The newest node uses the live binary blob or the compacted Yjs state plus updates through `log_seq`. New typing can append to the log without changing that boundary. Compaction, binary replacement and deletion rebase just the newest patch in the same transaction as the file change. A deleted file has an empty base, so its inverse must contain all the bytes needed to bring it back. A full replacement can also cost as much as the original file.
+
+To read a version, follow `newer` to the current file and apply the patches in reverse order. Each patch copies ranges from the newer bytes and inserts lost bytes, with optional compression. Check each result against the recorded size and SHA-256. Restoring validates the target before taking the automatic backup, which can expire the oldest automatic version. When clearing an automatic save or replacing an AI checkpoint, keep nodes used by other saves and activities. Reconnect the neighbours of each discarded node.
+
+**Back up SQLite before upgrading.** Startup converts legacy ZIP archives to manifests, then walks each project's manifests from newest to oldest in a transaction. Older manifests have no file IDs, so migration matches paths. A failed conversion rolls back that project and stops startup. Garbage collection can then reclaim full blobs used only by converted versions. Older servers cannot read the converted history. To roll back, restore the matching backup.
 
 Other load shed from the event loop: zip export compresses in worker threads, presence travels inside the event instead of triggering a refetch per client, one heartbeat timer serves every WebSocket, and hashed build assets are brotli-compressed once and kept.
 
@@ -55,6 +65,14 @@ Other load shed from the event loop: zip export compresses in worker threads, pr
 An agent turn can take a minute; collaborators keep typing. A proposal stores the file text it was generated from (`base`) and the suggested text (`proposed`). Accepting hunk *i* computes `base + hunk i` and merges that change onto the *current* document with `applyLocalEdit` (from the original Harness plugin): disjoint edits are combined, an edit to the same paragraph is refused as a conflict, so nobody's newer work is overwritten. Rejecting a hunk rewrites `proposed` so the remaining hunks stay reviewable.
 
 The listing (`GET /api/projects/<id>/proposals`) carries each proposal's hunks and checks, and its two texts only while they are short (200,000 bytes together): a longer one comes with `base` and `proposed` empty and `texts: false`, and `GET …/proposals/<proposalId>` gives it whole. A file of any length is compared by its lines (long files at the lines each side has once), so the hunks of a long file are its changes, not the file. Accepting every hunk of a proposal lets the server's other requests in between two hunks; meanwhile the proposal answers 409 to anyone else who would settle or rewrite it.
+
+### Activity
+
+`GET /api/projects/<id>/history` returns summaries. The History panel passes `?versions=1` to include saved versions on their activity rows. The save transaction records the latest project activity in `versions.history_seq`. Older saves use the last activity at or before their timestamp. The panel includes the latest 200 activities and the rows needed to reach the latest 200 versions. Each saved version can be previewed through its manifest and files. Restoring a version saves a backup of the whole project first.
+
+Expanding an activity fetches `GET /api/projects/<id>/history/<seq>/diff` with the same project membership check. A suggestion records the proposed changes. Each acceptance records only the changes applied to the live text, excluding conflicts and intervening edits by collaborators. A rejection shows the proposed changes that were declined. These records stay with the project. Ordinary live typing still uses the collaboration log and version snapshots.
+
+For older entries, the server can read matching public proposal changes, saved review excerpts or an intact proposal. If it cannot identify the changes for that event, it reports them as unavailable.
 
 ## Compilation
 

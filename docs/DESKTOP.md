@@ -10,6 +10,12 @@ Miraleaf splits the work in two:
 | the DeepSeek agent | SyncTeX both ways |
 | build summaries (status, issues, log tail) | TikZ / algorithm snippets of the Visual view |
 
+## Staying signed in
+
+On the same computer, use the same OS account, desktop profile and server address. Windows in that profile share a persistent session. Closing the app or restarting the computer keeps the session. Opening the app or using it in the foreground renews the 365-day inactivity window at most once a day. Sign out before handing a shared computer to someone else.
+
+The desktop app needs to reach the server to open the workspace. It retries a short outage during startup. If a project disconnects, leave its window open while it reconnects. Pending edits stay in memory during a disconnect. After a sign-out you must return to the original account to resume those edits.
+
 ## Download
 
 Get your installer from the [Miraleaf download page](https://miraleaf.org/download/). It lists the version and SHA-256 for each build. On [GitHub Releases](https://github.com/miraleaf/miraleaf/releases), look for a tag starting with `desktop-v`. Self-hosters can set `MIRALEAF_DESKTOP_DOWNLOAD_URL` to choose where the download button leads.
@@ -37,7 +43,7 @@ Windows share the server, signed-in account, local PDF library and TeX installat
 
 ## Restart to update
 
-Release builds check for updates on launch and every four hours. Downloads run in the background. Once the update is ready, **Restart to update** appears in the toolbar. Hover for the version number. You can keep working for as long as you like. An ordinary quit does not request installation.
+Release builds check for updates on launch and every four hours. Downloads run in the background. Once the update is ready, **Restart to update** appears in the toolbar. Hover to see the version and who would benefit from updating. Select the arrow beside the button to read the fixes. Press Escape or click outside to close the list and keep working. An ordinary quit does not request installation.
 
 Click the button to install and reopen Miraleaf. Wait for project sync and compilation to finish first. If you have an unsaved library, subscription or writing draft, you can cancel the restart to save it. Restart closes all windows. After the upgrade, the app reopens only the workspace that requested the restart on the same server. It does not restore unsent messages or selections.
 
@@ -136,10 +142,14 @@ The desktop workflow builds and tests Linux AppImages on Ubuntu x64 and ARM64. P
 
 The update feed is built into release packages independently of the server chosen at sign-in. The default is `https://miraleaf.org/download/` in `desktop/scripts/build-config.mjs`. Local builds without an update signing key skip update checks. A downstream distributor should change the feed address and use its own release key.
 
+Write the update once in [CHANGELOG.md](../CHANGELOG.md) under `## Desktop v<version> · YYYY-MM-DD`, using the version in `desktop/package.json`. Start with one sentence about who should update and any server requirements. Follow it with a short `- ` list of symptoms and fixes. Repeat under `### 中文`. Put packaging details under a separate heading such as `### Downloads`. Run `node --test test/desktop-updates.test.mjs` from the repository root to check both languages.
+
+The build and download page publisher extract that exact version automatically. Use the same changelog for both. Clients that only report the version can read matching notes from the server's download mirror. The notes are display-only plain text. Missing or mismatched notes leave the update action available.
+
 1. Generate an Ed25519 key once with `npm run update:key -- --out /secure/path/outside/the/repository.pem` from `desktop/`. Back it up securely. Use the same private PEM file for every release on a channel. Point `ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE` at it for local builds. For the release workflow, store its single-line base64 encoding in the GitHub Actions secret `ELECTRON_BUILDER_UPDATE_SIGN_KEY`. Only the public key travels with the app.
    For local signing, set the Actions variable `MIRALEAF_UPDATE_PUBLIC_KEY` to the public PEM instead of sending the private key to CI. The workflow embeds it in the applications and stages unsigned manifests. Verify the installers, then use `npm run update:sign -- <manifest> --rehash` with the matching private key locally for each platform. Replace the draft manifests with their signed copies before publishing.
 2. Increment the desktop version and build the installers. Builds with a private key sign the update manifests directly. Include the Windows installers and `latest.yml`, the AppImages and `latest-linux.yml` / `latest-linux-arm64.yml`, and both macOS installer images and ZIPs with `latest-mac.yml`. Preserve the exact filenames, including `x86_64` on Linux. The ZIPs must contain the final Developer ID signed and notarized apps. If Xcode changes the apps after packaging, recreate the ZIPs with `ditto -c -k --keepParent` and run `npm run update:sign -- dist/latest-mac.yml --rehash` with the release key and final files in place.
-3. Attach the files to the same desktop release, including both Linux manifests alongside the AppImages. Check the signed manifests and file URLs on the public mirror, then test the upgrade from the previous signed release on each platform. The existing `manifest.json` is for manual downloads only.
+3. Attach the files to the same desktop release, including both Linux manifests alongside the AppImages. Check the signed manifests and file URLs on the public mirror, then test the upgrade from the previous signed release on each platform. The existing `manifest.json` supplies manual downloads and release notes. Automatic installation uses the platform update manifests.
 
 ## Upgrading from Superleaf
 

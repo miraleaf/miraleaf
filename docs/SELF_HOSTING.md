@@ -75,6 +75,12 @@ sudo cp deploy/miraleaf.service /etc/systemd/system/ && sudo systemctl enable --
 - Invitations by mail: with the same SMTP server, a project's owner can send an invitation to an address from the *Share* dialog (beside *Create invite link*, which stays). The message is HTML with a plain-text copy and no images, in the inviter's interface language, and replies go to the inviter. Its link is mailed only, never shown to the owner, so signing up from it with that address needs no code; the open invitations list where each one went, and mailing the same address again ends the earlier link. Sharing a library collection with someone also tells them by mail. One person mails at most 30 invitations a day, and the same address about the same project or collection once a minute (lib/invite-mail.mjs, `invites.email`). Without an SMTP server only the link is offered.
 - From the shell, `node bin/miraleaf.mjs user --email you@lab.org --password '…'` creates a user or resets an existing password. Add `--admin` only to grant administrator access. Use 8–200 characters.
 
+### Account sessions
+
+The desktop app renews its session after foreground use with a 365-day inactivity window. A browser session has a 90-day inactivity window and ends at most 365 days after sign-in. The client checks at startup and on foreground activity. The server advances the expiration at most once per day. Older valid sessions adopt the new policy on their first renewal. An expired session requires sign-in.
+
+The renewal endpoint accepts a signed-in account cookie with its CSRF header. API tokens, visitors, background polling and collaboration heartbeats do not renew a session. The native iOS app keeps its fixed 30-day lifetime. Session storage and revocation use the same SQLite database as sign-in.
+
 ### Password recovery
 
 With SMTP configured, choose *Forgot password?* on the sign-in screen. Use the exact email address on the account, including any `+tag`. Recovery works even when registration is closed. Only enabled password accounts marked as verified receive mail. The first account, accounts created by the administrator and accounts migrated from before email verification count as verified. Check these addresses before enabling SMTP. For accounts registered without verification, or on a server without SMTP, an administrator can reset the password from the shell after checking identity.
@@ -92,6 +98,8 @@ sqlite3 data/miraleaf.sqlite ".backup 'backup-$(date +%F).sqlite'"
 ```
 
 or stop the service and copy the directory. Upgrades: `git pull && docker compose up -d --build` (schema changes are applied on start).
+
+**Keep a backup from before the first upgrade to [reverse history](ARCHITECTURE.md#reverse-history).** Startup converts saved versions in place and reclaims redundant full copies. An older server needs the pre-upgrade backup to read those versions. Installations that still use `superleaf.sqlite` should back up that file.
 
 ## Security notes
 

@@ -10,6 +10,7 @@ import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
 import { post, wsUrl } from '../api.js'
+import { attachDocument } from '../document-connections.js'
 import { useI18n } from '../i18n.js'
 import { tidyPeers } from '../peers.js'
 import { wordChanges } from '@shared/align.js'
@@ -133,7 +134,8 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
 
   useEffect(() => {
     const doc = new Y.Doc()
-    const provider = new WebsocketProvider(wsUrl('/collab'), fileId, doc, { disableBc: true })
+    const provider = new WebsocketProvider(wsUrl('/collab'), fileId, doc, { disableBc: true, connect: false })
+    attachDocument(projectId, provider, doc)
     const ytext = doc.getText('content')
     const undoManager = new Y.UndoManager(ytext)
     provider.awareness.setLocalStateField('user', { name: user.name, id: user.id, color: colorFor(user.id), colorLight: `${colorFor(user.id)}33` })

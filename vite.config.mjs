@@ -95,6 +95,13 @@ const publicRenderer = {
         rolldownOptions: { output: { entryFileNames: 'first-paint.mjs' } },
       },
     })
+    // 私有界面分块与首屏渲染器一起存放，静态文件服务不能直接返回这些文件。
+    const assets = new URL('./dist/assets/', import.meta.url)
+    for (const file of fs.readdirSync(assets)) {
+      if (/\.private-[\w-]+\.(?:js|css)$/.test(file)) {
+        fs.renameSync(new URL(file, assets), new URL('../.server/' + file, assets))
+      }
+    }
   },
 }
 

@@ -110,10 +110,41 @@ dialog.modal-backdrop::backdrop { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .workspace .sidebar, .workspace .drawer, button, .button { transition: none; }
 }
-.workspace .event { overflow-wrap: anywhere; padding-block: 7px; }
+.workspace .event { overflow-wrap: anywhere; padding: 3px 0; line-height: 1.5; container-type: inline-size; }
+.activity-line { display: flex; align-items: center; gap: 6px; }
+.activity-summary { padding: 5px 4px 5px 24px; }
+.workspace .activity-toggle { width: 100%; padding: 5px 4px; font: inherit; white-space: normal; text-align: left; border: 0; }
+.activity-toggle > svg { flex: none; color: var(--ink-3); }
+.activity-toggle[aria-expanded=true] > svg { transform: rotate(90deg); color: var(--leaf); }
+.activity-diff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 1px 4px 8px 24px; }
+.activity-change { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.activity-location { background: var(--paper); padding: 4px 8px; font-size: 11px; color: var(--ink-2); }
+.activity-location .grow { font-family: var(--mono); }
+.activity-change .hunk-body, .version-changes .hunk-body { max-height: min(42vh, 400px); overflow: auto; }
+.activity-change .hunk-body div { padding: 4px 9px 4px 22px; text-indent: -14px; }
 .version-changes .change { cursor: auto; overflow-wrap: anywhere; }
 .version-changes .change button { white-space: normal; text-align: left; }
-.version-title { width: 100%; padding: 4px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.activity-version { margin: 0 0 4px 24px; color: var(--leaf); font-size: 11.5px; font-weight: 550; }
+.activity-line time { white-space: nowrap; font-weight: 400; }
+.activity-version > svg { flex: none; margin-left: 4px; }
+.activity-version select { min-width: 0; max-width: 100%; color: inherit; font: inherit; padding: 2px 4px; background: var(--paper); text-overflow: ellipsis; }
+.version-tools { flex: none; gap: 4px; padding-right: 2px; }
+.version-tools .tiny { font-size: 11.5px; font-weight: 550; min-height: 28px; padding: 4px 7px; gap: 4px; }
+.version-tools button[aria-expanded] { color: var(--leaf); border-color: transparent; background: var(--leaf-soft); }
+.version-tools button[aria-expanded=true] { color: white; background: var(--leaf); }
+.version-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; border: 1px solid var(--line); border-radius: 8px; margin: 5px 2px 8px; padding: 10px; }
+.version-preview .strong .muted { display: block; font-weight: 400; }
+.version-preview img { max-width: 100%; max-height: 30vh; justify-self: center; }
+.version-preview select { min-width: 0; }
+.version-text { margin: 0; max-height: min(28vh, 280px); background: var(--paper); border-radius: 5px; padding: 8px; white-space: pre-wrap; overflow: auto; font: 11.5px/1.55 var(--mono); }
+@container (max-width: 355px) {
+  .version-tools .tiny svg { display: none; }
+  .version-tools .tiny { padding-inline: 5px; }
+}
+@media (pointer: coarse) {
+  .version-tools .tiny { min-height: 36px; }
+  .activity-version select { min-height: 32px; }
+}
 
 /* Document chrome. Focus hides mounted panes, keeping their local state. */
 .project-page.focused .workspace > :is(.rail, .sidebar, .drawer, .splitter.x) { display: none; }
