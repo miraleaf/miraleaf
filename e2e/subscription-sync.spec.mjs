@@ -84,21 +84,26 @@ test('subscription refresh shows a quiet offline status and reconnects', async (
 
     // 系统仍显示联网时，请求也可能无法到达服务器。
     const endpoint = app.base + '/api/subscriptions'
-    // 重连或轮询也会刷新订阅。保持故障直至点击，避免后台请求提前移除重试按钮。
-    await page.route(endpoint, async route => {
-      const clicked = await page.evaluate(() => window.subscriptionRetryClicked)
-      return clicked ? route.continue() : route.abort('failed')
-    })
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    // 断网和恢复都在浏览器内同步生效，避免撤销路由时仍有轮询请求正在被处理。
+    await page.evaluate(endpoint => {
+      const original = window.fetch
+      window.fetch = (input, options) => {
+        const url = input instanceof Request ? input.url : new URL(input, location.href).href
+        return url === endpoint ? Promise.reject(new TypeError('Failed to fetch')) : original(input, options)
+      }
+      document.addEventListener('click', function restore(event) {
+        if (!event.target.closest('.sub-offline button')) return
+        window.fetch = original
+        document.removeEventListener('click', restore, true)
+      }, true)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, endpoint)
     const retry = page.locator('.sub-offline button')
     await expect(retry).toBeVisible()
-    await retry.evaluate(button => button.addEventListener('click', () => {
-      window.subscriptionRetryClicked = true
-    }, { once: true, capture: true }))
+    await expect(page.getByText('Failed to fetch')).toHaveCount(0)
     const retried = page.waitForResponse(r => r.url() === endpoint && r.ok())
     await retry.click()
     await retried
-    await page.unroute(endpoint)
     await expect(page.locator('.sub-offline')).toHaveCount(0)
     await expect(draft).toHaveValue('山间雾气')
     await page.route(endpoint, route => route.fulfill({ status: 503, body: '维护中' }))
