@@ -1,6 +1,6 @@
 # Architecture
 
-Miraleaf is one Node.js process (plus DeepSeek Harness subprocesses) with an embedded SQLite database, and a desktop app that compiles LaTeX on each user's computer. That keeps self-hosting to a single container while leaving clear seams for scaling the hosted service.
+By default Miraleaf runs one Node.js process (plus DeepSeek Harness subprocesses) with an embedded SQLite database, and a desktop app that compiles LaTeX on each user's computer. That keeps self-hosting to a single container while leaving clear seams for scaling the hosted service.
 
 ```
  Browser (React + CodeMirror 6 + y-codemirror + pdf.js + KaTeX)
@@ -11,6 +11,8 @@ Miraleaf is one Node.js process (plus DeepSeek Harness subprocesses) with an emb
    ▼
  bin/server.mjs ─ lib/server.mjs (wiring)
    ├─ lib/app.mjs          Express routes, auth guards, role checks, static UI
+   ├─ lib/realtime.mjs     WebSocket upgrades, authorization, heartbeats and graceful shutdown
+   ├─ lib/ordinary/        replaceable JSON handlers and the resident operation bindings
    ├─ lib/collab.mjs       DocManager: live Y.Docs, update-log persistence, server-side edits, relative-position anchors
    ├─ lib/blobs.mjs        content-addressed binary assets, migration, garbage collection
    ├─ lib/versions.mjs     per-file reverse deltas shared by versions and file activities
@@ -29,6 +31,14 @@ Miraleaf is one Node.js process (plus DeepSeek Harness subprocesses) with an emb
  shared/                   pure logic shared by server, browser and desktop app (diff, hunks, token checks, LaTeX parsing)
  desktop/                  Electron app: local latexmk, PDF, SyncTeX, snippets, TeX detection / TinyTeX (DESKTOP.md)
 ```
+
+## Independent JSON API updates
+
+Self-hosting uses the same handlers in-process by default. To isolate their releases, set `MIRALEAF_API_SOCKET_DIR` on the resident service to a private, read-only directory of Unix sockets. The resident process keeps the WebSockets, Yjs documents, SQLite writer, job queues and event bus. It authenticates each request, applies CSRF and scope checks, binds resource IDs, and rechecks identity before running the one operation allowed for that request. The worker handles validation, normalization and response formatting for project lists and creation, template lists, account preferences, library and subscription JSON endpoints. No session cookies, authorization headers, data directory or network access are needed there. Treat worker code as trusted server code because it handles private request and response data.
+
+Give each release its own 16-character lowercase hexadecimal ID and directory. Start `node lib/ordinary/worker.mjs DIR/ID/api.sock ID` in the new release, with only its own socket directory writable. From the resident code version, run `node lib/ordinary/control.mjs activate DIR ID` with pointer write access under an exclusive deployment lock. The controller probes the protocol, action set and synthetic requests before atomically changing the pointer. Use `check DIR` to verify and `rollback DIR` to switch back. Keep the previous worker available, retire older workers with SIGTERM and wait for them to exit. A request stays with one worker. Connection failure before dispatch can use the embedded version. A lost reply after dispatch never triggers an automatic replay.
+
+Changes to the resident service, operation bindings, authorization, storage, protocol or real-time code require a full deployment after connections and writes have drained naturally. Never start two document owners on one writable data directory.
 
 ## Collaboration model
 
