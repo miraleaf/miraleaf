@@ -299,7 +299,11 @@ test('agent plugins: the server\'s own, the command line, import from git, and M
     assert.equal(exported.code, 0, exported.stderr)
     assert.equal(JSON.parse(exported.stdout).files.length, 22)
     const page = path.join(dir, 'mine/skills/cite/SKILL.md')
-    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('1. Look in the user\'s library first', '1. Ask which paper is meant, then look in the user\'s library'))
+    // 改写导出时的第一步，卸载后应恢复同一份原文。避免依赖旧版措辞。
+    const officialCite = fs.readFileSync(page, 'utf8')
+    const firstStep = officialCite.match(/^1\. .+$/m)?.[0]
+    assert.match(firstStep, /library_search.*project_only: true/)
+    fs.writeFileSync(page, officialCite.replace(firstStep, "1. Ask which paper is meant, then look in the user's library."))
     for (const folder of ['.claude-plugin', '.codex-plugin', 'venues', 'reviewers']) fs.rmSync(path.join(dir, 'mine', folder), { recursive: true })
     for (const name of fs.readdirSync(path.join(dir, 'mine/skills'))) if (name !== 'cite') fs.rmSync(path.join(dir, 'mine/skills', name), { recursive: true })
     const brought = await cli(['plugin', 'import', path.join(dir, 'mine')])
@@ -331,7 +335,7 @@ test('agent plugins: the server\'s own, the command line, import from git, and M
     assert.match((await cli(['plugin', 'import', 'file:///no/such/repo'])).stderr, /git clone file:\/\/\/no\/such\/repo failed/)
     assert.match((await cli(['plugin', 'import', 'file://x#../up'])).stderr, /not a git address/)
     assert.equal(JSON.parse((await cli(['plugin', 'disable', 'mine'])).stdout).enabled, false)
-    assert.match(await agent.guide('cite'), /1\. Look in the user's library first/)
+    assert.ok((await agent.guide('cite')).includes(firstStep))
     assert.equal((await cli(['plugin', 'remove', 'mine'])).code, 0)
     assert.match((await cli(['plugin', 'import', path.join(dir, 'tables.md')], { MIRALEAF_TOKEN: agentToken })).stderr, /an agent does not rewrite what agents are told/)
 
