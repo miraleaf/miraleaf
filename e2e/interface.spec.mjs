@@ -101,7 +101,7 @@ test('navigate a local paper, annotate, search and return to the selected line a
   await expect(number).toHaveValue('2')
   await button(page, 'Previous page').click()
   await expect(number).toHaveValue('1')
-  await page.locator('.reader-tabs button').nth(1).click()
+  await page.locator('.reader-tabs').getByRole('button', { name: /^Notes/ }).click()
   const search = page.getByRole('searchbox')
   await search.fill('unknown')
   await expect(page.locator('.reader-note')).toHaveCount(0)
