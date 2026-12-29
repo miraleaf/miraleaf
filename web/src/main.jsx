@@ -1,6 +1,7 @@
 import './polyfills.js'
 import './legacy-storage.js'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AccountConnectionNote } from './components/ConnectionStatus.jsx'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { navigate } from './navigation.js'
 import '@fontsource-variable/instrument-sans'
@@ -294,6 +295,7 @@ function App({ initial = null, failed = false }) {
         {page}
       </VisitorSession> : page}
     </UpdateDraftContext.Provider>
+    {me?.user && <AccountConnectionNote />}
     {saved && <div className="visitor-saved" role="status">{t('visitorSaved')}</div>}
   </I18n.Provider>
 }

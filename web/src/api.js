@@ -1,5 +1,5 @@
 import { initialLang, localize } from './i18n.js'
-import { pauseDocuments, releaseDocuments } from './document-connections.js'
+import { accountLink, pauseDocuments, releaseDocuments } from './document-connections.js'
 
 let csrf = ''
 
@@ -72,7 +72,11 @@ export function connectEvents(projectId, onEvent, windowId, userId) {
 }
 
 /** One's own events, for the project list: `projects` when a project was joined, left, renamed or deleted anywhere. */
-export const connectPersonEvents = onEvent => connectSocket('/events/me', onEvent)
+export function connectPersonEvents(onEvent) {
+  const link = accountLink()
+  const stop = connectSocket('/events/me', event => { link.event(event); onEvent(event) })
+  return () => { stop(); link.close() }
+}
 
 // 用户事件只表示数据已变。恢复前台和重连也要回读，批量导入期间合并请求。
 export function watchAccount(topics, refresh) {
@@ -208,8 +212,8 @@ function connectSocket(path, onEvent, projectId, userId) {
       // 主动离开或切换项目不算掉线，连续重试只报告一次中断。
       if (closed || socket !== current) return
       socket = null
-      if (projectId) pauseDocuments(projectId)
       const code = event?.code
+      if (projectId) pauseDocuments(projectId, code !== 4403 && !!userId && !accessIssue)
       verifyProject = code === 4403 || (!opened && code === 1006)
       if (code === 4403) {
         pause('verify')

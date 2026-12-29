@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Ellipsis, FolderOpen, Search, AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
+import { ProjectConnectionNote, useProjectLink } from '../components/ConnectionStatus.jsx'
 import { connectEvents, get, patch, post } from '../api.js'
 import { answerPage, visiblePage } from '../agentPages.js'
 import { answerCompileRequest, bridge, compileProject, desktopSession, hasDesktop } from '../desktop.js'
@@ -194,8 +195,8 @@ export function Project({ projectId, me, config }) {
   const hasLivePresence = useRef(false)
   const [connection, setConnection] = useState(null)
   const [accessIssue, setAccessIssue] = useState(null)
-  const connected = connection === null ? null : connection === 'connected'
-  const offlineNote = accessIssue ? 'uxSync_' + accessIssue.access : connection === 'restart' ? 'uxRestarting' : 'uxOffline'
+  const { connected, note, docs } = useProjectLink(projectId, connection, accessIssue)
+  const offlineNote = note || 'uxConnecting'
   const interrupted = useRef(null)
   useEffect(() => {
     if (!project || !['visual','source','pdf'].includes(mode)) return
@@ -714,7 +715,9 @@ export function Project({ projectId, me, config }) {
         <button className="ghost small quick-trigger" onClick={() => setQuick(true)} aria-label={t('uxMenu')} aria-keyshortcuts="Meta+k Control+k" title={t('uxFind')}>
           <Search size={15} /><span>{t('uxMenu')}</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
-        {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : <WifiOff size={14} className="danger" aria-label={t(offlineNote)} />}
+        {connected ? <span className="project-online" title={t('uxSync')}><Wifi size={14} aria-label={t('uxOnline')} /><span>{t('uxOnline')}</span></span> : connected === false
+          ? <WifiOff size={14} className="danger" aria-label={t(offlineNote)} />
+          : <Loader2 size={14} className="spin muted" aria-label={t('uxConnecting')} />}
         <div className="project-engine">{engineChoice}</div>
         {hasDesktop ? (
           <button className="compile-button" aria-label={compileLabel} disabled={compiling} onClick={() => compile('compile')} title={installing?.title || '⌘/Ctrl + S'}>
@@ -729,13 +732,7 @@ export function Project({ projectId, me, config }) {
         <button className="small share-trigger" aria-label={t('share')} onClick={visitorLogin || (() => setShare(true))}><Share2 size={14} /><span>{t('share')}</span></button>
       </header>
 
-      {connected === false && <div className="connection-note" role="status">
-        {t(offlineNote)}
-        {accessIssue && <>
-          {['login','changed'].includes(accessIssue.access) && <> <a className="link" href="/login" target="_blank" rel="noreferrer">{t('signIn')}</a></>}
-          {' '}<button type="button" className="tiny" onClick={accessIssue.resume}>{t('uxResumeSync')}</button>
-        </>}
-      </div>}
+      <ProjectConnectionNote note={note} connected={connected} access={accessIssue} docs={docs} />
       <div className="workspace">
         <WorkspacePane compact={compact} open={!sideHidden} close={() => setSheet(null)} label={t('files')}
           className={`sidebar ${sideHidden ? 'hidden' : ''}`} width={sideWidth}>

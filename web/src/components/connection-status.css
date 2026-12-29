@@ -1,0 +1,35 @@
+.link-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 550;
+  color: #794000;
+  background: #fff3d8;
+  border-bottom: 1px solid #ecd19b;
+}
+.link-state > svg { flex: none; }
+.link-actions { display: inline-flex; flex: none; align-items: center; gap: 10px; }
+.link-state.link-restored { color: #165c42; background: #e5f5eb; border-color: #bfdfcb; }
+.account-link-state {
+  position: fixed;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  border-radius: 10px;
+  box-shadow: 0 3px 18px #142e2526;
+  z-index: 180;
+  pointer-events: none;
+}
+body:has(.project-page .connection-note) .account-link-state { display: none; }
+@media (max-width: 620px) {
+  .project-page .link-state { text-align: left; justify-content: flex-start; padding: 8px 12px; flex-wrap: wrap; }
+  .project-page .link-state > span:first-of-type { flex: 1 1 78%; }
+  .link-actions { padding-left: 24px; }
+}
