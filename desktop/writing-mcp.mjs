@@ -74,21 +74,27 @@ async function experiment(folders, list, { folder, path: relative = '', offset =
   } finally { await handle.close() }
 }
 
-// 仅本轮存活的 Streamable HTTP MCP。目录调用留在桌面，只有项目工具转发给固定的 Miraleaf 项目。
-export async function openWritingMcp({ forward, folders, signal, report }) {
+// 本机会话可以跨轮复用，但每次请求只能使用收到请求时的本轮授权。目录调用留在桌面，只有项目工具转发给固定的 Miraleaf 项目。
+export async function openWritingMcp({ forward, folders, signal, report, current }) {
+  const fixed = { forward, report, signal }
+  const grant = current || (() => fixed)
   const local = folderTools(folders)
   const catalog = await forward({ jsonrpc: '2.0', id: 0, method: 'tools/list' })
   const tools = catalog.result?.tools?.filter(t => writingTools.has(t.name))
   if (!tools?.some(t => t.name === 'propose_edit')) throw new Error('MCP unavailable')
+  const discovery = Promise.withResolvers()
   const secret = randomBytes(32).toString('hex')
-  async function dispatch({ method, id, params }) {
+  async function dispatch({ method, id, params }, {forward, report, signal}) {
     const reply = result => ({ jsonrpc: '2.0', id, result })
     if (method === 'initialize') {
       const init = await forward({ jsonrpc: '2.0', method, id, params })
       return reply({ ...init.result, capabilities: { tools: {} } })
     }
     if (method === 'ping') return reply({})
-    if (method === 'tools/list') return reply({ tools: [...tools, ...local] })
+    if (method === 'tools/list') {
+      discovery.resolve()
+      return reply({ tools: [...tools, ...local] })
+    }
     const name = params?.name
     const onDisk = local.some(t => t.name === name)
     if (method !== 'tools/call' || !(onDisk || tools.some(t => t.name === name))) {
@@ -117,7 +123,8 @@ export async function openWritingMcp({ forward, folders, signal, report }) {
 
   const server = http.createServer(async (req, res) => {
     try {
-      if (signal.aborted || req.headers.host !== '127.0.0.1:' + server.address().port || req.headers.origin ||
+      const turn = grant()
+      if (!turn || turn.signal.aborted || signal.aborted || req.headers.host !== '127.0.0.1:' + server.address().port || req.headers.origin ||
           req.url !== '/mcp' || req.headers.authorization !== 'Bearer ' + secret) return res.writeHead(403).end()
       if (req.method !== 'POST') return res.writeHead(405, { Allow: 'POST' }).end()
       const chunks = []
@@ -130,7 +137,9 @@ export async function openWritingMcp({ forward, folders, signal, report }) {
       const request = JSON.parse(Buffer.concat(chunks).toString())
       if (request?.jsonrpc !== '2.0' || typeof request.method !== 'string') return res.writeHead(400).end()
       if (request.id == null) return res.writeHead(202).end()
-      const data = await dispatch(request)
+      if (turn !== grant() || turn.signal.aborted) return res.writeHead(403).end()
+      const data = await dispatch(request, turn)
+      if (turn !== grant() || turn.signal.aborted) return res.writeHead(403).end()
       if (!signal.aborted) res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(data))
     } catch { res.writeHead(400).end() }
   })
@@ -142,7 +151,13 @@ export async function openWritingMcp({ forward, folders, signal, report }) {
   const close = () => { server.close(); server.closeAllConnections() }
   if (signal.aborted) { close(); signal.throwIfAborted() }
   signal.addEventListener('abort', close, { once: true })
-  return { url: 'http://127.0.0.1:' + server.address().port + '/mcp', secret, close() {
+  // 只在用户批准的当前轮次放行此连接实际声明的工具。
+  function allows(name) {
+    const active=grant()
+    return !!active && !active.signal.aborted && !signal.aborted &&
+      (tools.some(tool=>tool.name===name) || local.some(tool=>tool.name===name))
+  }
+  return { allows, discovered:discovery.promise, url: 'http://127.0.0.1:' + server.address().port + '/mcp', secret, close() {
     signal.removeEventListener('abort', close)
     close()
   } }

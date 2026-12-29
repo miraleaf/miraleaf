@@ -12,8 +12,15 @@
 .codex-login code { user-select:text }
 .agent-step pre { margin:0; padding:9px 11px; border:1px solid var(--line); background:var(--paper-2); border-radius:8px; font:12.5px/1.5 var(--mono,monospace); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text }
 .agent-step pre.agent-step-message { background:var(--paper); border-left:3px solid var(--leaf); font:13px/1.55 var(--sans) }
-.connect-agent .agent-stages { display:flex; flex-wrap:wrap; gap:4px 8px; padding-top:10px; border-top:1px solid var(--line); color:var(--ink-2) }
-.connect-agent .agent-stages + .mini-table { margin-top:0; overflow-wrap:anywhere }
+.connect-agent .segmented { display:flex; flex-wrap:wrap; width:fit-content; max-width:100% }
+.connect-agent .agent-modes { margin:12px 0 }
+.agent-grants { border-top:1px solid var(--line); padding-top:10px; overflow-wrap:anywhere }
+.agent-grants summary { font-size:13px; cursor:pointer; padding:8px 0; color:var(--leaf) }
+.agent-grants .mini-table { margin:0; width:100% }
+.agent-grants tr td:first-child,.agent-grants tr td:last-child { width:20px }
+.agent-local,.agent-current { background:var(--leaf-soft); border-radius:10px; padding:12px; display:grid; gap:6px; line-height:1.5 }
+.agent-current button { justify-self:start }
+.agent-local { grid-template-columns:1fr auto; align-items:center; gap:12px }
 @media (max-width:520px) {
   .modal.connect-agent { padding:15px; gap:10px }
   .agent-step-head { gap:5px; font-size:13px }

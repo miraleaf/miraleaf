@@ -1,7 +1,7 @@
 {
   "name": "miraleaf-desktop",
   "productName": "Miraleaf",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Miraleaf desktop for paper subscriptions, reference management, and collaborative LaTeX writing with local compilation.",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -31,6 +31,7 @@
     "plist": "5.0.1"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "electron-updater": "7.0.0-alpha.17"
   }
 }

@@ -59,6 +59,15 @@ dialog.modal-backdrop::backdrop { background: transparent; }
   .sheet .panel-scroll { min-height: 85px; }
   .project-page .toast { bottom: 64px; width: max-content; max-width: 94vw; }
 }
+.workspace.dock-chat {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:minmax(0,1fr) auto;
+}
+.workspace.dock-chat > .drawer { min-width:288px; max-width:40vw; min-height:0 }
+.workspace.dock-chat > .rail { grid-column:1 / -1 }
+.workspace.dock-chat > .center-col { min-width:0 }
+.workspace.dock-chat .pane-toolbar { flex-wrap:wrap }
 @media (max-width: 760px) {
   .project-bar { gap: 4px; padding: 5px 7px; }
   .project-bar :is(.brand-mark, .presence, .quick-trigger kbd, .role-pill), .project-bar a.compile-button { display: none; }

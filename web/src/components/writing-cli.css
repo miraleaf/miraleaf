@@ -1,4 +1,29 @@
-.writing-selector { min-width: 0; width: auto; max-width: 72%; padding: 5px 7px; font-size: 13px; font-weight: 600; }
+.writing-selector { display:grid; grid-template-columns:minmax(0,1fr) 29px; flex:none; margin:0 10px; padding:3px; gap:2px; border:1px solid var(--line); background:var(--paper-2); border-radius:10px }
+.writing-selector button.ghost { justify-content:center; min-width:0; padding:6px 0; font-size:12px; border:1px solid transparent; border-radius:7px; color:var(--ink-2) }
+.writing-selector button[aria-pressed=true] { color:var(--leaf); background:var(--card); border-color:var(--line); box-shadow:0 1px 2px #18223e0d; font-weight:650 }
+.assistant-tabs { display:flex; flex-wrap:wrap; max-height:70px; overflow:auto; scrollbar-width:thin; gap:2px }
+.writing-selector .assistant-adjust { align-self:start }
+.assistant-tabs button.ghost { flex:1 0 auto; padding-inline:6px; white-space:nowrap }
+.assistant-adjust { align-self:start; height:30px }
+.modal.assistant-menu { display:flex; flex-direction:column; width:min(514px,93vw); max-height:min(720px,92dvh); gap:12px; padding:20px }
+.modal.assistant-menu .assistant-list { flex:1 1 auto; min-height:0; overflow:auto; padding:0 4px 0 0; margin-right:-4px }
+.assistant-list h4 { margin:12px 0 6px; color:var(--ink-2); font-size:12px; font-weight:600 }
+.assistant-list h4:first-child { margin-top:0 }
+.assistant-item { display:flex; gap:6px; align-items:center; padding:7px 8px; border-bottom:1px solid var(--line); font-size:13px; line-height:1.45 }
+.assistant-item:last-child { border-bottom:0 }
+.assistant-item .small { font-size:11.5px }
+.assistant-item button.tiny { flex:none; width:27px; height:28px; padding:0; justify-content:center }
+.assistant-item button.tiny:hover { color:var(--leaf); background:var(--leaf-soft) }
+.assistant-item button:disabled { opacity:.32 }
+.assistant-item.moving { color:var(--leaf); background:var(--leaf-soft) }
+.assistant-shown,.assistant-extras { border:1px solid var(--line); border-radius:10px; overflow:hidden }
+.assistant-extras .assistant-item button:last-child { background:var(--leaf-soft); color:var(--leaf) }
+.assistant-item.move-target { box-shadow:inset 0 -2px var(--leaf) }
+.drag-assistant { display:flex; touch-action:none; user-select:none; padding:6px 2px; color:var(--ink-2); cursor:grab }
+@media (max-width:540px) {
+  .modal.assistant-menu { padding:13px }
+  .assistant-item { gap:2px; padding-inline:3px }
+}
 .writing-cli .agent-scroll { min-height: 80px; gap: 12px; overflow-wrap: anywhere; }
 .writing-cli .agent-compose { max-height: 65%; overflow: auto; }
 .writing-cli .msg.assistant { background: transparent; padding: 3px 4px; max-width: 100%; border: none; }
@@ -10,8 +35,16 @@
 .writing-examples { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; }
 .connect-agent .segmented { max-width: 100%; flex-wrap: wrap; }
 .writing-examples button { font-size: 12px; border-radius: 14px; padding: 6px 10px; }
+.writing-cli .native-permission { padding: 8px 12px; color:var(--leaf); background:var(--leaf-soft); flex-wrap:wrap }
+.writing-cli .agent-empty summary { cursor:pointer; color:var(--leaf) }
+.writing-cli code { user-select:text }
 .writing-box { border: 1px solid var(--line-2); border-radius: 14px; padding: 9px; background: var(--card); }
 .writing-box:focus-within { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
 .writing-box textarea, .writing-box textarea:focus { background: transparent; resize: none; border: none; outline: none; box-shadow: none; display: block; padding: 4px 4px 8px; width: 100%; line-height: 1.5; font-size: 14px; }
 .writing-box .primary { width: 30px; height: 30px; border-radius: 50%; padding: 0; justify-content: center; }
 .writing-box .ghost { padding: 4px; gap: 6px; }
+@media (max-height:800px) {
+  .writing-box textarea, .writing-box textarea:focus { height:58px }
+  .writing-cli .agent-compose { gap:6px; padding:9px 12px }
+  .writing-cli .agent-scroll { gap:8px }
+}

@@ -168,7 +168,7 @@ function projectWatch(socket, expire) {
 }
 
 function connectSocket(path, onEvent, projectId, userId) {
-  let watch, handshake
+  let watch, handshake, offlineTimer, expireOffline
   let socket
   let retry
   let closed = false
@@ -208,7 +208,7 @@ function connectSocket(path, onEvent, projectId, userId) {
     try {
       if (userId || verifyProject || accessIssue) {
         const check = await socketAccess(verifyProject || accessIssue ? projectId : null, userId)
-        if (closed) return
+        if (closed || serverOffline()) return
         if (check.reason) return pause(check.reason)
         if (userId) setCsrf(check.csrf)
       }
@@ -227,12 +227,26 @@ function connectSocket(path, onEvent, projectId, userId) {
     finally { checking = false }
   }
   const wake = event => {
+    if (!serverOffline()) clearTimeout(offlineTimer)
     if (closed || checking) return
     if (socket) return watch?.wake(event)
-    if (!interrupted || globalThis.document?.hidden) return
+    if (!interrupted || (globalThis.document?.hidden && event.type !== 'online')) return
     if (accessIssue === 'revoked' || (accessIssue && !userId)) return
     delay = 500
     void reconnect()
+  }
+  const offline = () => {
+    if (closed || !serverOffline()) return
+    // 切换 Wi-Fi 时先撤掉旧探测，不让过期计时器误判。持续离线则统一暂停项目和文稿，
+    // 即使浏览器一直没有发出 close，也能在联网后先核对账号再恢复 Yjs 同步。
+    watch?.clear()
+    clearTimeout(retry)
+    clearTimeout(offlineTimer)
+    offlineTimer = setTimeout(() => {
+      if (closed || !serverOffline()) return
+      if (socket) expireOffline()
+      else if (projectId) pauseDocuments(projectId)
+    }, 3000)
   }
   const open = () => {
     if (closed) return
@@ -246,6 +260,7 @@ function connectSocket(path, onEvent, projectId, userId) {
       disconnect({code:1006}, cause)
       current.close()
     }
+    expireOffline = () => expire('offline')
     if (projectId) handshake = setTimeout(() => expire('handshake'), 20000)
     current.onopen = () => {
       if (closed || socket !== current) return
@@ -280,7 +295,7 @@ function connectSocket(path, onEvent, projectId, userId) {
       socket = null
       const code = restartAnnounced && [1005,1006].includes(event?.code) ? 1012 : event?.code
       // 睡眠唤醒后的探测超时意味着 OPEN 标志可能已失真。先保留本地编辑，核对身份后重新同步。
-      if (projectId) pauseDocuments(projectId, !timeout && code !== 4403 && !!userId && !accessIssue)
+      if (projectId) pauseDocuments(projectId, !timeout && !serverOffline() && code !== 4403 && !!userId && !accessIssue)
       verifyProject = code === 4403 || (!opened && code === 1006)
       if (code === 4403) {
         pause('verify')
@@ -304,6 +319,7 @@ function connectSocket(path, onEvent, projectId, userId) {
   }
   globalThis.window?.addEventListener('pageshow', wake)
   globalThis.window?.addEventListener('online', wake)
+  globalThis.window?.addEventListener('offline', offline)
   globalThis.window?.addEventListener('focus', wake)
   globalThis.document?.addEventListener('visibilitychange', wake)
   const channel = userId && globalThis.window?.BroadcastChannel ? new BroadcastChannel(sessionChannel) : null
@@ -316,9 +332,11 @@ function connectSocket(path, onEvent, projectId, userId) {
     channel?.close()
     globalThis.window?.removeEventListener('pageshow', wake)
     globalThis.window?.removeEventListener('online', wake)
+    globalThis.window?.removeEventListener('offline', offline)
     globalThis.window?.removeEventListener('focus', wake)
     globalThis.document?.removeEventListener('visibilitychange', wake)
     clearTimeout(retry)
+    clearTimeout(offlineTimer)
     clearTimeout(handshake)
     watch?.clear()
     socket?.close()

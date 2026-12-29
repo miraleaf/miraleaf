@@ -7,6 +7,10 @@ directories:
   output: dist
   buildResources: resources
 asar: true
+# 使用用户已经安装的 Claude Code，排除 SDK 附带的各平台 CLI 副本。
+files:
+  - "**/*"
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**"
 mac:
   category: public.app-category.productivity
   target:

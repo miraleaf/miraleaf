@@ -6,6 +6,8 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { receiveCapture, captureRuntime } from './captures.mjs'
+import { assistantKeys } from './assistant-keys.mjs'
+import { openAssistantDialog, registerAssistantDialog } from './assistant-dialog.mjs'
 import { createWritingBridge } from './writing-bridge.mjs'
 import { createLocalCompiler, engineOf, run as runProgram, usesLua } from './compiler.mjs'
 import { createPdfStore, reusablePassword } from './library.mjs'
@@ -303,7 +305,20 @@ async function checkCaptures() {
   } finally { receiving = false }
 }
 
+let keys
 const writingFor = window => createWritingBridge({
+  keys,
+  configure({origin,user,name,signal,language}) {
+    return openAssistantDialog(window,{origin,user,name,keys,zh:language ? language==='zh' : app.getLocale().startsWith('zh'),
+      valid:async()=>!signal.aborted && await minutesAccount()===minutesKey(origin,user) && !signal.aborted,
+      changed:()=>{
+        for (const [contents,workspace] of workspaces) {
+          workspace.writing.invalidate(origin,user,name)
+          if (!contents.isDestroyed()) contents.send('miraleaf:writing-event',{type:'configured',name})
+        }
+      },
+    })
+  },
   fetch: (url, options) => session.defaultSession.fetch(url, options),
   async pick() {
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
@@ -312,23 +327,28 @@ const writingFor = window => createWritingBridge({
     })
     return canceled ? [] : filePaths
   },
-  async confirm({ origin, project, client, provider, input }) {
-    const zh = app.getLocale().startsWith('zh')
+  async confirm({ origin, project, client, provider, input, language }) {
+    const zh = language ? language==='zh' : app.getLocale().startsWith('zh')
     const folders = input.folders.map(f => f.root).join('\n')
     const text = input.text.slice(0, 300) + (input.text.length > 300 ? '…' : '')
-    const { response } = await dialog.showMessageBox(window, {
+    const { response, checkboxChecked } = await dialog.showMessageBox(window, {
       type: 'question', defaultId: 0, cancelId: 0, noLink: true,
       buttons: zh ? ['取消', '允许本次请求'] : ['Cancel', 'Allow this request'],
+      checkboxLabel: zh ? '允许本次对话继续访问此项目和所列文件夹（空闲 15 分钟后失效）' :
+        'Allow follow-ups in this chat for this project and listed folders until idle for 15 minutes',
+      checkboxChecked: false,
       message: zh ? `使用 ${provider} 处理“${project.name}”？` : `Use ${provider} for “${project.name}”?`,
       detail: [
-        origin + '\n' + [client.command, ...client.args].join(' '),
+        origin + '\n' + (client.host ? client.host+' · '+client.model : [client.command, ...client.args].join(' ')),
+        client.host ? (zh ? '对话、论文和读取的实验数据可能发给模型服务商，费用由你的 API 账户承担。改稿需经作者确认。' :
+          'Your API provider may receive the chat, manuscript and shared data. API charges apply. Authors review proposals.') :
         zh ? '此程序将以你的身份运行。对话、论文和读取的实验数据可能发给模型服务商。MCP 可提出改稿，正文由协作者确认。' :
           'This program runs as you. The model provider may receive the conversation, manuscript and data read by the CLI. Collaborators review MCP edits before applying them.',
         folders && (zh ? '只读文件夹\n' : 'Read-only folders\n') + folders,
         text,
       ].filter(Boolean).join('\n\n'),
     })
-    return response === 1
+    return response === 1 && (checkboxChecked ? 'session' : true)
   },
 })
 function clearWriting() {
@@ -337,6 +357,7 @@ function clearWriting() {
 app.on('before-quit', clearWriting)
 
 function registerIpc() {
+  registerAssistantDialog()
   handle('miraleaf:update-status', () => updates?.status() ?? { phase: 'idle' })
   handle('miraleaf:restart-update', async event => {
     if (updates?.status().phase === 'ready') {
@@ -602,7 +623,7 @@ function registerIpc() {
     if (reconnect && !await confirmAllWindows(settingsWindow, false)) return false
     const minutesAccountKey = !sameServer || !next.minutesAccount ? null :
       next.minutesAccount===settings.minutesAccount || next.minutesAccount===await minutesAccount() ? next.minutesAccount : null
-    if (reconnect) clearWriting()
+    if (reconnect) { keys.clear(); clearWriting() }
     await saveSettings({ serverUrl, minutesAccount:minutesAccountKey, captureSync: next.captureSync !== false, texBin: String(next.texBin ?? '').trim(), shellEscape: Boolean(next.shellEscape), compressSharedPdf: next.compressSharedPdf !== false })
     refreshTex()
     // 只改本机设置时保留所有页面及未提交内容。连接失败的窗口仍然可以重试。
@@ -736,12 +757,16 @@ if (process.env.MIRALEAF_DESKTOP_DATA) app.setPath('userData', path.resolve(proc
 
 async function startDesktop() {
   loadSettings()
+  keys=assistantKeys({directory:path.join(dataDir(),'assistant-keys'),storage:safeStorage})
   const cookies = session.defaultSession.cookies
   cookies.on('changed', (_event, cookie, cause) => {
     if (!['miraleaf_session', 'superleaf_session'].includes(cookie.name)) return
     // 覆盖时先收到旧值移除，再收到新值写入。只延长期限时保留写作会话。
     if (cause === 'overwrite') return
-    if (!['inserted-no-change-overwrite', 'inserted-no-value-change-overwrite'].includes(cause)) clearWriting()
+    if (!['inserted-no-change-overwrite', 'inserted-no-value-change-overwrite'].includes(cause)) {
+      keys.clear()
+      clearWriting()
+    }
     // 尽快持久化登录和退出，避免用户刚刚操作便关闭应用导致状态滞后。
     void cookies.flushStore().catch(() => console.warn('[session] could not flush cookies'))
   })

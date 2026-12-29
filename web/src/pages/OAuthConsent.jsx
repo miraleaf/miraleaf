@@ -21,13 +21,14 @@ export function OAuthConsent() {
     get(`/api/oauth/authorize?${new URLSearchParams(params)}`).then(setInfo).catch(problem => setError(problem.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const duplicate = info?.recentGrant || info?.existingGrant
   async function answer(approve) {
     if (busy) return
     setBusy(true)
     setError('')
     try {
       const { redirect, recentGrant } = await post('/api/oauth/authorize', {
-        ...params, approve, chosen_scope: scope, project_id: projectId || null, check_recent: !info.recentGrant,
+        ...params, approve, chosen_scope: scope, project_id: projectId || null, check_recent: !duplicate,
       })
       if (recentGrant) {
         setInfo({ ...info, recentGrant: true })
@@ -63,10 +64,10 @@ export function OAuthConsent() {
             {!info.project && !projectId && scope === 'agent' &&
               <p className="small">{t('oauthAccountStart')}</p>}
             <p className="small muted" title={info.redirect}>{t('oauthReturns')} {info.redirect}</p>
-            {info.recentGrant && <div role="alert" className="warn-box small">{t('oauthRecentGrant')}</div>}
+            {duplicate && <div role="alert" className="warn-box small">{t('oauthRecentGrant')}</div>}
             <div className="row gap">
-              <button className={info.recentGrant ? 'ghost' : 'primary'} disabled={busy || (scope === 'full' && !info.project && !projectId)} onClick={() => answer(true)}><Check size={14} />{t(info.recentGrant ? 'oauthSeparateGrant' : 'oauthAllow')}</button>
-              <button className={info.recentGrant ? 'primary' : 'ghost'} disabled={busy} onClick={() => answer(false)}><X size={14} />{t('oauthDeny')}</button>
+              <button className={duplicate ? 'ghost' : 'primary'} disabled={busy || (scope === 'full' && !info.project && !projectId)} onClick={() => answer(true)}><Check size={14} />{t(duplicate ? 'oauthSeparateGrant' : 'oauthAllow')}</button>
+              <button className={duplicate ? 'primary' : 'ghost'} disabled={busy} onClick={() => answer(false)}><X size={14} />{t('oauthDeny')}</button>
             </div>
           </>
         )}

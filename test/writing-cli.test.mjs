@@ -14,7 +14,7 @@ const call = (name, args) => rpc('tools/call', { name, arguments: args })
 const accept = { accept: 'application/json, text/event-stream' }
 const resultOf = reply => JSON.parse(reply.result.content[0].text)
 
-test('desktop writing uses the current editor session, scoped tools and manual review for all three providers', async t => {
+test('desktop writing uses the current editor session, scoped tools and manual review for all native providers', async t => {
   const app = await boot()
   t.after(() => app.stop())
   const editor = client(app.base)
@@ -52,6 +52,47 @@ test('desktop writing uses the current editor session, scoped tools and manual r
   assert.equal(await read(), original)
   assert.equal((await editor.get('/api/tokens')).data.length, 0)
   assert.equal((await editor.get(project + '/agent')).data.requests.length, 0)
+})
+
+test('长稿可跨文件搜索首次读取范围外的证据，并只对主文件提交待审改稿',async t=>{
+  const app=await boot()
+  const controller=new AbortController()
+  t.after(async()=>{controller.abort();await app.stop()})
+  const author=client(app.base)
+  const user=await author.register('river-writer@example.test')
+  const phrase='Larkspur field observation'
+  const lines=Array.from({length:5000},(_,i)=>i===4572 ? phrase+' averaged 168 units.' : 'Simulated record '+(i+1)+'.')
+  const id=app.projects.create(user,{name:'River',main:'main.tex',files:[
+    {path:'main.tex',type:'text',text:'\\documentclass{article}\n\\begin{document}\n\\input{records}\nResults pending.\n\\end{document}'},
+    {path:'records.tex',type:'text',text:lines.join('\n')},
+  ]})
+  const project='/api/projects/'+id
+  const forward=async body=>(await author.post(project+'/agent/cli/codex/mcp',body,accept)).data
+  const bridge=await openWritingMcp({signal:controller.signal,folders:[],forward,report(){}})
+  const invoke=async(name,args)=>{
+    const res=await fetch(bridge.url,{method:'POST',headers:{authorization:'Bearer '+bridge.secret,'content-type':'application/json'},
+      body:JSON.stringify(call(name,args))})
+    const reply=await res.json()
+    assert.equal(reply.result.isError,false)
+    return reply
+  }
+  const first=resultOf(await invoke('read_file',{path:'records.tex'}))
+  assert.equal(first.totalLines,5000)
+  assert.ok(first.to<4573 && !first.content.includes(phrase))
+  const {matches}=resultOf(await invoke('search_project',{query:phrase}))
+  assert.equal(matches.length,1)
+  const [file,line]=matches[0].split(':')
+  assert.equal(line,'4573')
+  const part=resultOf(await invoke('read_file',{path:file,start_line:Number(line)-1,end_line:Number(line)+1}))
+  assert.match(part.content,/averaged 168 units/)
+  const main=async()=>resultOf(await invoke('read_file',{path:'main.tex'})).content
+  const original=await main()
+  await invoke('propose_edit',{path:'main.tex',edits:[{old_text:'Results pending.',new_text:'Larkspur averaged 168 units.'}],
+    rationale:'See records.tex, line 4573.'})
+  const edits=(await author.get(project+'/proposals?status=open')).data
+  assert.equal(edits.length,1)
+  assert.equal(edits[0].path,'main.tex')
+  assert.equal(await main(),original)
 })
 
 test('folder tools stay local, validate the grant and paginate multibyte files. Stopping closes the listener', async t => {
@@ -151,7 +192,7 @@ test('only a native choice grants access. Refusal, revocation, account change an
 })
 
 test('CLI output is streamed once, without tool inputs, internal reasoning, diagnostics or provider credentials', () => {
-  for (const name of Object.keys(writingClients)) {
+  for (const name of ['codex','claude','gemini']) {
     let output = ''
     const reader = streamReader(name, text => { output += text })
     const feed = data => reader.line(JSON.stringify(data))

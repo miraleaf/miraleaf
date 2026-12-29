@@ -15,7 +15,8 @@ import { ReviewSelection } from './ReviewSelection.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
 import { FileOfferCard } from './FileOfferCard.jsx'
 import { ChangeRefs } from './ChangeRefs.jsx'
-import { WritingCli, WritingSelector } from './WritingCli.jsx'
+import { WritingCli } from './WritingCli.jsx'
+import { WritingSelector } from './AssistantMenu.jsx'
 import { slot } from '../plugins.js'
 
 function renderPrompt(text) {
@@ -197,7 +198,7 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
 
   return (
     <div className="panel agent-panel">
-      {connecting && <ConnectAgent projectId={projectId} desktopDownload={desktopDownload} builtinReady={status?.ready} participants={agents} onClose={() => { setConnecting(false); refresh?.() }} />}
+      {connecting && <ConnectAgent cli={cli} projectId={projectId} desktopDownload={desktopDownload} builtinReady={status?.ready} participants={agents} onClose={() => { setConnecting(false); refresh?.() }} />}
       {confirmReset && <ConfirmAction title={L('Clear this conversation and withdraw open requests?', '清空此对话并撤回未完成的任务？')}
         action={t('resetChat')} onClose={() => setConfirmReset(false)} onConfirm={() => del('/api/projects/' + projectId + '/agent')} />}
       {github && canEdit && <GithubRepositories key={projectId} projectId={projectId} builtinReady={status?.ready} participants={agents}
@@ -208,7 +209,7 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
           '将原消息和当时的选区交给内置助手，使用项目或个人 AI 额度。内置助手接收后，外部 Agent 将无法再领取这条请求。')}
         action={L('Send to Miraleaf AI', '确认改发')} onClose={() => setTransfer(null)} onConfirm={useBuiltin} />}
       <div className="panel-head">
-        <Bot size={16} />{cli ? <WritingSelector cli={cli}/> : <span className="strong">{status?.ready && !assignee && !handoff ? 'Miraleaf AI' : t('agent')}</span>}
+        <Bot size={16} /><span className="strong">{status?.ready && !assignee && !handoff ? 'Miraleaf AI' : t('agent')}</span>
         {assignee ? <>
           <span className={`status-dot ${unavailable ? 'wait' : 'ok'}`} />
           <span className="muted small">{unavailable ? L('Offline', '离线') : t('agentReadyForTasks')}</span>
@@ -226,9 +227,10 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
         <button className="ghost tiny" title={t('connectAgent')} aria-label={t('agentAdvanced')} onClick={() => setConnecting(true)}><Plug size={13} /></button>
         <button className="ghost tiny" title={t('resetChat')} onClick={() => setConfirmReset(true)}><RotateCcw size={13} /></button>
       </div>
+      {cli && <WritingSelector cli={cli}/>}
       {!status?.ready && !outside && status?.reason && <div className="warn-box small">{status.reason}</div>}
-      {withoutListener && <div role="status" className="warn-box small">
-        {L('No agent is accepting tasks. ', '暂时没有助手接收任务。')}
+      {withoutListener && <div role="status" className="small muted">
+        {L('No agent is accepting tasks. You can still ask in your assistant. ', '暂无助手接收指派。你仍可在外部助手中直接提问。')}
         <button className="link" onClick={() => setConnecting(true)}>{t('connectAgent')}</button>
         <label className="row gap-s">
           <input type="checkbox" checked={queueOnce} onChange={event => setQueueOnce(event.target.checked)} />

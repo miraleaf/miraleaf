@@ -135,6 +135,7 @@ export function Project({ projectId, me, config }) {
   const [suggesting, setSuggesting] = useStoredState('miraleaf.suggesting', false)
   // Temporary panes on a narrow screen never overwrite the desktop arrangement.
   const [compact, setCompact] = useState(() => window.innerWidth < 1080)
+  const [roomForChat, setRoomForChat] = useState(() => window.innerWidth >= 761)
   const [sheet, setSheet] = useState(null)
   const [desktopPanel, setDesktopPanel] = useStoredState('miraleaf.panel', null)
   const panel = compact ? (sheet === 'files' ? null : sheet) : desktopPanel
@@ -163,10 +164,21 @@ export function Project({ projectId, me, config }) {
   const [replies, setReplies] = useState({})
   useEffect(() => {
     const media = matchMedia('(max-width: 1079px)')
-    const resized = () => { setCompact(media.matches); setSheet(null); setFocus(false) }
+    const resized = () => {
+      setCompact(media.matches)
+      setSheet(hasDesktop && media.matches && desktopPanel==='agent' && chat.matches ? 'agent' : null)
+      if (hasDesktop && !media.matches && sheet==='agent') setDesktopPanel('agent')
+      setFocus(false)
+    }
+    const chat = matchMedia('(min-width: 761px)')
+    const updateChat = () => setRoomForChat(chat.matches)
     media.addEventListener('change', resized)
-    return () => media.removeEventListener('change', resized)
-  }, [])
+    chat.addEventListener('change', updateChat)
+    return () => {
+      media.removeEventListener('change', resized)
+      chat.removeEventListener('change', updateChat)
+    }
+  }, [sheet,desktopPanel,setDesktopPanel])
   const [insightsKey, setInsightsKey] = useState(0)
   const [pausedReview, setPausedReview] = useState(false)
   const [submitKey, setSubmitKey] = useState(0)
@@ -212,7 +224,7 @@ export function Project({ projectId, me, config }) {
       setSharedPdf(pdf => pdf && { ...pdf, stale: true })
     }
     if (item.verify && hasDesktop) {
-      setSheet(null)
+      setSheet(open => open==='agent' && window.innerWidth>=761 ? open : null)
       runCompileRef.current(undefined, 'compile')
     }
   }, [])
@@ -346,6 +358,8 @@ export function Project({ projectId, me, config }) {
     setProposals(whole)
   }, [projectId, me.user.id])
   const cli = useWritingCli(projectId, me.user.id, !!canEdit && !me.user.visitor, loadProposals)
+  // 桌面窄窗口仍让用户对照论文聊天，保留底部工具栏和其他面板的原有布局。
+  const dockChat = compact && roomForChat && cli && panel === 'agent'
   const [askingFix, setAskingFix] = useState(false)
   const loadOntology = useCallback(() => get(`/api/projects/${projectId}/ontology`).then(setOntology), [projectId])
   const loadSymbols = useCallback(() => get(`/api/projects/${projectId}/symbols`).then(setSymbols).catch(() => {}), [projectId])
@@ -609,8 +623,8 @@ export function Project({ projectId, me, config }) {
 
   const jumpTo = useCallback((path, line) => {
     const file = files.find(entry => entry.path === path || entry.path === `${path}.tex`)
-    if (file) { setSheet(null); setMode('source'); openFile(file, line) }
-  }, [files, openFile])
+    if (file) { if (!dockChat) setSheet(null); setMode('source'); openFile(file, line) }
+  }, [files, openFile, dockChat])
 
   // Run a queued jump once the new editor has synced.
   useEffect(() => {
@@ -725,7 +739,7 @@ export function Project({ projectId, me, config }) {
 
   const showComment = id => { const comment = comments.find(item => item.id === id); if (!comment) return; setActiveComment(id); if (mode === 'visual' && visualApi.current) visualApi.current.showComment(id); else { setPanel('comments'); jumpTo(comment.path, comment.line) } }
   // A proposed change is shown where it applies: on the Visual page its card opens at the place (one hunk of it when `index` says which), else the source editor goes to its line, where it is marked.
-  const jumpProposal = (path, line, proposal, index = null) => { setSheet(null); if (!(mode === 'visual' && proposal && visualApi.current?.showProposal(proposal.id, index))) jumpTo(path, line) }
+  const jumpProposal = (path, line, proposal, index = null) => { if (!dockChat) setSheet(null); if (!(mode === 'visual' && proposal && visualApi.current?.showProposal(proposal.id, index))) jumpTo(path, line) }
   const fileProposals = useMemo(() => proposals.filter(proposal => proposal.status === 'open' && proposal.path === current?.path), [proposals, current?.path])
   const showReviewCard = key => { setPanel('review'); setTimeout(() => document.getElementById(`proposal-${key.split(':')[0]}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80) }
 
@@ -788,7 +802,7 @@ export function Project({ projectId, me, config }) {
   const sharedCaption = showingShared ? t('pdfBy').replace('{name}', sharedPdf.by?.name ?? '—').replace('{time}', timeAgo(sharedPdf.created, t)) : ''
   const preview = () => {
     setCompare(false)
-    setSheet(null)
+    if (!dockChat) setSheet(null)
     if (mode !== 'pdf' && !splitVisible) showPreview()
   }
   const localWarning = build?.status === 'partial' ? (lang === 'zh' ? '含编译错误' : 'Built with errors')
@@ -891,7 +905,7 @@ export function Project({ projectId, me, config }) {
       </header>
 
       <ProjectConnectionNote note={note} connected={connected} access={accessIssue} docs={docs} />
-      <div className="workspace">
+      <div className={dockChat ? 'workspace dock-chat' : 'workspace'}>
         <WorkspacePane compact={compact} open={!sideHidden} close={() => setSheet(null)} label={t('files')}
           className={`sidebar ${sideHidden ? 'hidden' : ''}`} width={sideWidth}>
           {compact && <div className="row between pad">{t('engine')}{engineChoice}</div>}
@@ -1028,7 +1042,7 @@ export function Project({ projectId, me, config }) {
         </section>
 
         <Splitter side="after" size={drawerWidth} min={280} max={() => Math.max(320, window.innerWidth - 380)} collapsed={!panel} onResize={setDrawerWidth} onCollapse={hidden => setPanel(hidden ? null : lastPanel.current)} label={t(lastPanel.current)} />
-        <WorkspacePane compact={compact} open={Boolean(panel)} close={() => setSheet(null)} label={t(panel || 'agent')}
+        <WorkspacePane compact={compact && !dockChat} open={Boolean(panel)} close={() => setSheet(null)} label={t(panel || 'agent')}
           className={`drawer ${panel ? 'open' : ''}`} width={drawerWidth}>
           {visitorLogin && ['agent', 'insights'].includes(panel) && <div className="pad">
             <p>{t('visitorProtected')}</p>

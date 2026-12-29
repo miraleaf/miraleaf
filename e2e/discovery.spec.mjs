@@ -6,10 +6,67 @@ import { boot, client, textPdf } from '../test/helpers.mjs'
 import { subscriptionDraft } from '../shared/discovery.js'
 import { createSubscriptions } from '../lib/subscriptions.mjs'
 import { createDiscovery } from '../lib/discovery.mjs'
+import { createArxivMirror } from '../lib/arxiv-mirror.mjs'
+import { createArxivApi } from '../lib/arxiv-api.mjs'
 import { stamp } from '../shared/subscription-time.js'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 test.use({timezoneId:'Asia/Shanghai'})
+
+test('来源超时展示自动重试时间，恢复后简报只补发一次',async ({page})=>{
+  const app=await boot()
+  let ready=false
+  const slot=Date.parse('2032-06-08T10:00:00Z')
+  let now=slot-60000
+  const fetch=async url=>{
+    if (!url.startsWith('https://oaipmh.arxiv.org/')) throw new DOMException('test timeout','TimeoutError')
+    return new Response('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><responseDate>2032-06-08T10:01:00Z</responseDate>'+
+      '<ListRecords><record><header><identifier>oai:arXiv.org:3206.92123</identifier><datestamp>2032-06-08</datestamp></header>'+
+      '<metadata><arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/"><id>3206.92123</id>'+
+      '<title>Ribbon kite flight paths</title><authors>Peach Hazel</authors>'+
+      '<version version="v1"><date>2032-06-08T08:00:00Z</date></version>'+
+      '<abstract>We evaluate ribbon kite paths in 24 trials.</abstract></arXivRaw></metadata></record></ListRecords></OAI-PMH>')
+  }
+  const arxivApi=createArxivApi(fetch,0)
+  const mirror=createArxivMirror({dataDir:app.dataDir,arxivApi,clock:()=>now})
+  const discovery=createDiscovery(fetch,{arxivApi,mirror})
+  const service=createSubscriptions({sql:app.sql,clock:()=>now,
+    discovery:{scan:discovery.scan,figure:async()=>null},ai:{ready:()=>false}})
+  try {
+    const {user}=await (await page.request.post(app.base+'/api/auth/register',{data:{
+      name:'Elm',email:'kite@example.test',password:crypto.randomUUID(),uiLanguage:'zh',
+    }})).json()
+    const {id}=service.configure(user,{...subscriptionDraft('zh','UTC'),name:'Ribbon',query:'ribbon kite',
+      time:'10:00',weekday:-1,enabled:true,sources:['arxiv'],mode:'recent',days:3,ai:false})
+    const history=async()=>{
+      await page.goto(app.base+'/subscriptions')
+      await page.locator('.flow-topic').selectOption(id)
+      if (!ready) await expect(page.locator('.notice-box[role=status]')).toContainText('将自动重试 2032-06-08 18:02')
+      else await expect(page.locator('.notice-box[role=status]')).toHaveCount(0)
+      await button(page,'往期简报').click()
+    }
+    now=slot
+    service.tick()
+    await service.idle()
+    await history()
+    await expect(page.locator('.sub-next')).toContainText('将自动重试 2032-06-08 18:02')
+    await expect(page.locator('.sub-summary')).toContainText('请求超时')
+    now+=120000
+    ready=true
+    await mirror.sync()
+    service.tick()
+    await service.idle()
+    await history()
+    await expect(page.locator('.sub-next')).toContainText('下次扫描 2032-06-09 18:00')
+    await expect(page.locator('.sub-summary')).toContainText('已补发')
+    await expect(page.locator('.sub-stamps')).toContainText('元数据同步时间')
+    await expect(page.locator('.sub-overview button')).toHaveCount(1)
+  } finally {
+    await service.close()
+    await mirror.close()
+    await app.stop()
+  }
+})
 
 test('a scheduled topic, library citation and folder archive on a narrow and wide screen', async ({ page }) => {
   // Mock just the two outbound article sources. The application, subscriptions and library use a real temporary store.

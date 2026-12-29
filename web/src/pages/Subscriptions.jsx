@@ -601,7 +601,7 @@ function Summary({ issue, onIssue, open, localZone, allowance }) {
         <div className="sub-stamps">
           <Clock3 size={13}/>{t('subLocalTime')} · {localZone}
           {summary.sources.map(s => <span key={s.source}>{label(s.source)} {s.updatedAt || s.recordDate
-            ? t(s.source === 'arxiv' ? 'subBatchTime' : s.source === 'crossref' ? 'subIndexed' : 'subIndex_' + s.source) + ' · ' + (s.updatedAt ? stamp(s.updatedAt) : s.recordDate)
+            ? t(s.source === 'arxiv' ? (s.local ? 'subMirrorTime' : 'subBatchTime') : s.source === 'crossref' ? 'subIndexed' : 'subIndex_' + s.source) + ' · ' + (s.updatedAt ? stamp(s.updatedAt) : s.recordDate)
             : s.error || t('subNoIndex')}
             {s.stale && <em> · {t('subBehind')}</em>}</span>)}
         </div>
@@ -610,6 +610,7 @@ function Summary({ issue, onIssue, open, localZone, allowance }) {
       {Number.isInteger(summary.reviewed) && <small>{t('subReviewCount')} {summary.reviewed} · {t('subReviewLeft')} {summary.unreviewed}</small>}
       {summary.usage && <Cost key={run} config={summary.config} now={current.started} usage={summary.usage} allowance={allowance}/>}
       {!articles.length && previous && <button className="link small" onClick={()=>onIssue(previous.id)}>{t('subLastWithPapers')} · {previous.count}<ChevronRight size={14}/></button>}
+      {summary.retryFor && articles.length > 0 && <small>{t('subRecoveredIssue')} · {stamp(summary.retryFor)}</small>}
       {summary.verificationFailed && <small>{t('subCheckFailed')}</small>}
       {summary.screening?.partial && <small className="sub-warning">{t('subAgentPartial')}</small>}
       {summary.overview && <AiReply>{summary.overview}</AiReply>}
@@ -621,7 +622,9 @@ function Summary({ issue, onIssue, open, localZone, allowance }) {
         </button>)}
       </details>}
       <details open={summary.sources.some(s => s.error)}>
-        <summary>{t('subScanLog')} · {summary.sources.map(s => label(s.source) + ' ' + (s.error === 'partial' ? t('subPartialSource') : s.error || s.count) +
+        <summary>{t('subScanLog')} · {summary.sources.map(s => label(s.source) + ' ' + (s.error === 'partial' ? t('subPartialSource') :
+          s.error === 'timeout' ? t('subTimeout') : s.error === 'invalid_response' ? t('subBadResponse') :
+          ['unavailable','network','cooldown'].includes(s.error) ? t('subUnavailable') : s.error || s.count) +
           (s.truncated ? ' (' + t('subBounded') + ')' : '') + (s.split ? ' · ' + t('subSplit') : '')).join(' · ')}</summary>
         <div>{summary.config.query}
           {['must','prefer','exclude'].map((k,j) => summary.config[k] && <span key={k}> · {t(['subMust','subPrefer','subExclude'][j])} {summary.config[k]}</span>)}
@@ -890,7 +893,7 @@ function Reports({feed,localZone,allowance,initial,choose,close}) {
       <div className="sub-next"><Clock3 size={14}/>{feed.next?<>
         <span>{frequency(feed.config,t)} {feed.config.time} · {feed.config.timeZone} · {t('subCap').replace('{n}',feed.config.limit)}</span>
         {feed.config.external && <span>{t('subExternal')}</span>}
-        <span>{t('subNext')} {zonedStamp(feed.next,localZone)} {localZone===feed.config.timeZone?'':localZone}</span>
+        <span>{t(feed.retrying?'subRetryAt':'subNext')} {zonedStamp(feed.next,localZone)} {localZone===feed.config.timeZone?'':localZone}</span>
       </>:t('subPaused')}</div>
       {!issue?t('uxLoading'):issue.error?<button onClick={retry}>{t('uxRetry')}</button>:!issue.run?t('subEmpty'):
         <><Summary issue={issue} onIssue={setRun} open={a=>choose({feed:feed.id,run:issue.run,article:a.id})} localZone={localZone} allowance={allowance}/>
@@ -1125,6 +1128,9 @@ export function Subscriptions({ me, config }) {
         {sharing && <SubscriptionShare feeds={feeds} initial={feed?.id} close={()=>{setSharing(false);refresh().catch(report)}}/>}
         {feed?.following==='ended' && <div className="notice-box" role="status">{t('subShareUnavailable')}</div>}
         {feed?.running && <div className="notice-box" role="status">{t('subWait')}</div>}
+        {feed?.retrying && !feed.running && <div className="notice-box" role="status">
+          {t('subRetryAt')} {zonedStamp(feed.next,localZone)} · {localZone}
+        </div>}
         <Flow key={url+revision} sync={sync} onBatch={()=>setSync(v=>v+1)} {...reader} url={url} query={query} run={issue} scope={scope} initial={current.article}
           create={create} clear={()=>choose({feed:scope})} versions={versions} view={view} reload={()=>setRevision(v=>v+1)}/>
         {reports && feed && <Reports feed={feed} initial={issue} localZone={localZone} allowance={allowance} choose={choose} close={()=>setReports(false)}/>}

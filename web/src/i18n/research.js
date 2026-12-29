@@ -21,7 +21,7 @@ export default {
     // OAuth
     oauthTitle: '授权 Agent', oauthAsks: '想访问你的 Miraleaf', oauthScope_agent: '阅读、评论、提议修改（修改要你接受）', oauthScope_full: '扩展项目管理权限，文稿修改仍需人工审阅', oauthChooseProject: '选择项目…', oauthRemote: '这个 Agent 在另一个网站上运行。只有当你是从那个网站发起的，才允许。',
     oauthProject: '项目', oauthAnyProject: '不限定项目（所有可访问项目）', oauthAllow: '允许', oauthDeny: '拒绝', oauthReturns: '完成后回到', oauthDone: '已授权，可以关闭这个页面', agentOAuth: '浏览器授权，无需令牌',
-    oauthRecentGrant: '你刚刚在此项目授权过同名助手。若已连接，可在重复登录的终端按 Ctrl+C 并关闭本页，原授权会保留。若要连接另一台设备或上次未完成，可单独授权。',
+    oauthRecentGrant: '此项目已有同名助手的授权或待完成的登录。若已连接，可在重复登录的终端按 Ctrl+C 并关闭本页，原授权会保留。若要连接另一台设备或上次未完成，可单独授权。',
     oauthSeparateGrant: '仍要单独授权',
   },
   en: {
@@ -40,7 +40,7 @@ export default {
     claimOutcome_consistent: 'consistent', claimOutcome_inconsistent: 'inconsistent', claimOutcome_unbacked: 'unbacked',
     oauthTitle: 'Authorise an agent', oauthAsks: 'wants to reach your Miraleaf', oauthScope_agent: 'Read, comment, propose edits (you accept them)', oauthScope_full: 'Manage one project. People review all manuscript changes.', oauthChooseProject: 'Choose a project…', oauthRemote: 'This agent runs on another site. Allow it only if you started this there.',
     oauthProject: 'Project', oauthAnyProject: 'Unrestricted (all accessible projects)', oauthAllow: 'Allow', oauthDeny: 'Deny', oauthReturns: 'Returns to', oauthDone: 'Authorised: you can close this page', agentOAuth: 'sign in in the browser, no token',
-    oauthRecentGrant: 'You recently approved an assistant with this name for this project. If connected, press Ctrl+C in the duplicate sign-in terminal and close this page. Your original access stays active. Authorize separately for another device or if setup did not finish.',
+    oauthRecentGrant: 'This project already has a grant or pending sign-in for an assistant with this name. If connected, press Ctrl+C in the duplicate sign-in terminal and close this page. Your original access stays active. Authorize separately for another device or if setup did not finish.',
     oauthSeparateGrant: 'Authorize separately',
   },
 }

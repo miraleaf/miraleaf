@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Miraleaf</title>
+<style>
+*{box-sizing:border-box}body{background:#fff;color:#182241;font:14px/1.5 system-ui;margin:0;padding:24px 26px}h1{font-size:20px;margin:3px 0 6px}
+header,footer,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}header{font-weight:600;color:#4148b5}
+p{font-size:12px;color:#546484;margin:5px 0 12px;overflow-wrap:anywhere}
+input:not([type=checkbox]){display:block;width:100%;font:14px system-ui;border-radius:8px;border:1px solid #c7cfe6;padding:9px;margin:5px 0 14px;color:inherit}
+:focus-visible{outline:2px solid #5053be;outline-offset:2px}
+label{font-weight:500}.check{font-size:13px;display:flex;gap:6px;align-items:center}
+button{font:inherit;cursor:pointer;padding:7px 13px;background:#fff;color:inherit;border-radius:8px;border:1px solid #d3daf1}
+#portal,#remove{color:#4148b5;font-size:13px;padding:2px;border:0}#save{background:#4148b5;color:white;border-color:#4148b5}
+#remove,#error{color:#b32d3a}#error{min-height:20px;font-size:12px}button:disabled{opacity:.6}footer{justify-content:flex-end;border-top:1px solid #e7eaf4;padding-top:14px}#remove{margin-right:auto}form[hidden]{display:none}
+</style></head>
+<body><form hidden autocomplete="off">
+<header>Miraleaf <span id="local"></span></header>
+<h1></h1><p id="host"></p>
+<div class="row"><label for="key">API Key</label><button type="button" id="portal"></button></div>
+<input type="password" autocomplete="new-password" id="key" maxlength="4096" spellcheck="false">
+<label for="model" id="modelLabel"></label>
+<input type="text" required id="model" maxlength="128" spellcheck="false">
+<label class="check"><input type="checkbox" id="remember"><span id="rememberLabel"></span></label>
+<p id="tip"></p>
+<div role="alert" id="error"></div>
+<footer><button type="button" id="remove" hidden></button><button type="button" id="cancel"></button><button id="save"></button></footer>
+</form><script src="assistant.js"></script></body></html>

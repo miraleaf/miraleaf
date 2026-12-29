@@ -8,6 +8,7 @@ import { localizedPath } from '@shared/public-pages.js'
 import { BookOpen, Check, Copy, FileText, KeyRound, Plug, Trash2, X } from 'lucide-react'
 import { del, get, post, relativeTime } from '../api.js'
 import { useI18n } from '../i18n.js'
+import { groupConnections } from '@shared/agent-connections.js'
 import { bridge } from '../desktop.js'
 
 const AGENTS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'Gemini CLI'], ['mcp', 'MCP']]
@@ -52,9 +53,14 @@ export function oauthSnippets({ agent, origin, projectId, labels }) {
 }
 
 /** Connect an agent of the person's own (Claude Code, Codex, any MCP client) to this project: a token, and what to paste. */
-export function ConnectAgent({ projectId, desktopDownload, builtinReady, participants = [], onClose }) {
+export function ConnectAgent({ projectId, cli, desktopDownload, builtinReady, participants = [], onClose }) {
   const { t, lang } = useI18n()
-  const [agent, setAgent] = useState('claude')
+  const L = (zh,en) => lang === 'zh' ? zh : en
+  const [selected, setAgent] = useState('')
+  const [external, setExternal] = useState(false)
+  const [setup, setSetup] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [loaded, setLoaded] = useState('loading')
   const [pdfs, setPdfs] = useState(false)
   const [fresh, setFresh] = useState(null)
   const [tokens, setTokens] = useState([])
@@ -65,13 +71,14 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
 
   function load() {
     const version = ++loadVersion.current
-    get('/api/tokens').then(list => {
+    get('/api/tokens'+(projectId ? '?connections='+encodeURIComponent(projectId) : '')).then(list => {
       // 撤销前发出的轮询可能更晚返回，不能让旧列表覆盖新状态。
       if (version !== loadVersion.current) return
+      setLoaded('ready')
       setTokens(list.filter(token => projectId
         ? (token.scope === 'agent' && !token.projectId) || (token.projectId === projectId && ['agent', 'full'].includes(token.scope))
         : !token.projectId && ['agent', 'full'].includes(token.scope)))
-    }).catch(() => {})
+    }).catch(() => { if (version === loadVersion.current) setLoaded('failed') })
   }
   async function revoke() {
     await del(`/api/tokens/${revoking.id}`)
@@ -81,13 +88,33 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
   }
   // Last use includes discovery. Only the project's live queue listeners can take assignments.
   const listening = new Set(participants.map(agent => agent.id))
+  const groups = groupConnections(tokens, listening)
+  const agent = selected || (cli ? 'codex' : 'claude')
+  const name = AGENTS.find(([key]) => key === agent)[1]
+  const local = projectId && cli && agent !== 'mcp'
+  const showExternal = !local || external
+  const matches = groups.filter(group=>group.family===agent).flatMap(group=>group.items)
+  const configure = !projectId || !!fresh || setup || !matches.length
   function projectStatus(token) {
-    if (listening.has(token.id)) return <strong>{t('agentReadyForTasks')}</strong>
-    if (!token.lastUsed) return <>{t('agentAuthorized')} · {t('agentAwaitingAccess')}<div>{t('agentNotUsed')}</div></>
-    // 普通访问只能证明连接成功过。只有服务端确认本项目的监听后才能指派。
-    const recent = Date.now() - Date.parse(token.lastUsed) < 90_000
-    return <>{t(recent ? 'agentConnected' : 'agentPreviouslyConnected')} · {t('agentAwaitingQueue')}
-      <div>{t('agentLastUsed')} · {relativeTime(token.lastUsed, lang)}</div></>
+    const active = listening.has(token.id)
+    const verification = token.verifiedAt ? L('连接已验证','Connection verified') : t('agentAuthorized')
+    return <>{token.working || token.claimed ? <strong>{L('正在处理任务','Working')}</strong> : verification}
+      {active ? <div><strong>{t('agentReadyForTasks')}</strong></div> : token.verifiedAt && <div>{L('未接收本项目任务','Not listening on this project')}</div>}
+      <div>{token.lastUsed ? t('agentLastUsed')+' · '+relativeTime(token.lastUsed, lang) : t('agentNotUsed')}</div></>
+  }
+  function rows(items) {
+    return <table className="mini-table"><tbody>
+      {items.map(token => <tr key={token.id}>
+        <td><span className={listening.has(token.id) ? 'status-dot ok' : 'status-dot'} /></td>
+        <td>{token.name} <span className="small muted">· {token.scope}</span>
+          {projectId && !token.projectId && <div className="small muted">{t('agentAccountWide')}</div>}
+          <div><TokenCreated token={token} /></div>
+        </td>
+        <td className="muted small">{projectId ? projectStatus(token) : listening.has(token.id) ? t('agentListening')
+          : token.lastUsed ? t('agentLastUsed')+' · '+relativeTime(token.lastUsed, lang) : t('agentNotUsed')}</td>
+        <td>{(!projectId || token.projectId) && <button className="ghost tiny danger" title={t('agentRevoke')} onClick={() => setRevoking(token)}><Trash2 size={13} /></button>}</td>
+      </tr>)}
+    </tbody></table>
   }
   useEffect(() => {
     load()
@@ -97,11 +124,13 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
   }, [projectId])
 
   async function create() {
+    if (creating || loaded!=='ready') return
+    setCreating(true)
     setError('')
     try {
       setFresh(await post('/api/tokens', { name: AGENTS.find(([key]) => key === agent)[1], projectId, scope: 'agent' }))
       load()
-    } catch (problem) { setError(problem.message) }
+    } catch (problem) { setError(problem.message) } finally { setCreating(false) }
   }
 
   // Before a token is made: the address alone, for agents that sign in through the browser (not with local PDFs, which run a command).
@@ -116,31 +145,49 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
           <button className="ghost tiny" aria-label={t('uxClose')} onClick={onClose}><X size={14} /></button>
         </div>
         {projectId && !bridge?.writing && <div className="small">
-          {lang === 'zh' ? '在桌面端的写作助手菜单选择 Codex、Claude Code 或 Gemini CLI，即可在论文旁对话并添加实验文件夹。' :
-            'Choose Codex, Claude Code or Gemini CLI in the desktop writing assistant menu to chat beside your paper and add experiment folders.'}
+          {lang === 'zh' ? '在桌面端的 Agent 侧边栏点击「管理助手」，添加 Codex 等助手，即可在论文旁对话并共享实验文件夹。' :
+            'Choose Manage assistants in the desktop Agent sidebar to add Codex or another assistant, chat beside your paper and share experiment folders.'}
           {desktopDownload && <> <a className="link" href={desktopDownload} target="_blank" rel="noreferrer">{t('getDesktop')} ↗</a></>}
         </div>}
         {projectId && builtinReady && <div className="small">{t('agentSetupIntro')}</div>}
-        <div className="muted small">{t(projectId ? 'agentAccessNote' : 'libAgentAccess')}</div>
-        <div className="row gap wrap">
-          <div className="segmented">
-            {AGENTS.map(([key, label]) => <button key={key} className={agent === key ? 'on' : ''} onClick={() => { setAgent(key); setCopied(-1) }}>{label}</button>)}
-          </div>
-          <label className="check small"><input type="checkbox" checked={pdfs} onChange={event => { setPdfs(event.target.checked); setCopied(-1) }} /><FileText size={13} /> {t('agentLocalPdfs')}</label>
-          <span className="grow" />
-          {!fresh && <button className={projectId && !pdfs ? 'ghost small' : 'primary small'} onClick={create}>
-            <KeyRound size={13} /> {t('agentNewToken')}
-          </button>}
+        <div className="segmented agent-options">
+          {AGENTS.map(([key, label]) => <button key={key} disabled={creating} aria-pressed={agent===key} className={agent === key ? 'on' : ''} onClick={() => {
+            if (agent===key) return
+            setAgent(key); setCopied(-1); setSetup(false); setError('')
+          }}>{label}</button>)}
         </div>
-        {error && <div className="error-box small">{error}</div>}
-        {projectId ? <>
-          <AgentSetup key={`${agent}-${pdfs}-${fresh?.id}-${lang}`} agent={agent} name={AGENTS.find(([key]) => key === agent)[1]}
-            pdfs={pdfs} tokenMode={!!fresh} snippets={snippets} />
-          <div className="agent-stages small">
-            <strong>{t('agentConnectionStatus')}</strong>
-            <span>{t('agentAuthorized')} → {t('agentConnected')} → {t('agentReadyForTasks')}</span>
+        {local && <div className="agent-local">
+          <div><strong>{L('在 Miraleaf 里与 ','Chat here with ')}{name}{L(' 对话','')}</strong>
+            <div className="small">{L('使用本机登录，直接在论文旁连续提问和审阅改稿。无需配置 MCP。','Use your local sign-in to ask follow-ups and review changes beside your paper. No MCP setup needed.')}</div>
           </div>
-        </> : <>
+          <button className="primary small" onClick={()=>{cli.choose(agent);onClose()}}>{L('打开聊天','Open chat')}</button>
+        </div>}
+        {local && <button className="ghost small" aria-expanded={external} onClick={()=>setExternal(!external)}>
+          {external ? '▾ ' : '▸ '}{L('在外部助手中使用 Miraleaf 工具（MCP）','Use Miraleaf tools in an external assistant (MCP)')}
+        </button>}
+        {showExternal && <>
+        {loaded==='failed' && <div role="alert" className="small">{L('无法检查已有授权。','Could not check existing access.')} <button className="link" onClick={load}>{L('重试','Retry')}</button></div>}
+        {loaded==='loading' && <div role="status" className="muted small">{L('正在检查已有授权…','Checking existing access…')}</div>}
+        {loaded==='ready' && <>
+        {projectId && matches.length>0 && !fresh && <div className="agent-current small">
+          <div><strong>{name}</strong> · {projectStatus(matches[0])}</div>
+          <div>{L('已在当前设备配置过？直接使用下方示例，无需再次授权。','Already set up here? Use the example below. No need to authorize again.')}</div>
+          <button className="link" aria-expanded={setup} onClick={()=>setSetup(!setup)}>{setup ? L('收起配置','Hide setup') : L('查看配置或添加其他设备','Show setup or add another device')}</button>
+        </div>}
+        {configure && <>
+          <div className="muted small">{t(projectId ? 'agentAccessNote' : 'libAgentAccess')}</div>
+          <div className="row gap wrap">
+            <label className="check small"><input type="checkbox" checked={pdfs} onChange={event => { setPdfs(event.target.checked); setCopied(-1) }} /><FileText size={13} /> {t('agentLocalPdfs')}</label>
+            <span className="grow" />
+            {!fresh && <button disabled={creating} className={projectId && !pdfs ? 'ghost small' : 'primary small'} onClick={create}>
+              <KeyRound size={13} /> {t('agentNewToken')}
+            </button>}
+          </div>
+        </>}
+        {error && <div className="error-box small">{error}</div>}
+        {projectId ? <AgentSetup key={[agent,pdfs,fresh?.id,lang].join('-')} agent={agent} name={name}
+            configure={configure} listening={matches.some(item=>listening.has(item.id))}
+            pdfs={pdfs} tokenMode={!!fresh} snippets={snippets} /> : <>
           {snippets.map((snippet, index) => (
             <div key={`${agent}-${pdfs}-${index}`} className="connect-snippet">
               <span className="muted small">{snippet.label}</span>
@@ -155,24 +202,17 @@ export function ConnectAgent({ projectId, desktopDownload, builtinReady, partici
             <button className="ghost tiny" title={t('copy')} onClick={() => { navigator.clipboard?.writeText(t('libAgentListen')); setCopied(3) }}>{copied === 3 ? <Check size={13} /> : <Copy size={13} />}</button>
           </div>
         </>}
-        {tokens.length > 0 && (
-          <table className="mini-table">
-            <tbody>
-              {tokens.map(token => (
-                <tr key={token.id}>
-                  <td><span className={`status-dot ${listening.has(token.id) ? 'ok' : ''}`} /></td>
-                  <td>{token.name} <span className="small muted">· {token.scope}</span>
-                    {projectId && !token.projectId && <div className="small muted">{t('agentAccountWide')}</div>}
-                    <div><TokenCreated token={token} /></div>
-                  </td>
-                  <td className="muted small">{projectId && token.scope === 'agent' ? projectStatus(token) : listening.has(token.id) ? t('agentListening')
-                    : token.lastUsed ? `${t('agentLastUsed')} · ${relativeTime(token.lastUsed, lang)}` : t('agentNotUsed')}</td>
-                  <td>{(!projectId || token.projectId) && <button className="ghost tiny danger" title={t('agentRevoke')} onClick={() => setRevoking(token)}><Trash2 size={13} /></button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        {tokens.length > 0 && (projectId ? <div className="agent-grants">
+          <strong className="small">{t('agentConnectionStatus')}</strong>
+          {groups.map(({key,items})=>items.length===1 ? <div key={key}>{rows(items)}</div> :
+            <details key={key}><summary>{items[0].name} · {items.length} {L('份授权','grants')} · {items[0].scope}
+              {!items[0].projectId && ' · '+t('agentAccountWide')}
+              {items.some(token=>listening.has(token.id)) && ' · '+t('agentReadyForTasks')}</summary>
+              {rows(items)}
+            </details>)}
+        </div> : rows(tokens))}
+        </>}
+        </>}
         {revoking && <ConfirmAction title={t('uxCancelToken')} detail={<RevokeDetails token={revoking} />}
           action={t('agentRevoke')} onConfirm={revoke} onClose={() => setRevoking(null)} />}
       </div>

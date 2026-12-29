@@ -1,6 +1,6 @@
 {
   "name": "miraleaf",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Open-source, self-hostable, AI-native paper subscriptions, reference management, and collaborative LaTeX writing with MCP.",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -20,6 +20,7 @@
     "dev": "node bin/dev.mjs",
     "build": "vite build",
     "start": "node bin/server.mjs",
+    "arxiv:sync": "node bin/arxiv-sync.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs test/*.property.js",
     "test:e2e": "node e2e/run.mjs",
     "test:e2e:docker": "bash e2e/docker.sh",
@@ -52,6 +53,7 @@
     "qrcode-generator": "2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "saxes": "6.0.0",
     "ws": "^8.23.0",
     "y-codemirror.next": "^0.3.6",
     "y-protocols": "^1.0.7",

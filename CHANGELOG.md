@@ -1,5 +1,27 @@
 # Miraleaf release notes
 
+## Community edition v0.7.0 · 2026-12-30
+
+- Search recent arXiv metadata in a local index and retry temporary source failures when fetching subscriptions.
+- Set up assistants from the project sidebar and see which project an agent can access before granting permission.
+- Improve connection recovery and keep editing sessions responsive when a notification channel drops.
+
+## Desktop v0.1.12 · 2026-12-30
+
+Use with Miraleaf Server 0.7.0 for the updated Agent sidebar.
+
+- Choose and reorder assistants, including Codex, Claude Code, Gemini CLI, Qwen Code and Kimi Code.
+- Configure supported model providers on this computer and stream replies in the project.
+- Send selected passages to the current assistant and review project and folder access before sharing.
+
+### 中文
+
+请配合 Miraleaf Server 0.7.0 使用新版助手侧栏。
+
+- 在项目内添加、切换和排列 Codex、Claude Code、Gemini CLI、Qwen Code 和 Kimi Code 等助手。
+- 在本机配置支持的模型服务，在项目内查看逐步生成的回复。
+- 将选中文段交给当前助手，并在共享前核对项目和文件夹权限。
+
 ## Community edition v0.6.0 · 2026-12-29
 
 - Link a collection, folder or selected subscriptions to a project. Check citations in place and open the source in the project reader.

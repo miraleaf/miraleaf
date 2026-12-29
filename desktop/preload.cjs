@@ -20,7 +20,12 @@ const desktop = {
     },
   },
   writing: {
-    request: (project, user, action, data) => call('miraleaf:writing', project, user, action, data),
+    nativeChat: true,
+    assistantSettings: true,
+    request: (project, user, action, data) => {
+      if (action==='configure' && !navigator.userActivation.isActive) throw new Error('user action required')
+      return call('miraleaf:writing', project, user, action, data)
+    },
     onEvent: listener => {
       const heard = (_event, update) => listener(update)
       ipcRenderer.on('miraleaf:writing-event', heard)
