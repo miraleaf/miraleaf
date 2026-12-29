@@ -33,7 +33,7 @@ Miraleaf brings paper subscriptions, reference management, and collaborative LaT
 | Reference audit, citation support | ✓ every .bib entry held to its record (Crossref, arXiv, DBLP, OpenReview); cited works checked against the sentences citing them by an agent that reads them (docs/LIBRARY.md) |
 | AI-use disclosure | ✓ a record of what each agent did and what was accepted; the statement drafted from it for venues, the Chinese guideline and Chinese journals (docs/SDK.md) |
 | Outside agents | ✓ MCP, HTTP, command line; OAuth on the MCP endpoint; `connect` and `doctor` in the one-file client; agent plugins (docs/SDK.md) |
-| Reference library, browser clipper | ✓ papers, blogs, X and 小红书 posts saved from Chrome / Safari; collections shared as metadata; PDFs only on the desktop (synced folder or WebDAV); reader with shared highlights and AI help; concept graph; projects cite through library.bib (docs/LIBRARY.md) |
+| Reference library, browser clipper | ✓ papers, blogs, X and 小红书 posts saved from Chrome / Safari; collections shared as metadata; PDFs only on the desktop (synced folder or WebDAV); reader with shared highlights and AI help; concept graph; projects share collections, folders and subscriptions and import references on demand (docs/LIBRARY.md) |
 
 ## Next
 

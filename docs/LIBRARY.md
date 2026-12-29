@@ -207,6 +207,10 @@ Local mode includes the largest available PDF attachment for each record. It sup
 
 The reader and writing assistant display Markdown emphasis, lists, quotations, tables and code. Wrap inline math in `$…$` or `\(…\)` and display math in `$$…$$` or `\[…\]`. A saved AI note keeps the original text for editing and renders it when reopened. A formula the renderer cannot display stays readable as source.
 
+**Chinese translation.** In the Chinese interface, open a paper's PDF in the web or desktop library and choose **全文翻译**. Miraleaf AI translates the current page first, then works through the remaining pages. Choose **查看原文** or **查看译文** to switch in place. In selection mode, select part of a sentence or several sentences to see the corresponding original sentences. Small labels also show a larger Chinese reading in the selection popup. Highlights and notes use the original passage. Chinese paragraphs wrap within their original columns and page boundaries. The reader adjusts line spacing, indents lists and can reconnect a split citation or a field within a table cell when there is room. Reflow uses the saved text on this device and leaves figures and page numbers in place. Short labels can use adjacent empty space. The reader redraws the shapes and colors behind translated text from the local PDF. Same-page captions can accompany a batch for context, and the reader uses explicit caption definitions to disambiguate short labels, including in saved translations. The reader leaves image-only pages unchanged. Check the original for complex layouts, equations and text embedded in figures.
+
+The reader sends numbered text segments to `POST /api/library/items/:itemId/translate` using the reader's AI allowance. The PDF stays on the device. The server keeps translations out of chat history and shared annotations. The reader saves each completed batch and its matching original sentences in IndexedDB for this account, library item and PDF version. **暂停** stops after the current batch. Reopen the same PDF in the same browser profile or desktop app to resume or read saved translations without another model call for completed batches. Clearing site data removes local translations. The reader warns if local storage is unavailable.
+
 **Reading history.** Each completed question and answer is saved privately for that account and item, along with the page number and any text the reader selected. The server discards the retrieved page context after the model call. Reopening the article restores the conversation through `GET /api/library/items/:itemId/chat`. Removing the item or the reader's membership deletes the corresponding history. Choosing *Save as annotation* creates a separate shared copy.
 
 **PDF citations.** Select a linked page or figure in an answer to jump to the source. The reader briefly highlights matching text, a figure caption or the figure itself. If the only available location is a page, it marks the page. Browser readers can open their local PDF after selecting the link. These temporary marks are never saved as annotations.
@@ -263,7 +267,17 @@ Checked on the six world-model papers (`e2e/scratch/wm-map.mjs`, real model for 
 
 ## Writing with the library
 
-In a project, the *Refs* panel (the rail at the right, or the library button in the top bar) is where the library meets the paper: see *Citing* below. Its settings also mount whole collections: their sources are written to `library.bib` in the project, in the conventions of the project's submission target, with their fixed citation keys (a clash between two collections gets a suffix). `\cite{` completion then offers them and the paper compiles with `\bibliography{library}`. Mounting writes the file; *Refresh library.bib* rewrites it after the collection changed; removing the last collection empties it. Only someone who can read a collection mounts it; once mounted, any editor of the project refreshes it. Mounting a personal library is allowed and says that its entries become visible to the project's members.
+When creating a project, you can link a collection you own or one of its folders and include selected subscriptions. The default is *Skip for now*. To add a single paper, open it in the reader, choose *Add to project*, check the destination, then select *Add reference*. The project gets the bibliographic entry and reuses the key if the paper is already present. Your PDF stays on your device. Select *Cite in project* to go back to the paper and choose where to cite it.
+
+While editing, use *Cite* in the toolbar or press Ctrl+Shift+Space (⌘+Shift+Space on macOS) to search your personal library. On the Visual page, if the paragraph changed while you searched, click where you want the citation or press Escape to cancel.
+
+In *Refs*, choose *Follow research topics* to preview suggestions derived locally from the manuscript title and reference titles. You can edit the topic before opening the subscription draft. You still need to review and confirm the plan.
+
+Open the link button in *Refs* to manage project sources and subscriptions. Editors can share an entire collection they own, or the direct contents of one folder. Select any of your own subscriptions to share their articles too. Project editors see updated titles, abstracts and source links as items change. Personal notes, annotations, subscription queries and local PDFs stay private. Each writer can hide shared sources in their own *Refs* panel and still follow citations.
+
+In Visual and source views, hover over a citation to see the matching sources. The book opens a source in a new tab. The question mark starts a library search. For a grouped citation, choose the individual key you want.
+
+Linking, browsing, following updates and unlinking leave all project files unchanged. Importing or citing adds only the chosen reference and reuses an existing entry when possible. The MCP `cite` tool proposes changes for a person to approve. Older `library.bib` files remain intact. To share the underlying sources of an older link, the collection owner must explicitly save the scope in *Refs* or link the collection again.
 
 ## Citing: a project's bibliography
 
@@ -395,5 +409,5 @@ Known limits: Chinese books are thin in both catalogues (Open Library often has 
 
 - Citing a page from the reader (the PDF's page labels give the printed number), merging duplicate items, and a word list for abbreviating journals the venue table does not know.
 - An AI pass over a whole collection (suggest concepts for every item not yet linked) and concept merging (aliases).
-- Refreshing `library.bib` on its own when a mounted collection changes, and claims in the project ontology linked to library papers.
+- Link claims in the project ontology to library papers.
 - A Firefox build of the clipper (it uses only WebExtension APIs).

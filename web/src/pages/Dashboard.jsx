@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Rss } from 'lucide-react'
 import { zipSync } from 'fflate'
 import { FolderKanban, Library, Settings2, Star, Users, LayoutTemplate, FileText, Search, X, ChevronDown, ChevronUp, ArrowRight, BookOpen, Briefcase, Copy, FileUp, FlaskConical, GraduationCap, LogOut, Plus, Trash2, Trophy } from 'lucide-react'
@@ -11,7 +11,9 @@ import { useVisitorLogin } from '../components/VisitorSession.jsx'
 import { ConfirmAction } from '../components/ConfirmAction.jsx'
 import { DesktopUpdate } from '../components/DesktopUpdate.jsx'
 import { DesktopWindowButton } from '../components/DesktopWindowButton.jsx'
+import { LibraryPicker } from '../components/ProjectLibrary.jsx'
 import { TemplateShelf } from '../components/TemplateShelf.jsx'
+import { changeSummary, difference, lastProgress, recentProject, reminder } from '../writingReturn.js'
 import './templates.css'
 
 /** Template groups of the gallery (lib/templates.mjs), in the order the server lists them. */
@@ -103,7 +105,35 @@ export function Dashboard({ me, config, onSignOut, draft, onDismissVisitorHint }
     if (filter === 'uxShared' && item.role === 'owner') return false
     return `${item.name} ${item.ownerName}`.toLowerCase().includes(query.trim().toLowerCase())
   }).sort((a, b) => sort === 'updated' ? Date.parse(b.updated) - Date.parse(a.updated) : a[sort].localeCompare(b[sort], lang, { numeric: true }))
-  const recent = projects?.[0]
+  const recent = useMemo(() => recentProject(me.user.id, projects), [me.user.id, projects])
+  const [activity, setActivity] = useState(null)
+  useEffect(() => {
+    const before = recent && lastProgress(me.user.id, recent.id)
+    if (!before) return
+    let live = true
+    get(`/api/projects/${recent.id}/progress?after=${before.head}`).then(next => {
+      if (live) setActivity({ id: recent.id, changes: difference(before, next) })
+    }).catch(() => {})
+    return () => { live = false }
+  }, [recent, me.user.id])
+  const activityText = useMemo(() => new Map((projects ?? []).map(project => [
+    project.id, reminder(me.user.id, project, lang === 'zh',
+      activity?.id === project.id ? changeSummary(activity.changes, lang === 'zh') : undefined),
+  ])), [me.user.id, lang, projects, activity])
+  const [libraries, setLibraries] = useState([])
+  const [collection, setCollection] = useState(null)
+  const [loadedCollection, setLoadedCollection] = useState(null)
+  const waitingForScope = !!collection && collection.collectionId !== loadedCollection
+  useEffect(() => {
+    setCollection(null)
+    if (!creating || me.user.visitor) return
+    let live = true
+    get('/api/library').then(data => { if (live) setLibraries(data.collections.filter(item => item.role === 'owner')) }).catch(() => {})
+    return () => { live = false }
+  }, [creating, me.user.id])
+  const libraryPicker = libraries.length > 0 && <div className="create-library">
+    <LibraryPicker libraries={libraries} value={collection} change={setCollection} busy={!!busy} onLoaded={setLoadedCollection} />
+  </div>
   const loadTemplates = () => get('/api/templates').then(items => { setTemplates(items); setTemplateError(false) }).catch(() => setTemplateError(true))
 
   const load = () => get('/api/projects').then(items => { setProjects(items); setLoadError('') }).catch(problem => setLoadError(problem.message))
@@ -173,11 +203,20 @@ export function Dashboard({ me, config, onSignOut, draft, onDismissVisitorHint }
   }
 
   function create(key, title) {
+    if (key === creating && waitingForScope) return
     run('uxCreating', async () => {
       const template = templates.find(template => template.key === key)
       const fallback = key === 'blank' ? t('uxBlank') : template.name[lang] ?? template.name.en
       const { id } = await post('/api/projects', { name: title.trim() || fallback, template: key })
       if (template?.reader && template.reader !== 'paper') localStorage.setItem(`miraleaf.venue.${id}`, template.reader)
+      if (collection && key === creating) {
+        try {
+          await post(`/api/projects/${id}/library`, collection)
+        } catch {
+          // 项目创建已成功，进入该项目修复关联，避免再次创建。
+          return navigate(`/project/${id}`, { writingProject: id, user: me.user.id, linkFailed: true })
+        }
+      }
       navigate(`/project/${id}`)
     })
   }
@@ -271,8 +310,9 @@ export function Dashboard({ me, config, onSignOut, draft, onDismissVisitorHint }
             <div>
               <div className="resume-byline"><FileText size={15} />{t('updated')} · {relativeTime(recent.updated, lang)}</div>
               <h2 className="ellipsis" title={recent.name}>{recent.name}</h2>
+              <div className="resume-activity small">{activityText.get(recent.id)}</div>
             </div>
-            <button onClick={() => navigate(`/project/${recent.id}`)}>{t(recent.role === 'viewer' ? 'open' : 'uxContinue')}<ArrowRight size={16} /></button>
+            <button onClick={() => navigate(`/project/${recent.id}`, { continueWriting: recent.id })}>{t(recent.role === 'viewer' ? 'open' : 'uxContinue')}<ArrowRight size={16} /></button>
           </section>
         )}
         {groups.length > 0 && showTemplates && creating !== 'blank' &&
@@ -280,8 +320,9 @@ export function Dashboard({ me, config, onSignOut, draft, onDismissVisitorHint }
         {creating === 'blank' && (
           <form className="inline-form card" onSubmit={event => { event.preventDefault(); create(creating, name) }} onKeyDown={escape}>
             <input autoFocus maxLength={160} aria-label={t('projectName')} placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
-            <button className="primary" disabled={!!busy}>{t('create')}</button>
+            <button className="primary" disabled={!!busy || waitingForScope}>{t('create')}</button>
             <button type="button" className="ghost" disabled={!!busy} onClick={cancel}>{t('cancel')}</button>
+            {libraryPicker}
           </form>
         )}
         {picked && (
@@ -296,8 +337,9 @@ export function Dashboard({ me, config, onSignOut, draft, onDismissVisitorHint }
               <h3 className="serif">{picked.name[lang] ?? picked.name.en}</h3>
               {picked.about && <p className="muted">{picked.about[lang] ?? picked.about.en}</p>}
               <input autoFocus maxLength={160} aria-label={t('projectName')} placeholder={t('projectName')} value={name} onChange={event => setName(event.target.value)} />
+              {libraryPicker}
               <div className="row gap">
-                <button className="primary" disabled={!!busy}>{t('create')}</button>
+                <button className="primary" disabled={!!busy || waitingForScope}>{t('create')}</button>
                 <button type="button" className="ghost" disabled={!!busy} onClick={cancel}>{t('cancel')}</button>
               </div>
             </div>
@@ -357,7 +399,8 @@ export function Dashboard({ me, config, onSignOut, draft, onDismissVisitorHint }
                     <a href={`/project/${project.id}`} onClick={event => {
                     event.stopPropagation()
                     if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(event.currentTarget.pathname) }
-                  }}>{project.name}</a><span className={`role-pill ${project.role}`}>{t(project.role)}</span></div></td>
+                  }}>{project.name}</a><span className={`role-pill ${project.role}`}>{t(project.role)}</span></div>
+                    <div className="project-activity small">{activityText.get(project.id)}</div></td>
                   <td>{project.ownerName}</td>
                   <td><span className="row gap-s"><Users size={14} className="muted" />{project.members}</span></td>
                   <td className="muted">{relativeTime(project.updated, lang)}</td>

@@ -1,0 +1,68 @@
+.reader-pdf .reader-head .reader-translate {
+  color: var(--leaf); gap: 5px; font-weight: 600; white-space: nowrap;
+}
+.translation-status {
+  position: absolute; left: 50%; bottom: 16px; z-index: 4;
+  transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 14px; width: max-content; max-width: calc(100% - 24px);
+  line-height: 1.5; font-size: 13px; font-variant-numeric: tabular-nums;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  color: var(--ink-2); box-shadow: 0 3px 16px #14244521;
+}
+.translation-status[role=alert] { color: var(--danger); }
+.translation-status button { flex: none; padding: 5px; color: var(--leaf); }
+.translation-status span { overflow-wrap: anywhere; }
+.reader-pdf-page .textLayer[aria-hidden=true], .reader-pdf-page .textLayer[aria-hidden=true] :is(span, br) {
+  user-select: none; pointer-events: none;
+}
+.reader-overlay:has(.translation-layer) .reader-mark { z-index: 1; pointer-events: none; }
+.translation-layer { position: absolute; inset: 0; pointer-events: none; }
+.translated-block {
+  position: absolute; overflow: clip; overflow-clip-margin: .6px; isolation: isolate; color: #141516;
+  text-size-adjust: none; letter-spacing: normal; word-spacing: normal;
+  cursor: text; user-select: text; pointer-events: auto; overflow-wrap: anywhere; line-break: loose;
+  font-family: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
+}
+.translation-background, .translation-background canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.translated-block > div { transform-origin: left center; }
+.translated-block ::selection { background: #abbcf68c; }
+.reader-pdf[data-tool=highlight] .translated-block ::selection { background: var(--reader-ink); }
+.selection-original {
+  position: fixed; z-index: 100; overflow: auto; overscroll-behavior: contain;
+  border-radius: 10px; border: 1px solid var(--line); padding: 10px 14px;
+  background: var(--card); color: var(--ink); box-shadow: 0 5px 22px #14244526;
+  font: 14px/1.55 var(--sans); white-space: pre-line; overflow-wrap: anywhere; user-select: text;
+}
+.selection-original strong { display: block; color: var(--leaf); font-size: 12px; margin-bottom: 3px; }
+.selection-translation { font-size: 16px; margin-bottom: 6px; }
+@container pdf (max-width: 1140px) {
+  .reader-head:has(.reader-translate) :is(.reader-back, .action-select, .desktop-window-button) span { display: none; }
+}
+@container pdf (max-width: 990px) {
+  .reader-head:has(.reader-translate) :is(.reader-action, .reader-add) span { display: none; }
+}
+@container pdf (max-width: 540px) {
+  .reader-head .reader-translate span { display: none; }
+}
+@container pdf (max-width: 490px) {
+  .reader-pdf .reader-head:has(.reader-translate) { padding-inline: 2px; gap: 0; }
+  .reader-pdf .reader-head:has(.reader-translate) button:not(.reader-color, .swatch) { min-width: 26px; padding-inline: 3px; }
+}
+@container pdf (max-width: 435px) {
+  .reader-head:has(.reader-translate) .reader-count { display: none; }
+  .reader-head:has(.reader-translate) .reader-zoom svg { display: none; }
+}
+@container pdf (max-width: 400px) {
+  .reader-pdf .reader-head:has(.reader-translate) button:not(.reader-color, .swatch) { min-width: 24px; padding-inline: 3px; }
+}
+@container pdf (max-width: 335px) {
+  .reader-pdf .reader-head:has(.reader-translate) button:not(.reader-color, .swatch) { min-width: 23px; padding-inline: 2px; }
+}
+
+/* 保持原段落边界。汉字两端对齐，末行自然收尾，拉丁词、数字与中文之间沿用 Visual 的间距。 */
+.translated-prose {
+  text-align: justify; text-align-last: start; line-break: strict; text-wrap: pretty;
+  text-autospace: ideograph-alpha ideograph-numeric;
+}
+.translated-block b { font-weight: 700; }
+.translated-list > div { padding-inline-start: 1em; text-indent: -1em; box-sizing: border-box; }

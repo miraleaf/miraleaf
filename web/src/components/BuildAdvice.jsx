@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { buildProblem, firstError } from '@shared/build-advice.js'
 import { Feedback } from './Feedback.jsx'
 import { useI18n } from '../i18n.js'
@@ -21,19 +22,44 @@ const advice = {
     'Fix the first error below and rebuild. Other messages may clear with it.'],
 }
 
-export function BuildAdvice({build, jumpTo, retry, busy}) {
+export function BuildAdvice({build, main, jumpTo, retry, busy, settings, managed}) {
   const {lang}=useI18n()
   const L=(zh,en)=>lang==='zh'?zh:en
   const reason=buildProblem(build), issue=firstError(build)
+  const [copied, setCopied] = useState('')
+  const text = issue?.message ?? ''
+  const file = text.match(/File\s+['"`‘“]?([^'"\s`’”]+\.(?:cls|sty|bst|tex|clo|fd|def|cfg))['"`’”]?\s+not found/i)?.[1]
+  const font = text.match(/(?:The )?font\s+["“]([^"”]+)["”]\s+cannot/i)?.[1]
+  const missing = file || font
+  const template = file && (/[\\/]/.test(file) || /\.(tex|cls|bst)$/i.test(file))
+  const stopped = /emergency stop|no legal \\end found/i.test(text)
+  const hint = stopped ? L('请核对主文件，检查正文是否有完整的 \\begin{document} 和 \\end{document}，以及引用的文件能否找到。',
+    'Check the main file, its \\begin{document} and \\end{document} pair, and paths to included files.')
+    : /timed out|编译超时/i.test(text)
+    ? L('编译超时。请检查过大的图片、循环引用或长时间运行的绘图命令，再重试。', 'Build timed out. Check large figures, circular references and long-running drawings before retrying.')
+    : /cannot start LaTeX|无法启动 LaTeX/i.test(text)
+      ? L('无法启动编译器。请在 TeX 设置中检查安装目录。', 'Compiler unavailable. Check your installation in TeX settings.')
+      : missing && file
+        ? template ? L('先核对项目里是否包含这个模板文件，检查路径和大小写。', 'Check the template file, its path and capitalization in this project.')
+          : managed ? L('请核对宏包名和网络连接，重新编译时 TinyTeX 会尝试补装可用宏包。', 'Check the package name and connection. TinyTeX will try to install available packages on rebuild.')
+            : L('请在本机 TeX 中安装提供此文件的宏包，或把模板附带的文件加入项目。', 'Install the package providing this file in your local TeX distribution or add the file supplied with the template.')
+        : L(...advice[reason])
   return <div className="build-advice small">
     <div role="status">
       <strong>{build.status==='partial' ? L('上次生成的 PDF 仍有错误。','The last PDF was built with errors. ') :
         L('上次编译未生成新 PDF。','The last build produced no new PDF. ')}</strong>
       {build.streak>1 && <strong>{L(`连续 ${build.streak} 次出现相同错误。`,`Same first error in ${build.streak} consecutive builds. `)}</strong>}
-      {L(...advice[reason])}
+      {missing && <><strong>{L('缺少', 'Missing ')} <code>{missing}</code> </strong>
+        <button className="link small" onClick={async () => {
+          try { await navigator.clipboard.writeText(missing); setCopied(missing) } catch { setCopied('manual') }
+        }}>{copied === missing ? L('已复制', 'Copied') : copied === 'manual' ? L('请手动复制', 'Copy manually') : L('复制名称', 'Copy name')}</button><br/></>}
+      {hint}
     </div>
     <div className="row gap wrap">
+      {stopped && main && !issue?.line && <button className="link small" onClick={() => jumpTo(main, 1)}>{L('检查主文件', 'Check main file')} · {main}</button>}
       {issue?.file && issue.line>0 && <button className="link small" onClick={()=>jumpTo(issue.file,issue.line)}>{L('定位首条错误','Go to first error')}</button>}
+      {settings && (missing || reason === 'missing_tex' || /cannot start LaTeX|无法启动 LaTeX/i.test(text)) &&
+        <button className="link small" onClick={settings}>{L('TeX 设置','TeX settings')}</button>}
       {retry && <button className="link small" disabled={busy} onClick={retry}>{L('重新编译','Rebuild')}</button>}
       <Feedback area="compile" diagnostic={reason}/>
     </div>

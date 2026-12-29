@@ -1,10 +1,11 @@
+import { ReaderProject } from '../components/ReaderProject.jsx'
 import { AiReply } from '../components/AiReply.jsx'
 import { usage } from '../usage.js'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import { openPdf } from '../pdf.js'
 import { ArrowUpRight, BookOpenText, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, ListChecks, Maximize, MousePointer2, MoveHorizontal, PanelRightClose, PanelRightOpen, ScanSearch, Search, ShieldCheck, X, ArrowLeft, Bot, CloudDownload, FileUp, Highlighter, Lightbulb, Minus, NotebookPen, Plus, Send, Sparkles, Trash2 } from 'lucide-react'
-import { del, get, patch, post, watchAccount } from '../api.js'
+import { connectEvents, del, get, patch, post, watchAccount } from '../api.js'
 import { bridge } from '../desktop.js'
 import { Feedback } from '../components/Feedback.jsx'
 import { useVisitorLogin } from '../components/VisitorSession.jsx'
@@ -21,7 +22,9 @@ import { Facets, Suggestions } from './Library.jsx'
 import { readingContext } from '../../../shared/capture.js'
 import { readDocument, saveReferences } from '../pdftext.js'
 import { pageAt, useReaderZoom } from './useReaderZoom.js'
-import { citationPage, citationRects } from './pdfCitation.js'
+import { citationPage, citationRange, citationRects } from './pdfCitation.js'
+import { usePaperTranslation } from '../components/translation/usePaperTranslation.js'
+import { TranslationButton, TranslationStatus, TranslationLayer, OriginalSelection, selectionOriginal } from '../components/translation/Translation.jsx'
 
 const COLORS = { yellow: 'rgba(255, 214, 10, 0.38)', green: 'rgba(52, 199, 89, 0.32)', blue: 'rgba(10, 132, 255, 0.26)', pink: 'rgba(255, 55, 135, 0.26)' }
 
@@ -38,7 +41,7 @@ function linkedLocation() {
  * selection → highlight / note / "explain", shared annotations, and questions
  * to the model grounded in the pages being read.
  */
-export function Reader({ me, config, itemId, initialCitation }) {
+export function Reader({ me, config, itemId, initialCitation, projectId }) {
   const visitorLogin = useVisitorLogin()
   const { t, lang } = useI18n()
   const [item, setItem] = useState(null)
@@ -59,7 +62,7 @@ export function Reader({ me, config, itemId, initialCitation }) {
     setCitation({ ...ref })
     if (compact) setToolsOpen(false)
   }
-  const toolsOpen = panelOpen ?? (!source || !compact)
+  const toolsOpen = !projectId && (panelOpen ?? (!source || !compact))
   useEffect(() => {
     const media = matchMedia('(max-width: 860px)')
     const resize = () => setCompact(media.matches)
@@ -75,13 +78,14 @@ export function Reader({ me, config, itemId, initialCitation }) {
   const ticket = useRef(0)
   const load = useCallback(async () => {
     const request = ++ticket.current
-    const [entry, notes] = await Promise.all([get(`/api/library/items/${itemId}`), get(`/api/library/items/${itemId}/annotations`)])
+    const [entry, notes] = projectId ? [await get(`/api/projects/${projectId}/library/read/${itemId}`), []]
+      : await Promise.all([get(`/api/library/items/${itemId}`), get(`/api/library/items/${itemId}/annotations`)])
     if (request === ticket.current) {
       setItem(entry)
       setAnnotations(notes)
     }
     return entry
-  }, [itemId])
+  }, [itemId, projectId])
 
   useEffect(() => {
     const started = performance.now()
@@ -99,12 +103,19 @@ export function Reader({ me, config, itemId, initialCitation }) {
     })
   }, [load])
 
-  useEffect(() => watchAccount(['library'], () => {
+  useEffect(() => projectId ? connectEvents(projectId, event => {
+    if (event.type === 'project-library' || event.type === 'project' || event.type === 'connected' || event.access === 'revoked') {
+      load().catch(problem => {
+        if (problem.status === 403 || problem.status === 404) { setItem(null); setSource(null) }
+        setError(problem.message)
+      })
+    }
+  }, undefined, me.user.id) : watchAccount(['library'], () => {
     load().catch(problem => {
       if (problem.status === 404 || problem.status === 403) navigate('/library')
       else setError(problem.message)
     })
-  }), [load])
+  }), [load, projectId, me.user.id])
 
   async function desktopPdf(download) {
     if (!item || pdfState === 'downloading') return
@@ -136,25 +147,29 @@ export function Reader({ me, config, itemId, initialCitation }) {
     } catch (problem) { usage('reading.attach','error'); setError(problem.message) }
   }
 
+  const translate = lang === 'zh' && item?.kind === 'paper' && !projectId && !visitorLogin
   const canEdit = item && item.role !== 'viewer'
-  const clipped = item && (item.quote || (item.kind !== 'paper' && (item.url || item.excerpt || item.note || item.abstract)))
+  const clipped = item && (projectId || item.quote || item.abstract || item.url || (item.kind !== 'paper' && (item.excerpt || item.note)))
   function addAnnotation(saved) {
     // 连续划选时各次保存可以乱序返回，也可能先收到同步通知。
     setAnnotations(list => list.some(entry => entry.id === saved.id) ? list
       : [...list, saved].sort((a, b) => a.page - b.page || a.created.localeCompare(b.created)))
   }
   const byline = [item?.authors?.slice(0, 4).join(', '), item?.venue, item?.date?.slice(0, 4)].filter(Boolean).join(' · ')
+  const addReference = !projectId && item && item.kind !== 'concept' && !visitorLogin && <ReaderProject user={me.user.id} item={item}/>
+  const back = projectId ? (lang === 'zh' ? '返回项目' : 'Back to project') : t('library')
   const navigation = <>
-    <button className="ghost small reader-back" aria-label={t('library')} title={t('library')}
-      onClick={() => history.state?.fromLibrary ? history.back() : navigate(item ? `/library?c=${item.collectionId}` : '/library')}>
-      <ArrowLeft size={16} /><span>{t('library')}</span>
+    <button className="ghost small reader-back" aria-label={back} title={back}
+      onClick={() => history.state?.fromLibrary || history.state?.fromProject ? history.back() : navigate(projectId ? '/project/' + projectId : item ? `/library?c=${item.collectionId}` : '/library')}>
+      <ArrowLeft size={16} /><span>{back}</span>
     </button>
     <div className="grow reader-document" title={[item?.title, byline].filter(Boolean).join('\n')}>
       <div className="reader-title">{item?.title ?? '…'}</div>
       {!source && <div className="muted small ellipsis">{byline}</div>}
     </div>
+    {addReference}
   </>
-  const toggle = <button className="ghost small reader-toggle" aria-controls="reading-tools" aria-expanded={toolsOpen}
+  const toggle = !projectId && <button className="ghost small reader-toggle" aria-controls="reading-tools" aria-expanded={toolsOpen}
     aria-label={t(toolsOpen ? 'uxHidePanel' : 'uxShowPanel')} title={t(toolsOpen ? 'uxHidePanel' : 'uxShowPanel')} onClick={() => setToolsOpen(!toolsOpen)}>
     {toolsOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
   </button>
@@ -167,14 +182,14 @@ export function Reader({ me, config, itemId, initialCitation }) {
           {!source && <div className="reader-head">{navigation}{toggle}</div>}
           {error && <div className="error-box" role="alert">{error} <Feedback area="reading" diagnostic="failed"/></div>}
           {source
-            ? <PdfReader source={source} navigation={navigation} toggle={toggle} annotations={annotations} canEdit={canEdit} itemId={itemId} citation={citation}
+            ? <PdfReader translateUser={translate ? me.user.id : null} aiReady={config.ai?.ready} source={source} navigation={navigation} toggle={toggle} annotations={annotations} canEdit={canEdit} itemId={itemId} citation={citation}
                 onAnnotated={addAnnotation} onFailure={() => { setSource(null); setPdfState('none'); setError(t('uxBadPdf')) }}
                 onLoaded={async doc => {
                   // First time this PDF is open here: its reference list feeds the paper map (no model call).
                   if (!canEdit || item?.referenceCount) return
                   const { references } = await readDocument(doc)
                   if (references.length && await saveReferences(itemId, references)) setItem(old => ({ ...old, referenceCount: references.length }))
-                }} onExplain={!visitorLogin && config.ai?.ready && (passage => { setToolsOpen(true); setTab('ask'); window.dispatchEvent(new CustomEvent('miraleaf:explain', { detail: passage })) })} />
+                }} onExplain={!projectId && !visitorLogin && config.ai?.ready && (passage => { setToolsOpen(true); setTab('ask'); window.dispatchEvent(new CustomEvent('miraleaf:explain', { detail: passage })) })} />
             : !item || pdfState === 'checking' ? (!error && <p className="center muted" role="status">{t('uxLoading')}</p>) : (
               <div className={`reader-empty card${clipped ? ' reader-clip' : ''}${dragging ? ' dragging' : ''}`}
                 onDragOver={event => { if (!bridge?.library && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
@@ -206,8 +221,9 @@ export function Reader({ me, config, itemId, initialCitation }) {
               </div>
             )}
         </div>
-        <aside className="reader-side" id="reading-tools" hidden={!toolsOpen}>
+        {!projectId && <aside className="reader-side" id="reading-tools" hidden={!toolsOpen}>
           <div className="reader-tabs">
+            {source && addReference}
             <button aria-pressed={tab === 'ask'} className={tab === 'ask' ? 'on' : ''} onClick={visitorLogin || (() => setTab('ask'))}><Bot size={14} />{t('libAskTab')}</button>
             <button aria-pressed={tab === 'notes'} className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}><NotebookPen size={14} />{t('libNotesTab')} <span className="muted">{annotations.length || ''}</span></button>
             <button aria-pressed={tab === 'facets'} className={tab === 'facets' ? 'on' : ''} onClick={() => setTab('facets')}><Sparkles size={14} />{t('libFacetsTab')}</button>
@@ -221,7 +237,7 @@ export function Reader({ me, config, itemId, initialCitation }) {
               <Facets item={item} onPage={(page, quote) => showCitation({ page, quote })} />
             </div>
           )}
-        </aside>
+        </aside>}
       </div>
     </div>
   )
@@ -232,12 +248,14 @@ export function Reader({ me, config, itemId, initialCitation }) {
 /** The document being read, shared with the ask panel (page text for context). */
 const current = { doc: null, page: 1 }
 
-export function PdfReader({ source, navigation, toggle, annotations, canEdit, itemId, onAnnotated, onExplain, onLoaded, onFailure, citation }) {
+export function PdfReader({ source, translateUser, aiReady, navigation, toggle, annotations, canEdit, itemId, onAnnotated, onExplain, onLoaded, onFailure, citation }) {
   const { t } = useI18n()
   const container = useRef(null)
   const [pages, setPages] = useState([])
   const [pageNumber, setPageNumber] = useState(1)
-  const { scale, rasterScale, zoom, step, change, keyDown, canShrink, canGrow, compact } = useReaderZoom(container, pages, pageNumber)
+  const translation = usePaperTranslation({ userId: translateUser, itemId, pages, source, pageNumber })
+  const translated = translateUser && translation.records
+  const { scale, rasterScale, zoom, step, change, keyDown, canShrink, canGrow, compact } = useReaderZoom(container, pages, pageNumber, translateUser ? 720 : 500)
   const percentage = scale ? `${Math.round(scale * 100)}%` : '…'
   const [pageInput, setPageInput] = useState(null)
   const [noteDraft, setNoteDraft] = useState(null)
@@ -300,10 +318,10 @@ export function PdfReader({ source, navigation, toggle, annotations, canEdit, it
   const sheets = useMemo(() => {
     const marks = annotations.concat(pending)
     return rasterScale > 0 && pages.map(page => (
-      <ReaderPage key={page.index} page={page} rasterScale={rasterScale} highlights={marks.filter(annotation => annotation.page === page.index && annotation.rects?.length)}
+      <ReaderPage key={page.index} page={page} translation={translated?.[page.index]} rasterScale={rasterScale} highlights={marks.filter(annotation => annotation.page === page.index && annotation.rects?.length)}
         target={target?.page === page.index ? target : null} setNotice={setNotice} setTarget={setTarget} />
     ))
-  }, [pages, rasterScale, annotations, pending, target])
+  }, [pages, rasterScale, annotations, pending, target, translated])
 
   function go(number) {
     setPageInput(null)
@@ -366,17 +384,26 @@ export function PdfReader({ source, navigation, toggle, annotations, canEdit, it
   function applyTool(action, ink = color) {
     if (!itemId || action === 'select' || noteDraft) return
     const chosen = getSelection()
-    const text = String(chosen ?? '').trim()
+    let text = String(chosen ?? '').trim()
     if (!text || !chosen.rangeCount) return
     // WebKit can anchor the first word on the page element, before the canvas.
     // Restrict the range to the text layer so it never paints the entire sheet.
-    const range = chosen.getRangeAt(0).cloneRange()
+    let range = chosen.getRangeAt(0).cloneRange()
     const start = range.startContainer
     const pageEl = (start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement)?.closest('.reader-pdf-page')
     const layer = pageEl?.querySelector('.textLayer')
     if (!layer || !container.current?.contains(pageEl) || !pageEl.contains(range.endContainer)) return
-    if (!layer.contains(start)) range.setStart(layer, 0)
-    if (!layer.contains(range.endContainer)) range.setEnd(layer, layer.childNodes.length)
+    if (pageEl.querySelector('.translation-layer')) {
+      // 共享批注始终使用原文和原始坐标，其他成员无需持有当前用户的译文。
+      const original = selectionOriginal(pageEl, range)
+      if (!original) return
+      text = original.quote
+      range = citationRange(layer, original)
+      if (!range) return setNotice('translation-unmatched')
+    } else {
+      if (!layer.contains(start)) range.setStart(layer, 0)
+      if (!layer.contains(range.endContainer)) range.setEnd(layer, layer.childNodes.length)
+    }
     const pageRect = pageEl.getBoundingClientRect()
     const rects = [...range.getClientRects()].filter(rect => rect.width > 1 && rect.height > 1)
       .map(rect => [(rect.left - pageRect.left) / scale, (rect.top - pageRect.top) / scale, rect.width / scale, rect.height / scale].map(value => +value.toFixed(1)))
@@ -443,13 +470,16 @@ export function PdfReader({ source, navigation, toggle, annotations, canEdit, it
           </ReaderPopup>
         </div>
         {itemId && <>
+          {translateUser && <TranslationButton job={translation} ready={aiReady} />}
           <AnnotationTools tool={activeTool} color={color} canEdit={canEdit} canExplain={!!onExplain} choose={choose} />
           <DesktopWindowButton href="/" label="desktopWritingWindow"><span>{t('navWrite')}</span></DesktopWindowButton>
           {toggle}
         </>}
       </div>
       {noteDraft && <NoteEditor passage={noteDraft} onClose={() => setNoteDraft(null)} onSave={(note, color) => annotate(noteDraft, note, color)} />}
-      {notice && <div role="status" className="reader-citation-notice">{t(notice)}</div>}
+      {translateUser && <TranslationStatus job={translation} ready={aiReady} />}
+      {translated && activeTool === 'select' && <OriginalSelection container={container} scale={scale} />}
+      {notice && <div role="status" className="reader-citation-notice">{notice === 'translation-unmatched' ? '未能定位原句，请切回原文后划选' : t(notice)}</div>}
       {error && <div className="error-box" role="alert">{error} <Feedback area="reading" diagnostic="failed"/></div>}
       <div className="reader-scroll" ref={container} tabIndex={0} onScroll={onScroll}
         onMouseUp={event => { if (event.button === 0) applyTool(activeTool) }}
@@ -522,13 +552,14 @@ function merge(rects) {
   return lines.slice(0, 200)
 }
 
-function ReaderPage({ page, rasterScale, highlights, target, setNotice, setTarget }) {
+function ReaderPage({ page, rasterScale, translation, highlights, target, setNotice, setTarget }) {
   const raster = useRef(null)
   const rendered = useRef(null)
   const layer = useRef(null)
   const holder = useRef(null)
   const [near, setNear] = useState(page.index <= 2)
   const visible = near || !!target
+  const translated = !!translation?.count && translation.count === translation.answers.length
   const ready = useRef(null)
   const [flash, setFlash] = useState(null)
 
@@ -606,7 +637,8 @@ function ReaderPage({ page, rasterScale, highlights, target, setNotice, setTarge
               style={{ left: rect[0], top: rect[1], width: rect[2], height: rect[3], background: COLORS[annotation.color] ?? COLORS.yellow }} />
           )))}
           {/* 与 PDF.js 测量字宽的 canvas 使用相同语言，避免界面语言改变文字层的后备字体。 */}
-          <div ref={layer} className="textLayer" lang="" />
+          <div ref={layer} className="textLayer" lang="" aria-hidden={translated || undefined} />
+          {translated && <TranslationLayer record={translation} page={page} />}
           {flash && (flash.length ? flash.map(([left, top, width, height], index) => (
             <div key={index} aria-hidden="true" className={'reader-flash' + (target?.figure && height > 22 ? ' figure' : '')}
               style={{ left, top, width, height }} />
@@ -718,6 +750,7 @@ function AskPanel({ hidden, item, config, lang, canEdit, onSaved, onPdf }) {
             <h2><Sparkles size={19} />{t('uxToolsTitle')}</h2>
             <p className="muted small">{t('libAskHint')}</p>
             <p className="muted small">{t('uxPrivateReading')}</p>
+            {lang === 'zh' && item.kind === 'paper' && ready && <p className="muted small">全文翻译会把 PDF 文字分批发送给 Miraleaf AI，消耗 AI 用量。译文仅保存在本机。</p>}
             {[['libQuickSummary', BookOpenText], ['libQuickContrib', Sparkles], ['libQuickMethod', ListChecks], ['libQuickLimits', ScanSearch]].map(([key, Icon]) => (
               <button key={key} className="small" disabled={!ready || busy} onClick={() => ask(t(key))}><Icon size={16} /><span>{t(key)}</span><ArrowUpRight size={14} /></button>
             ))}

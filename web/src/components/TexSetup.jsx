@@ -36,7 +36,8 @@ async function waitForSettings(signal) {
   })
 }
 
-export function useTexSetup(projectId, missingTex, setIssuesOpen) {
+export function useTexSetup(projectId, missingTex, setIssuesOpen, firstBuild) {
+  const [managed, setManaged] = useState(false)
   const [phase, setPhase] = useState(null)
   const [progress, setProgress] = useState(null)
   const [autoBuild, setAutoBuild] = useState(true)
@@ -52,19 +53,21 @@ export function useTexSetup(projectId, missingTex, setIssuesOpen) {
 
   // 历史报告可能来自另一台电脑，只检查当前环境，不触发安装或编译。
   useEffect(() => {
-    if (!bridge?.info || (!missingTex && !phase) || pending.current) return
+    if (!bridge?.info || pending.current) return
     let active = true
     async function check() {
       const tex = await readTex()
       if (!active || !tex || pending.current) return
+      setManaged(!!tex.managed)
       if (tex.found) { if (phase) setPhase('ready') }
-      else if (!phase) { setPhase('missing'); setIssuesOpen(true) }
+      else if (!phase && (firstBuild || missingTex)) { setPhase('missing'); if (missingTex) setIssuesOpen(true) }
+      else if (missingTex && phase === 'missing') setIssuesOpen(true)
       else if (phase === 'ready') setPhase('missing')
     }
     check()
     window.addEventListener('focus', check)
     return () => { active = false; window.removeEventListener('focus', check) }
-  }, [missingTex, phase, setIssuesOpen])
+  }, [firstBuild, missingTex, phase, setIssuesOpen])
 
   // AI 快捷操作和保存快捷键只做检测，保留原稿，不授权下载。
   const checkTex = useCallback(async () => {
@@ -96,6 +99,7 @@ export function useTexSetup(projectId, missingTex, setIssuesOpen) {
       const task = nativeSetup ? bridge.prepareTex(projectId) : waitForSettings(signal)
       const result = await Promise.race([task, cancelled])
       if (result === 'ready' && !signal.aborted) {
+        if (started) setManaged(true)
         if (started || !nativeSetup) usage('compile.setup','ok',performance.now()-begin)
         if (!pending.current.autoBuild) { setPhase('ready'); return false }
         if (started || !nativeSetup) { usage('compile.auto','start'); setIssuesOpen(false) }
@@ -117,7 +121,7 @@ export function useTexSetup(projectId, missingTex, setIssuesOpen) {
       pending.current = null
     }
   }, [projectId, checkTex, setIssuesOpen])
-  return { phase, progress, setPhase, prepare, stop, checkTex, autoBuild, toggleBuild }
+  return { phase, progress, managed, setPhase, prepare, stop, checkTex, autoBuild, toggleBuild }
 }
 
 export function TexSetup({ setup, compile, busy, openSettings, t }) {

@@ -3954,12 +3954,72 @@
         }
       }
     },
-    "This replaces library.bib with all entries in the linked collections. Every project member can read it.": {
+    "Edit scope": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已关联文献集中的全部参考文献会覆盖 library.bib，所有项目成员均可查看。"
+            "value": "调整范围"
+          }
+        }
+      }
+    },
+    "Sharing scope": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享范围"
+          }
+        }
+      }
+    },
+    "Entire collection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整个文献库"
+          }
+        }
+      }
+    },
+    "Editors can see titles, abstracts, source links and updates. Subfolders, notes and local PDFs stay private. Only chosen references are imported.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目写作者可查看标题、摘要、原文链接和后续更新。选择文件夹时不包含子文件夹。个人笔记和本地 PDF 保持私密。引用或导入时才写入选中的文献。"
+          }
+        }
+      }
+    },
+    "Existing references will stay in the project.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目已有的参考文献将保留。"
+          }
+        }
+      }
+    },
+    "Show project sources": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示项目文献和订阅"
+          }
+        }
+      }
+    },
+    "Project sources": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目文献与订阅"
           }
         }
       }
@@ -4010,16 +4070,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消关联"
-          }
-        }
-      }
-    },
-    "Update library.bib": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新 library.bib"
           }
         }
       }

@@ -65,7 +65,7 @@ const zh = {
   libAskTab: '问 AI', libNotesTab: '标注', libSelectHint: '选中文字：解释 / 高亮 / 笔记', libExplain: '解释', libHighlight: '高亮', libExplainPrompt: '解释这段话：它是什么意思，在论文的论证中起什么作用，用到了哪些记号。',
   libAskHint: '问题会连同你正在看的页面文字一起发给 AI，回答以原文为依据。', libQuickSummary: '用五句话概括这篇论文', libQuickContrib: '主要贡献是什么？和以前的工作有何不同？', libQuickMethod: '方法是怎么工作的？一步步讲', libQuickLimits: '有哪些局限和可疑之处？',
   libAskPlaceholder: '就这篇论文提问…（Enter 发送）', libKeepNote: '存为标注', libNoNotes: '还没有标注。点击「高亮」或「笔记」，再在 PDF 中划选文字。按 Esc 退出。',
-  libReferences: '参考文献库', libReferencesHint: '挂载的文献集会写入项目里的 library.bib（引用键固定），\\cite 自动补全会用到它们。条目在文献库中编辑，刷新后更新。', libUnmount: '移除', libNoMounted: '还没有挂载文献集', libChooseCollection: '选择文献集…', libMount: '挂载', libRefreshBib: '刷新 library.bib', libBibWritten: 'library.bib 已更新：{n} 条。在论文中使用', libConcept_model: '模型', libConcept_representation: '表示方式', libConcept_tool: '工具', libLink_builds_on: '基于', libLink_trained_on: '训练于',
+  libReferences: '参考文献库', libMount: '绑定', libUnmount: '解除绑定', libConcept_model: '模型', libConcept_representation: '表示方式', libConcept_tool: '工具', libLink_builds_on: '基于', libLink_trained_on: '训练于',
   libReadingPaper: 'AI 正在抽取概念和关联…', libNeedFullText: '本机没有这篇的 PDF。用全文抽取更准确：选一个 PDF（只在本浏览器读取，不上传），或只用摘要。', libPickPdf: '选择 PDF…', libAbstractOnly: '只用摘要',
   libReadFull: '已读全文（约 {n} 千字符，去掉参考文献）', libReadAbstract: '仅根据题录和摘要抽取，可能遗漏正文中的细节。', libNotStated: '文中未说明', libOtherConcepts: '其他概念',
   libQuoteFound: '原文中找到了这段引文', libQuoteClose: '与原文只差一两个词，基本吻合', libQuoteMissing: '原文中没有找到这段引文，请核对', libFacets: '抽取结果', libFacetsTab: '抽取',
@@ -73,7 +73,6 @@ const zh = {
   libConfirmType: '确认论文类型', libConfirmExtract: '确认并抽取', libTypeSaved: '上次选择', libTypeSuggested: '建议',
   libResearch_survey: '综述', libResearch_model: '模型与方法', libResearch_benchmark: '评测基准', libResearch_other: '其他研究',
   libFullSource: '使用 PDF 正文', libBriefSource: '仅使用题录和摘要',
-  libPersonalMountWarning: '挂载个人文献库后，其中条目的元数据会出现在项目的 library.bib 里，项目成员都能看到。',
 }
 
 const en = {
@@ -140,7 +139,7 @@ const en = {
   libAskTab: 'Ask AI', libNotesTab: 'Notes', libSelectHint: 'Select text: explain / highlight / note', libExplain: 'Explain', libHighlight: 'Highlight', libExplainPrompt: 'Explain this passage: what it means, what role it plays in the paper\'s argument, and the notation it relies on.',
   libAskHint: 'Questions go to the model with the text of the pages you are reading; answers are grounded in it.', libQuickSummary: 'Summarise this paper in five sentences', libQuickContrib: 'What are the main contributions, and how do they differ from prior work?', libQuickMethod: 'How does the method work, step by step?', libQuickLimits: 'What are the limitations and weak points?',
   libAskPlaceholder: 'Ask about this paper… (Enter to send)', libKeepNote: 'Keep as note', libNoNotes: 'No notes yet. Choose Highlight or Note, then select passages in the PDF. Press Esc to stop.',
-  libReferences: 'References', libReferencesHint: 'Mounted collections are written to library.bib in the project with fixed citation keys, and \\cite completion uses them. Edit entries in the Library; refresh to update.', libUnmount: 'Remove', libNoMounted: 'No collections mounted', libChooseCollection: 'Choose a collection…', libMount: 'Mount', libRefreshBib: 'Refresh library.bib', libBibWritten: 'library.bib updated: {n} entries. In the paper use', libConcept_model: 'Model', libConcept_representation: 'Representation', libConcept_tool: 'Tool', libLink_builds_on: 'builds on', libLink_trained_on: 'trained on',
+  libReferences: 'References', libMount: 'Link', libUnmount: 'Unlink', libConcept_model: 'Model', libConcept_representation: 'Representation', libConcept_tool: 'Tool', libLink_builds_on: 'builds on', libLink_trained_on: 'trained on',
   libReadingPaper: 'Extracting concepts and links…', libNeedFullText: 'No PDF of this source on this computer. Extraction from the full text is more reliable: pick a PDF (read in this browser, not uploaded) or use the abstract only.', libPickPdf: 'Choose PDF…', libAbstractOnly: 'Abstract only',
   libReadFull: 'Read the full text (about {n}k characters, references removed)', libReadAbstract: 'Only the metadata and abstract were available. Details from the full text may be missing.', libNotStated: 'not stated', libOtherConcepts: 'Other concepts',
   libQuoteFound: 'This quote was found in the text', libQuoteClose: 'Matches the text except for a word or two', libQuoteMissing: 'This quote was not found in the text — check it', libFacets: 'Extracted information', libFacetsTab: 'Extract',
@@ -148,7 +147,6 @@ const en = {
   libConfirmType: 'Confirm paper type', libConfirmExtract: 'Confirm and extract', libTypeSaved: 'Last choice', libTypeSuggested: 'Suggested',
   libResearch_survey: 'Survey', libResearch_model: 'Model or method', libResearch_benchmark: 'Benchmark', libResearch_other: 'Other research',
   libFullSource: 'Using PDF text', libBriefSource: 'Metadata and abstract only',
-  libPersonalMountWarning: 'Mounting a personal library puts its items\' metadata into the project\'s library.bib, visible to every project member.',
 }
 
 // Features that keep their strings next to their code: web/src/i18n/<feature>.js.

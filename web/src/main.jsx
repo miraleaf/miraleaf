@@ -277,6 +277,7 @@ function App({ initial = null, failed = false }) {
   else if (path === '/oauth/authorize') page = <OAuthConsent />
   else if (path === '/library/connect') page = <ConnectClipper me={me} config={config} />
   else if (path.startsWith('/library/read/')) page = <Reader key={me.user.id + path} itemId={path.split('/')[3]} me={me} config={config}
+    projectId={path.match(/^\/library\/read\/[0-9a-f-]{36}\/project\/([0-9a-f-]{36})$/)?.[1]}
     initialCitation={libraryView.current?.user === me.user.id && libraryView.current.id === path.split('/')[3] ? libraryView.current.citation : null} />
   else if (path.startsWith('/library')) page = <Library me={me} config={config} drafts={libraryDrafts} setDrafts={setLibraryDrafts} libraryView={libraryView} />
   else if (path === '/subscriptions' || path === '/subscriptions/') page = <Subscriptions me={me} config={config} />

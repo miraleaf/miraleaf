@@ -410,25 +410,24 @@ test('library: reading with AI, annotations, concept extraction, projects cite f
     assert.equal(node['sl:builds_on'].length, 1)
     assert.match((await owner.get(`/api/library/collections/${shared}/export.bib`)).data.toString(), /^(?![\s\S]*Transformer\})/, 'concepts are not BibTeX entries')
 
-    // A project cites from the collection: library.bib with fixed keys; \cite completion sees them.
+    // 只共享上下文。只有点名导入的单篇才进入论文和引用补全。
     const { data: { id: projectId } } = await owner.post('/api/projects', { name: 'P', template: 'blank' })
-    assert.equal((await viewer.post(`/api/projects/${projectId}/library`, { collectionId: shared })).status, 404)
-    const { data: mountedBib } = await owner.post(`/api/projects/${projectId}/library`, { collectionId: shared })
-    assert.equal(mountedBib.entries, 2)
-    const files = (await owner.get(`/api/projects/${projectId}`)).data.files
-    const bibFile = files.find(file => file.path === 'library.bib')
-    const bib = (await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString()
-    // In the conventions of the project's target (plain BibTeX here): a preprint as "arXiv preprint arXiv:…".
-    assert.match(bib, /@article\{brandao2017translation,\n {2}title {3}= \{Translation Without Recurrence\},[\s\S]*?journal = \{arXiv preprint arXiv:1706\.90417\}/)
-    assert.match(bib, /devine2019larch/)
-    const symbols = (await owner.get(`/api/projects/${projectId}/symbols`)).data
-    assert.ok(symbols.citations.some(entry => entry.key === 'brandao2017translation'))
+    const paperUrl = `/api/projects/${projectId}`
+    assert.equal((await viewer.post(paperUrl + '/library', { collectionId: shared })).status, 404)
+    const { data: mounted } = await owner.post(paperUrl + '/library', { collectionId: shared })
+    assert.equal(mounted.entries, 0)
+    assert.equal(mounted.collections[0].items, 2)
+    assert.ok(!(await owner.get(paperUrl)).data.files.some(file => file.path.endsWith('.bib')))
     await owner.patch(`/api/library/items/${paper.id}`, { venue: 'NeurIPS' })
-    await owner.post(`/api/projects/${projectId}/library/sync`)
-    assert.match((await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString(), /@inproceedings\{brandao2017translation,[\s\S]*booktitle = \{Advances in Neural Information Processing Systems\},\n {2}year {6}= \{2017\},\n {2}volume {4}= \{30\}/, 'the key stays when the entry changes; a venue typed as its acronym is written as its proceedings are titled')
-    assert.equal((await owner.get(`/api/projects/${projectId}/library`)).data[0].items, 2)
-    await owner.del(`/api/projects/${projectId}/library/${shared}`)
-    assert.doesNotMatch((await owner.get(`/api/projects/${projectId}/files/${bibFile.id}/raw`)).data.toString(), /@/)
+    await owner.post(paperUrl + '/library/sync')
+    assert.ok(!(await owner.get(paperUrl)).data.files.some(file => file.path.endsWith('.bib')))
+    await owner.post(paperUrl + '/bibliography/import', { projectItemId: paper.id })
+    const bib = app.projects.readText(projectId, 'references.bib').text
+    assert.match(bib, /@inproceedings\{brandao2017translation,[\s\S]*booktitle = \{Advances in Neural Information Processing Systems\},\n {2}year {6}= \{2017\},\n {2}volume {4}= \{30\}/)
+    assert.doesNotMatch(bib, /devine2019larch/)
+    assert.ok((await owner.get(paperUrl + '/symbols')).data.citations.some(entry => entry.key === 'brandao2017translation'))
+    await owner.del(paperUrl + '/library/' + shared)
+    assert.equal(app.projects.readText(projectId, 'references.bib').text, bib)
     await owner.del(`/api/library/collections/${shared}/members/${member.id}`)
     assert.equal((await viewer.get(chat)).status, 404)
     await owner.post(`/api/library/collections/${shared}/members`, { email: 'viewer@example.com', role: 'viewer' })
@@ -484,44 +483,34 @@ test('library: a project cites from a collection only while whoever mounted it c
       await alice.post(`/api/library/collections/${shared}/members`, { email, role: 'viewer' })
       await who.post(`/api/library/invitations/${shared}/accept`)
     }
-    const bibOf = async (who, projectId) => {
-      const file = (await who.get(`/api/projects/${projectId}`)).data.files.find(entry => entry.path === 'library.bib')
-      return (await who.get(`/api/projects/${projectId}/files/${file.id}/raw`)).data.toString()
-    }
-
-    // Removed from the collection, its mounter's project gets nothing added since: the mount went with the access.
     const own = (await mallory.post('/api/projects', { name: 'Mine', template: 'blank' })).data.id
-    assert.equal((await mallory.post(`/api/projects/${own}/library`, { collectionId: shared })).status, 201)
-    assert.match(await bibOf(mallory, own), /Old shared paper/)
+    assert.equal((await mallory.post(`/api/projects/${own}/library`, { collectionId: shared })).status, 403)
+    // 模拟老版本中的挂载和已经写出的文件。升级不能扩展授权或破坏现有引用。
+    app.sql.run("INSERT INTO project_collections VALUES (?,?,?,datetime('now'))", own, shared, ids.mallory)
+    const old = '@article{original, title={Old shared paper}}'
+    app.projects.addFile(own, { id: ids.mallory }, 'library.bib', Buffer.from(old))
     await alice.del(`/api/library/collections/${shared}/members/${ids.mallory}`)
     assert.deepEqual((await mallory.get(`/api/projects/${own}/library`)).data, [])
     await add('Idea added after Mallory left')
     assert.equal((await mallory.post(`/api/projects/${own}/library/sync`)).status, 200)
-    assert.doesNotMatch(await bibOf(mallory, own), /Idea added after Mallory left|Old shared paper/)
-
-    // An editor who cannot read the collection refreshes what another editor mounted.
+    assert.equal(app.projects.readText(own, 'library.bib').text, old)
     const paper = (await bob.post('/api/projects', { name: 'Paper', template: 'blank' })).data.id
     for (const who of [alice, carol]) {
       const invite = (await bob.post(`/api/projects/${paper}/invites`, { role: 'editor' })).data
       await who.post(`/api/invites/${invite.token}/accept`)
     }
-    assert.equal((await alice.post(`/api/projects/${paper}/library`, { collectionId: shared })).status, 201)
+    const base = `/api/projects/${paper}/library`
+    assert.equal((await alice.post(base, { collectionId: shared })).status, 201)
     await add('Second idea')
-    assert.equal((await bob.post(`/api/projects/${paper}/library/sync`)).status, 200)
-    assert.match(await bibOf(bob, paper), /Second idea/)
-    // Its mounter leaves the project: an editor who reads the collection and refreshes takes the mount over…
+    const sources = base + '/sources/' + shared
+    assert.ok((await bob.get(sources)).data.some(item => item.title === 'Second idea'))
+    // 不自动把他人的授权移交给其他成员。
     await bob.del(`/api/projects/${paper}/members/${ids.alice}`)
-    await carol.post(`/api/projects/${paper}/library/sync`)
-    assert.equal((await bob.get(`/api/projects/${paper}/library`)).data[0].addedBy, ids.carol)
+    await carol.post(base + '/sync')
     await add('Third idea')
-    await bob.post(`/api/projects/${paper}/library/sync`)
-    assert.match(await bibOf(bob, paper), /Third idea/)
-    // …and when that one leaves too, a refresh by someone who cannot read it drops it.
-    await bob.del(`/api/projects/${paper}/members/${ids.carol}`)
-    await add('Fourth idea')
-    await bob.post(`/api/projects/${paper}/library/sync`)
-    assert.deepEqual((await bob.get(`/api/projects/${paper}/library`)).data, [])
-    assert.doesNotMatch(await bibOf(bob, paper), /Fourth idea|Third idea/)
+    assert.deepEqual((await bob.get(base)).data, [])
+    assert.equal((await bob.get(sources)).status, 404)
+    assert.ok(!app.projects.listFiles(paper).some(file => file.path.endsWith('.bib')))
   } finally {
     await app.stop()
   }

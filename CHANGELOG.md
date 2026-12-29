@@ -1,5 +1,28 @@
 # Miraleaf release notes
 
+## Community edition v0.6.0 · 2026-12-29
+
+- Link a collection, folder or selected subscriptions to a project. Check citations in place and open the source in the project reader.
+- In the Chinese interface, translate a paper page by page. Translation sends selected text segments to the configured model and keeps the PDF on your device.
+- Review related edits together, undo eligible acceptances and verify edits with a local build. Follow changes since your last visit to a project.
+- Show when a document or a notification connection has been lost. Compatible JSON handlers can now be updated independently while the same process keeps the document and event connections open.
+
+## Desktop v0.1.11 · 2026-12-29
+
+Use with Miraleaf Server 0.6.0 or the corresponding hosted update for the new review, comparison and project library controls.
+
+- Keep the last PDF visible if a local build fails and produces no new preview.
+- Compare the two most recent available previews at the same reading position.
+- Open a paper from a project in its own window with the project context intact.
+
+### 中文
+
+请配合 Miraleaf Server 0.6.0 或对应的官网更新使用新版审阅、PDF 对比和项目文献库功能。
+
+- 本地编译失败且没有生成新预览时，保留上次的 PDF。
+- 在相同阅读位置对比最近两份可用的 PDF 预览。
+- 从项目打开独立阅读窗口时，保留论文所属的项目。
+
 ## Community edition v0.5.0 · 2026-12-28
 
 - Connect Codex from the account or project setup dialog. Review the scope of a connection and inspect token details before sharing a command.

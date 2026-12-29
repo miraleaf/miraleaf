@@ -242,3 +242,48 @@ dialog.modal-backdrop::backdrop { background: transparent; }
   .workspace .center-col > .pane-toolbar .segmented svg { display: none; }
   .workspace .center-col > .pane-toolbar .segmented { padding: 2px; gap: 0; }
 }
+
+/* 分栏仅改变容器尺寸，编辑器和协作连接保持挂载。 */
+.workspace .editor-area { flex-direction: row; overflow: hidden; min-width: 0; }
+.writing-surface:not([hidden]) { display: flex; flex-direction: column; position: relative; min-width: 0; min-height: 0; flex: 1; }
+.writing-surface + .splitter + .pdf-column { border-left: 1px solid var(--line); }
+.workspace .pdf-pane .pane-toolbar { flex-wrap: wrap; gap: 3px; padding: 4px 7px; }
+.workspace .pdf-pane .pane-toolbar button { padding-inline: 5px; }
+.workspace .pdf-number { display: inline-flex; gap: 4px; align-items: center; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.workspace .pdf-number input { padding: 3px 2px; width: 4.8ch; text-align: center; font-size: inherit; }
+.workspace :is(.pdf-toggle, .pdf-pane button)[aria-pressed=true] { color: var(--leaf); background: var(--paper-2); }
+.workspace .pdf-scroll { overflow-anchor: none; min-height: 0; }
+.workspace .pdf-note { max-width: 100%; }
+.workspace .pdf-compare[aria-pressed=true] { background: var(--amber-soft); color: #805000; }
+.review-selection { flex: none; display: grid; gap: 5px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.review-selection select, .review-selection > * { min-width: 0; max-width: 100%; }
+.review-head input[type=checkbox] { width: 15px; margin: 0; accent-color: var(--leaf); cursor: pointer; }
+.review-card:has(.review-head input:checked) { border-color: var(--leaf); }
+.review-summary, .review-result { display: flex; align-items: center; justify-content: space-between; gap: 5px 10px; flex-wrap: wrap; padding: 6px 10px; }
+.review-summary { font-variant-numeric: tabular-nums; }
+.review-card .hunk-shortcuts { padding: 3px 8px; display: none; }
+.review-card .hunk:focus { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.review-card .hunk:focus .hunk-shortcuts { display: block; }
+.review-result { background: var(--leaf-soft); color: var(--ink); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.review-result .review-outcome { display: inline-flex; align-items: center; gap: 6px; }
+.review-result.passed { background: #ecf9f2; color: #176744; }
+.review-result.build-interrupted { background: var(--amber-soft); }
+.review-result.build-interrupted span { flex: 1 1 180px; max-height: 4em; overflow-y: auto; }
+.review-checks summary { cursor: pointer; }
+.review-checks > div { margin-top: 5px; overflow-wrap: anywhere; }
+.review-head .link.strong { min-width: 0; overflow-wrap: anywhere; text-align: start; }
+.workspace .pdf-pane .pane-toolbar .pdf-note { flex: 1 1 120px; }
+
+/* 提醒留在工具栏下方，长文件名和窄屏都不挤占编辑区。 */
+.workspace .center-col > .pane-toolbar { flex-wrap: wrap; }
+.workspace .center-col > .pane-toolbar > .ellipsis { min-width: 0; flex-basis: 0; }
+.writing-return, .suggest-mode-note { flex: none; border-bottom: 1px solid var(--line); }
+.writing-return { background: var(--paper-2); max-height: min(24vh, 148px); overflow: auto; }
+.writing-return-row, .writing-updates { display: flex; align-items: center; flex-wrap: wrap; padding: 3px 10px; gap: 2px 8px; }
+.writing-return-row { position: relative; padding-right: 32px; }
+.writing-return button { white-space: normal; overflow-wrap: anywhere; text-align: left; padding: 4px; min-width: 0; max-width: 100%; line-height: 1.45; }
+.writing-return button svg { flex: none; }
+.writing-return .ellipsis { max-width: 22ch; color: var(--ink-2); }
+.writing-return .dismiss-return { position: absolute; top: 4px; right: 6px; }
+.writing-updates { border-top: 1px solid var(--line); }
+.suggest-mode-note { padding: 5px 12px; background: var(--leaf-soft); color: var(--leaf); }

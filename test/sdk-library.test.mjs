@@ -218,15 +218,17 @@ test('SDK library: search, classify, link and cite in one place', { timeout: 60_
     assert.match(await text('refs.bib'), /@inproceedings\{feld2017class,/)
     assert.deepEqual((await paper.cite([brandao.id])).citations[0].status, 'in the bibliography')
 
-    /* A project that cites from a collection has library.bib: a new item is proposed without refreshing the shared file. */
+    /* Linking and proposing a citation both leave project files untouched. */
     const { data: { id: mountedId } } = await alice.post('/api/projects', { name: 'Mounted', template: 'paper' })
     assert.equal((await alice.post(`/api/projects/${mountedId}/library`, { collectionId: personal.id })).status, 201)
     const hallberg = (await library.add({ arxiv: '9902.00002' })).item
-    assert.doesNotMatch(await text('library.bib', mountedId), /hallberg2024margin/)
+    assert.ok(!app.projects.fileByPath(mountedId, 'library.bib'))
+    const original = await text('refs.bib', mountedId)
     const mounted = await new Miraleaf({ url: app.base, token: await token(alice, { name: 'second', projectId: mountedId, scope: 'agent' }) }).project().cite([hallberg.id], { path: 'sections/introduction.tex', after: 'the quality of the\nrepresentation dominates the result' })
     assert.deepEqual(mounted.citations, [{ itemId: hallberg.id, title: 'Margin Calibration in Masked Pretraining', key: 'hallberg2024margin', bibliography: 'refs.bib', status: 'proposed' }])
     assert.deepEqual([mounted.refreshed, mounted.proposals.map(proposal => proposal.path)], [undefined, ['refs.bib', 'sections/introduction.tex']])
-    assert.doesNotMatch(await text('library.bib', mountedId), /@article\{hallberg2024margin,/)
+    assert.equal(await text('refs.bib', mountedId), original)
+    assert.ok(!app.projects.fileByPath(mountedId, 'library.bib'))
     assert.deepEqual((await library.collections()).find(collection => collection.personal).citedByThisProject, undefined)
 
     // A project without any .bib file gets an offer, with no empty file created.

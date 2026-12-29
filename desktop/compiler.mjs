@@ -170,7 +170,10 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
   const layouts = new Map()
 
   const buildDir = key => path.join(root, key.replace(/[^a-zA-Z0-9_-]/g, '_'))
-  const pdfPath = key => path.join(buildDir(key), OUT, 'output.pdf')
+  // 把预览与 TeX 自己的输出分开，主文件即使叫 output.tex，失败也不会删掉上一版。
+  const previewPath = key => path.join(buildDir(key), OUT, '.preview.pdf')
+  const previousPath = key => path.join(buildDir(key), OUT, '.previous.pdf')
+  const pdfPath = key => existsSync(previewPath(key)) ? previewPath(key) : path.join(buildDir(key), OUT, 'output.pdf')
   const markedPath = key => path.join(buildDir(key), OUT, 'marked.pdf')
   const snippetPath = (key, hash) => path.join(buildDir(key), SNIP, `${String(hash).replace(/[^a-f0-9]/g, '')}.pdf`)
 
@@ -262,9 +265,17 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
 
   async function execute(key, options) {
     const result = await build(buildDir(key), options)
-    if (result.pdf) await fs.copyFile(result.pdf, pdfPath(key))
-    else await fs.rm(pdfPath(key), { force: true })
-    return { ...result, hasPdf: Boolean(result.pdf) }
+    let previous = false
+    if (result.pdf) {
+      const current = pdfPath(key)
+      if (current !== result.pdf && existsSync(current)) {
+        await fs.copyFile(current, previousPath(key)).then(() => { previous = true }).catch(() => {})
+      }
+      const staged = previewPath(key) + '.tmp'
+      await fs.copyFile(result.pdf, staged)
+      await fs.rename(staged, previewPath(key))
+    }
+    return { ...result, previous, hasPdf: Boolean(result.pdf) }
   }
 
   /** Compile a synced project. Concurrent requests for the same project share one run. */
@@ -280,7 +291,7 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
       if (result.timedOut) issues.unshift({ level: 'error', file: null, line: null, message: `编译超时（${timeoutSeconds}s）/ compile timed out` })
       if (result.code === 127) issues.unshift({ level: 'error', file: null, line: null, message: `无法启动 LaTeX / cannot start LaTeX: ${result.output}` })
       const status = result.hasPdf ? (issues.some(issue => issue.level === 'error') ? 'partial' : 'success') : 'failure'
-      return { status, durationMs, pages: result.pages, issues, log: result.log }
+      return { status, durationMs, pages: result.pages, issues, log: result.log, previous: result.previous }
     })().finally(() => inflight.delete(key))
     inflight.set(key, job)
     return job
@@ -541,5 +552,5 @@ export function createLocalCompiler({ root, toolchain, concurrency = 2 }) {
     }
   }
 
-  return { stale, apply, compile, marked, forward, inverse, snippet, layout, sharedPdf, buildDir, pdfPath, markedPath, snippetPath }
+  return { stale, apply, compile, marked, forward, inverse, snippet, layout, sharedPdf, buildDir, pdfPath, previousPath, markedPath, snippetPath }
 }

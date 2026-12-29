@@ -177,3 +177,10 @@
   .project-table td:nth-child(2) { padding-left: 4px; }
   .project-list .foot { line-height: 1.8; }
 }
+
+.resume-activity:not(:empty) { margin-top: 8px; line-height: 1.6; }
+.project-activity:not(:empty) { color: var(--leaf); margin: 5px 0 0 35px; line-height: 1.5; }
+.dashboard .inline-form { flex-wrap: wrap; }
+.create-library { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.create-library select { max-width: min(100%, 290px); }
+.template-pick-side .create-library { flex: none; }

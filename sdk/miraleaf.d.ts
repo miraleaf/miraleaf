@@ -307,7 +307,7 @@ export interface CiteResult {
   target: string
   citations: { itemId: string; title: string; key: string; bibliography?: string; status: 'in the bibliography' | 'proposed' | 'proposed, waiting to be accepted' }[]
   proposals?: { proposalId: string; path: string; hunks: { index: number; lines: string }[]; added: number; removed: number }[]
-  /** `library.bib` when it was rewritten from the collections the project cites from. */
+  /** @deprecated Older servers only. Linking a collection no longer writes a file. */
   refreshed?: string
   /** The check filed with the citation (`support`); `unchecked` when its pages were too long to read (over 1,000,000 characters). */
   support?: { key: string; verdict: string; quoteFound?: 'exact' | 'close' | 'not-found'; unchecked?: string }

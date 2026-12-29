@@ -10,14 +10,34 @@
  * instructions): see `source` and docs/LIBRARY.md.
  *
  * Pure functions, used by the server (import into a project's .bib, the
- * `cite` tool, library.bib) and by the browser (the entry shown before it is
+ * `cite` tool) and by the browser (the entry shown before it is
  * imported).
  */
-import { citeKey as makeKey } from './capture.js'
+import { citeKey as makeKey, normalizeDoi } from './capture.js'
 import { isPreprintVenue, venueName, venueOf } from './venues.js'
 
 const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim()
 const yearOf = item => (String(item?.date ?? '').match(/\d{4}/) ?? [''])[0]
+
+// 书目匹配需要保留中文等非拉丁字符，不能使用生成拉丁引用键的 titleKey。
+export const bibTitleKey = title => String(title ?? '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+export function paperIdentity(item) {
+  return { doi: item.ids?.doi && normalizeDoi(item.ids.doi), title: bibTitleKey(item.title) }
+}
+
+export function samePaper(entry, item, identity = paperIdentity(item)) {
+  const { doi } = identity
+  if (doi && entry.doi === doi) return true
+  if (item.ids?.arxiv && entry.arxiv === item.ids.arxiv) return true
+  if ((doi && entry.doi) || (entry.arxiv && item.ids?.arxiv)) return false
+  const title = entry.titleKey ?? entry.title
+  if (!title || title !== identity.title) return false
+  if (title.length >= 12) return true
+  // 短标题还需核对引用键，包含导入时为避免键冲突追加的数字后缀。
+  const base = item.citeKey || makeKey(item)
+  return entry.key === base || (entry.key.startsWith(base + '_') && /^\d+$/.test(entry.key.slice(base.length + 1)))
+}
 
 /* ------------------------------- targets ------------------------------- */
 

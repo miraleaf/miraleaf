@@ -66,7 +66,12 @@ struct NativeSmoke {
         precondition(copy.created == true)
         let root = "/api/projects/\(project)"
         let mounted: JSON = try await api.send("POST", root + "/library", ["collectionId": collection.id])
-        precondition(mounted.entries.int == 1)
+        precondition(mounted.entries.int == 0)
+        let sources: [JSON] = try await api.get(root + "/library/sources/\(collection.id)")
+        precondition(sources.first?.citeKey.text == "skyfoil")
+        let initial: JSON = try await api.get(root + "/bibliography")
+        precondition(!initial.entries.list.contains { $0.key.text == "skyfoil" })
+        try await api.raw("POST", root + "/bibliography/import", json: ["projectItemId": items[0].id])
         let audit: JSON = try await api.get(root + "/bibliography/audit")
         precondition(audit.entries.list.contains { $0.key.text == "skyfoil" })
         let removed: JSON = try await api.send("DELETE", root + "/library/\(collection.id)")
@@ -135,6 +140,21 @@ struct NativeSmoke {
         let feed = try await plan.save(api, id: nil)
         precondition(feed.runNow)
         try await until("subscription sync") { updates.subscriptions > beforeSave }
+        try await api.raw("PATCH", "/api/library/items/\(items[0].id)", json: ["folder": "Model flights"])
+        let options: JSON = try await api.get("/api/library/collections/\(collection.id)/project-options")
+        precondition(options.feeds.list.contains { $0.id.text == feed.id })
+        let folder = options.folders.list.first!
+        try await api.raw("POST", root + "/library", json: [
+            "collectionId": collection.id, "folder": ["kind": folder.kind.text, "key": folder.key.text], "feeds": [feed.id]
+        ] as [String: Any])
+        let scope: JSON = try await api.get(root + "/library/context")
+        precondition(scope.feeds.list.first?.id.text == feed.id && scope.collections.list.first?.items.int == 1)
+        let opened: JSON = try await api.get(root + "/library/read/" + items[0].id)
+        precondition(opened.citeKey.text == "skyfoil")
+        let unchanged: JSON = try await api.get(root + "/bibliography")
+        precondition(unchanged.entries.list.filter { $0.key.text == "skyfoil" }.count == 1)
+        try await api.raw("DELETE", root + "/library/" + collection.id)
+        print("Project folder, subscription, reading and on-demand import passed")
         updates.stop()
         let beforeReconnect = updates.subscriptions
         updates.start(api)

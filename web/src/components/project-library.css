@@ -1,0 +1,31 @@
+.link-picker { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.link-picker > label { display: grid; gap: 4px; min-width: 0; flex: 1 1 190px; }
+.link-picker select { width: 100%; min-width: 0; }
+.link-picker .muted { line-height: 1.55; }
+.linked-feeds { flex: 1 1 100%; max-height: 165px; overflow: auto; min-width: 0; }
+.linked-feeds summary { cursor: pointer; color: var(--leaf); }
+.linked-feeds label, .link-visibility { display: flex; flex-direction: row; align-items: center; gap: 7px; overflow-wrap: anywhere; padding: 5px 0; }
+.linked-feeds label input, .dashboard .inline-form .linked-feeds input, .link-visibility input { min-width: 0; width: auto; flex: none; accent-color: var(--leaf); }
+.project-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 6px 0 12px; }
+.project-link .grow { flex: 1 1 170px; overflow-wrap: anywhere; line-height: 1.55; }
+.project-library .link-picker { border-radius: 9px; background: var(--paper-2); padding: 12px; }
+.project-library .small { line-height: 1.55; }
+.create-library > .link-picker { width: 100%; }
+.create-library .link-picker > label { flex: 0 1 240px; }
+.create-library .link-picker > .muted { flex: 1 1 300px; }
+.refs .refs-project-button { color: var(--leaf); }
+.refs-bar:has(.refs-collection) { flex-wrap: wrap; }
+.refs .refs-collection { max-width: 100%; flex: 1 1 135px; }
+.refs .refs-target { min-width: 0; }
+
+.vx .tx.cite[data-linked], .cm-citation[data-linked] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.vx .tx.cite[data-linked=yes], .cm-citation[data-linked=yes] { background: var(--leaf-soft); text-decoration-color: var(--leaf); }
+.vx .tx.cite[data-linked=missing], .cm-citation[data-linked=missing] { background: var(--amber-soft); text-decoration-color: var(--amber); }
+.citation-hover { position: fixed; z-index: 900; width: min(360px, calc(100vw - 16px)); overflow-y: auto; padding: 5px; border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 6px 26px #11193324; background: var(--card); font: 13px/1.4 var(--sans); }
+.citation-hover > :is(a,button,div) { width: 100%; display: flex; align-items: center; gap: 10px; text-align: start; padding: 9px; border-radius: 7px; text-decoration: none; font-size: 13px; color: var(--ink); }
+.citation-hover > :is(a,button):hover { background: var(--paper-2); }
+.citation-hover span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.citation-hover strong { font-weight: 560; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.citation-hover small { display: block; margin-top: 3px; white-space: normal; }
+.citation-hover a :is(svg,small) { color: var(--leaf); }
+.citation-hover button :is(svg,small) { color: var(--amber); }

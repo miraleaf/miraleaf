@@ -121,7 +121,7 @@ function lockDown(window, allowed) {
     // 仅将工作窗口发起的同站工作区链接提升为独立窗口。不继承 opener、窗口参数或 POST 数据。
     if (!postBody && origin && origin === allowed() && workspaces.has(contents) && contents.mainFrame.origin === origin) {
       const { pathname } = new URL(url)
-      if (url === origin + pathname && /^\/(?:project\/[0-9a-f-]{36}|library(?:\/read\/[0-9a-f-]{36})?|subscriptions)?$/.test(pathname)) {
+      if (url === origin + pathname && /^\/(?:project\/[0-9a-f-]{36}|library(?:\/read\/[0-9a-f-]{36}(?:\/project\/[0-9a-f-]{36})?)?|subscriptions)?$/.test(pathname)) {
         openMain(url)
         return { action: 'deny' }
       }
@@ -408,7 +408,8 @@ function registerIpc() {
     const compileOptions = { engine: options?.engine, main: options?.main, timeoutSeconds: Math.min(900, Number(options?.timeoutSeconds) || 180), shellEscape: settings.shellEscape, lua }
     const { result, installed } = await withMissingPackages(tex, () => compiler.compile(key, compileOptions), { failed: built => built.status === 'failure', logOf: built => built.log, notify: texProgress(event, projectId, 'compile') })
     if (installed.length) result.issues.unshift({ level: 'info', file: null, line: null, message: `TinyTeX: installed ${installed.join(', ')}` })
-    return { ...result, pdfUrl: result.status === 'failure' ? null : `${buildUrl(key, 'output.pdf')}?v=${Date.now()}` }
+    return { ...result, pdfUrl: result.status === 'failure' ? null : `${buildUrl(key, 'output.pdf')}?v=${Date.now()}`,
+      previousUrl: result.previous ? `${buildUrl(key, 'previous.pdf')}?v=${Date.now()}` : null }
   })
 
   /* The marked-up manuscript of a revision: what changed since a saved version (compiler.marked). The old side is synced
@@ -778,6 +779,7 @@ async function startDesktop() {
     const url = new URL(request.url)
     const key = url.hostname.replace(/[^a-f0-9]/g, '')
     const file = url.pathname === '/output.pdf' ? compiler.pdfPath(key)
+      : url.pathname === '/previous.pdf' ? compiler.previousPath(key)
       : url.pathname === '/marked.pdf' ? compiler.markedPath(key)
       : /^\/snippets\/[a-f0-9]+\.pdf$/.test(url.pathname) ? compiler.snippetPath(key, url.pathname.slice(10, -4)) : null
     const cors = { 'Access-Control-Allow-Origin': serverOrigin() ?? 'null', 'Access-Control-Allow-Credentials': 'true', 'Cache-Control': 'no-cache' }

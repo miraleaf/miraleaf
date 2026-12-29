@@ -156,3 +156,144 @@ test('离线期间停止探测，联网后立即核对账号并只重连一次',
   assert.equal(probe.mock.callCount(),1)
   assert.equal(sockets.length,2)
 })
+
+function browserProject(t,userId) {
+  const browser = globalThis.window = new EventTarget()
+  const doc = globalThis.document = new EventTarget()
+  doc.hidden = false
+  t.after(()=>{ delete globalThis.window; delete globalThis.document })
+  const session=setup(t,userId)
+  const socket=session.sockets[0]
+  const sent=[]
+  socket.send=data=>sent.push(data)
+  socket.onopen()
+  const ready=()=>socket.onmessage({data:'{"type":"probe-ready"}'})
+  return {...session,socket,browser,doc,sent,ready}
+}
+
+test('唤醒后旧连接仍显示打开却无响应，核对原账号后只重连一次',async t=>{
+  const {socket,sockets,browser,details,events,sent,ready}=browserProject(t,'current')
+  const auth=t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url,'/api/me')
+    return Response.json({user:{id:'current'},csrf:'new'})
+  })
+  ready()
+  browser.dispatchEvent(new Event('online'))
+  browser.dispatchEvent(new Event('focus'))
+  assert.deepEqual(sent,['probe'])
+  t.mock.timers.tick(10000)
+  assert.equal(details.at(-1).link.cause,'probe')
+  t.mock.timers.tick(1000)
+  await flush()
+  assert.equal(auth.mock.callCount(),1)
+  assert.equal(sockets.length,2)
+  sockets[1].onopen()
+  socket.onclose({code:1006})
+  socket.onmessage({data:'{"type":"files"}'})
+  assert.deepEqual(events,['connected','disconnected','connected'])
+})
+
+test('旧服务不支持探测时不误断，后台冻结不超时，前台收到应答不重建连接',t=>{
+  const {socket,sockets,doc,browser,events,sent,ready,stop}=browserProject(t)
+  browser.dispatchEvent(new Event('online'))
+  t.mock.timers.tick(80000)
+  assert.deepEqual(sent,[])
+  ready()
+  browser.dispatchEvent(new Event('online'))
+  doc.hidden=true
+  doc.dispatchEvent(new Event('visibilitychange'))
+  t.mock.timers.tick(90000)
+  assert.deepEqual(sent,['probe'])
+  doc.hidden=false
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(sent,['probe','probe'])
+  socket.onmessage({data:'{"type":"probe-ok"}'})
+  t.mock.timers.tick(11000)
+  assert.deepEqual(events,['connected'])
+  assert.equal(sockets.length,1)
+  stop()
+  t.mock.timers.tick(90000)
+  assert.equal(sent.length,2)
+})
+
+test('前台没有唤醒事件时也能发现失联，正常消息会推迟空闲探测',t=>{
+  const {socket,sent,ready,events}=browserProject(t)
+  ready()
+  t.mock.timers.tick(55000)
+  socket.onmessage({data:'{"type":"files"}'})
+  t.mock.timers.tick(55000)
+  assert.deepEqual(sent,[])
+  t.mock.timers.tick(5000)
+  assert.deepEqual(sent,['probe'])
+  t.mock.timers.tick(10000)
+  assert.deepEqual(events,['connected','files','disconnected'])
+})
+
+test('项目握手卡住时超时重试，忽略已放弃连接的迟到成功',async t=>{
+  const {sockets,details,events}=setup(t,'current')
+  const requests=[]
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    requests.push(options.method || 'GET')
+    return Response.json({user:{id:'current'},csrf:'new'})
+  })
+  t.mock.timers.tick(20000)
+  assert.equal(details.at(-1).link.cause,'handshake')
+  t.mock.timers.tick(1000)
+  await flush()
+  assert.deepEqual(requests,['GET','HEAD'])
+  sockets[0].onopen()
+  sockets[1].onopen()
+  assert.deepEqual(events,['disconnected','connected'])
+})
+
+test('核对连接权限时服务短暂不可达，自动退避后恢复，明确撤权后停止',async t=>{
+  const {sockets,details}=setup(t,'current')
+  let online=false,member=true
+  const probe=t.mock.method(globalThis,'fetch',async url=>{
+    if (!online) return new Response(null,{status:503,headers:{'Retry-After':'4'}})
+    if (url==='/api/me') return Response.json({user:{id:'current'},csrf:'fresh'})
+    return new Response(null,{status:member ? 200 : 403})
+  })
+  sockets[0].onopen()
+  await sockets[0].onclose({code:4403})
+  assert.equal(details.at(-1).access,'unreachable')
+  online=true
+  t.mock.timers.tick(3999)
+  assert.equal(probe.mock.callCount(),1)
+  t.mock.timers.tick(1)
+  await flush()
+  assert.equal(sockets.length,2)
+  sockets[1].onopen()
+  member=false
+  await sockets[1].onclose({code:4403})
+  assert.equal(details.at(-1).access,'revoked')
+  t.mock.timers.tick(60000)
+  await flush()
+  assert.equal(sockets.length,2)
+  assert.equal(probe.mock.callCount(),5)
+})
+
+test('仅有同一连接明确的停服通知才将缺失关闭码归为重启',t=>{
+  const {sockets,details,events}=setup(t)
+  sockets[0].onopen()
+  sockets[0].onmessage({data:'{"type":"service-restart"}'})
+  sockets[0].onclose({code:1005})
+  assert.equal(details.at(-1).link.cause,'restart')
+  assert.deepEqual(events,['connected','disconnected'])
+  t.mock.timers.tick(2000)
+  sockets[1].onopen()
+  sockets[0].onmessage({data:'{"type":"service-restart"}'})
+  sockets[1].onclose({code:1005})
+  assert.equal(details.at(-1).link.cause,'transport')
+})
+
+test('探测期间被系统挂起，唤醒时重新探测，不按过期时钟断开正常连接',t=>{
+  const {socket,ready,sent,events,browser}=browserProject(t)
+  ready()
+  browser.dispatchEvent(new Event('online'))
+  t.mock.timers.tick(90000)
+  assert.deepEqual(sent,['probe','probe'])
+  socket.onmessage({data:'{"type":"probe-ok"}'})
+  t.mock.timers.tick(10000)
+  assert.deepEqual(events,['connected'])
+})

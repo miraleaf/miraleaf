@@ -14,8 +14,8 @@ abstract: >-
 repository-code: "https://github.com/miraleaf/miraleaf"
 url: "https://miraleaf.org"
 license: AGPL-3.0-only
-version: "0.5.0"
-date-released: 2026-12-28
+version: "0.6.0"
+date-released: 2026-12-29
 keywords:
   - LaTeX
   - literature discovery

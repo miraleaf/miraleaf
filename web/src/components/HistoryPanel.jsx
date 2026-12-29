@@ -13,6 +13,7 @@ const activity = {
   'file.delete': '删除了文件 / deleted a file', 'version.restore': '恢复了历史版本 / restored a version',
   'comment.add': '发表了评论 / added a comment', 'revision.create': '新建了修订轮次 / started a revision',
   'proposal.create': '提出了修改建议 / suggested an edit', 'proposal.accept': '接受了修改建议 / accepted an edit',
+  'proposal.undo': '撤销了已接受的修改 / undid an accepted edit',
   'proposal.reject': '拒绝了修改建议 / rejected an edit', 'proposal.amend': '调整了修改建议 / amended a suggestion',
   'proposal.supersede': '替换了先前的建议 / replaced an earlier suggestion',
   'bibliography.import': '导入了参考文献 / imported references', 'bibliography.update': '更新了参考文献 / updated a reference',

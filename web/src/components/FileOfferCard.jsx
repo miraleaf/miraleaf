@@ -1,3 +1,4 @@
+import { reviewed } from '../reviewActions.js'
 import { AiReply } from './AiReply.jsx'
 import { useEffect, useState } from 'react'
 import { Check, FileImage, FileText, X } from 'lucide-react'
@@ -21,7 +22,10 @@ export function FileOfferCard({ projectId, offer, canEdit }) {
   async function decide(action) {
     setBusy(true)
     setError('')
-    try { await post(`/api/projects/${projectId}/file-proposals/${offer.id}/${action}`) } catch (problem) { setError(problem.message) } finally { setBusy(false) }
+    try {
+      await post(`/api/projects/${projectId}/file-proposals/${offer.id}/${action}`)
+      if (action === 'accept') reviewed(projectId, { applied: 1, path: offer.path })
+    } catch (problem) { setError(problem.message) } finally { setBusy(false) }
   }
   const Icon = offer.type === 'text' ? FileText : FileImage
   return (

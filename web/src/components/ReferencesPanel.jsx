@@ -1,3 +1,6 @@
+import { linkName } from './ProjectLibrary.jsx'
+import { readerPath } from './CitationHover.jsx'
+import { ResearchTopics } from './ResearchTopics.jsx'
 import { usage } from '../usage.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BookMarked, Check, FileDown, Library as LibraryIcon, Link2, Loader2, Quote, RefreshCw, Search, Settings2, ShieldCheck, X } from 'lucide-react'
@@ -6,8 +9,7 @@ import { DesktopWindowButton } from './DesktopWindowButton.jsx'
 import { useI18n } from '../i18n.js'
 import { navigate } from '../main.jsx'
 import { bridge } from '../desktop.js'
-import { citeCommand, entryIssues, targetName } from '@shared/bibformat.js'
-import { normalizeDoi, titleKey } from '@shared/capture.js'
+import { citeCommand, entryIssues, paperIdentity, samePaper, targetName } from '@shared/bibformat.js'
 import { venueLabel } from '@shared/venues.js'
 import './references.css'
 
@@ -25,13 +27,30 @@ const COMMANDS = { natbib: ['cite', 'citep', 'citet'], biblatex: ['cite', 'paren
 
 const people = (names, count = names?.length ?? 0) => !names?.length ? '' : count > 2 ? `${names[0].split(/\s+/).pop()} et al.` : names.map(name => name.split(/\s+/).pop()).join(' & ')
 
-export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCite, citationPosition, onJump, onMount }) {
+export function ReferencesPanel({ libraryRevision, search, manuscript, userId, onPlaced, projectId, project, canEdit, refreshKey, onCite, citationPosition, onJump, onMount }) {
   const { t, lang } = useI18n()
   const [bib, setBib] = useState(null)
   const [tab, setTab] = useState(() => stored('miraleaf.refs.tab', 'library'))
   const [collections, setCollections] = useState([])
-  const [collection, setCollection] = useState(() => stored(`miraleaf.refs.collection.${projectId}`, ''))
+  const [sourceError, setSourceError] = useState('')
+  const [reload, setReload] = useState(0)
+  const [collection, setCollection] = useState('')
+  const preferred = useRef(stored(`miraleaf.refs.source.${userId}.${projectId}`, ''))
   const [items, setItems] = useState(null)
+  const searchBox = useRef(null)
+  const processed = useRef(null)
+  const [picked, setPicked] = useState(null)
+  useEffect(() => {
+    if (!search || !collections.length || search === processed.current) return
+    processed.current = search
+    const target = collections.find(c => c.id === search.collectionId) ?? collections.find(c => c.project) ?? collections.find(c => c.personal)
+    if (target) { preferred.current = target.id; setCollection(target.id) }
+    setTab('library')
+    setQuery(search.query ?? '')
+    setFilter('all')
+    setPicked(search.itemId ?? null)
+    if (!search.itemId) searchBox.current?.focus()
+  }, [search, collections])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [pages, setPages] = useState({})
@@ -66,24 +85,34 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
     let request = 0
     const load = async () => {
       const ticket = ++request
-      const data = await get('/api/library')
+      const [data, context] = await Promise.all([get('/api/library'), canEdit && get(`/api/projects/${projectId}/library/context`)])
       if (ticket !== request) return
-      setCollections(data.collections)
-      setCollection(value => data.collections.some(entry => entry.id === value) ? value : data.personal)
+      const linked = !context || context.hidden ? [] : [
+        ...context.collections.map(entry => ({ ...entry, name: linkName(entry, t) })),
+        ...new Map(context.feeds.map(feed => [feed.id, { ...feed, name: t('subscriptions') + ' · ' + feed.name }])).values(),
+      ].map(entry => ({ ...entry, id: 'project:' + entry.id, project: true, personal: false }))
+      const all = [...linked, ...data.collections]
+      setSourceError('')
+      setCollections(all)
+      setCollection(all.find(entry => entry.id === preferred.current)?.id ?? linked[0]?.id ?? data.personal)
     }
-    const refresh = () => load().catch(problem => setError(problem.message))
+    let alive = true
+    const refresh = () => load().catch(problem => {
+      if (alive) { setItems(null); setSourceError(problem.message) }
+    })
     refresh()
-    // 另一窗口刚收藏的论文应当可以直接引用，保留当前搜索词和页码。
     const stop = bridge?.multiWindow && watchAccount(['library'], refresh)
-    return () => { request++; if (stop) stop() }
-  }, [])
+    return () => { alive = false; request++; if (stop) stop() }
+  }, [projectId, canEdit, libraryRevision, reload, lang])
   useEffect(() => {
-    if (!collection) return
+    if (!collection || !collections.some(entry => entry.id === collection)) return
     let active = true
-    remember(`miraleaf.refs.collection.${projectId}`, collection)
-    get(`/api/library/collections/${collection}/items`).then(list => {
-      if (active) setItems(list.filter(item => item.kind !== 'concept'))
-    }).catch(problem => { if (active) setError(problem.message) })
+    const source = collection.startsWith('project:')
+      ? `/api/projects/${projectId}/library/sources/${collection.slice(8)}`
+      : `/api/library/collections/${collection}/items`
+    get(source).then(list => {
+      if (active) { setSourceError(''); setItems(list.filter(item => item.kind !== 'concept')) }
+    }).catch(problem => { if (active) { setItems(null); setSourceError(problem.message) } })
     return () => { active = false }
   }, [collection, collections, projectId])
   useEffect(() => setItems(null), [collection])
@@ -96,15 +125,15 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
 
   /** The .bib entry of a library item, if the project has one: by DOI, arXiv id or title. */
   const entryOf = useCallback(item => {
-    const doi = item.ids?.doi ? normalizeDoi(item.ids.doi) : null
-    const key = titleKey(item.title)
-    return bib?.entries.find(entry => (doi && entry.doi === doi) || (item.ids?.arxiv && entry.arxiv === item.ids.arxiv) || (key.length >= 12 && entry.titleKey === key)) ?? null
+    const identity = paperIdentity(item)
+    return bib?.entries.find(entry => samePaper(entry, item, identity)) ?? null
   }, [bib])
 
   const shown = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+    if (picked) return (items ?? []).filter(item => item.id === picked)
     return (items ?? []).filter(item => terms.every(term => `${item.title} ${(item.authors ?? []).join(' ')} ${item.citeKey ?? ''} ${item.venue ?? ''} ${item.date ?? ''} ${(item.tags ?? []).join(' ')}`.toLowerCase().includes(term)))
-  }, [items, query])
+  }, [items, query, picked])
 
   const counts = useMemo(() => ({
     all: bib?.entries.length ?? 0,
@@ -123,7 +152,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
     working(item.id, true)
     note(item.id)
     try {
-      const answer = await post(`/api/projects/${projectId}/bibliography/import`, { itemIds: [item.id] })
+      const answer = await post(`/api/projects/${projectId}/bibliography/import`, item.linked || item.article ? { projectItemId: item.id } : { itemIds: [item.id] })
       const result = answer.results[0]
       // The item became its published version on the way: a PDF this computer keeps under its old identity follows it.
       if (result.previousKey && bridge?.library?.rekey) await bridge.library.rekey(result.previousKey, result.itemKey).catch(() => {})
@@ -143,6 +172,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
     const place = key => {
       const state = onCite(citeCommand(key, { command, pages: pages[item.id] ?? '', target: bib?.target }), { save: !entry })
       if (state === 'inserted') usage('writing.cite')
+      onPlaced?.(state)
       say(t(state === 'armed' ? 'refsArmed' : state === 'copied' ? 'refsCopied' : 'refsInserted'))
     }
     if (entry) return place(entry.key)
@@ -187,6 +217,7 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
           </select>
         )}
         <span className="grow" />
+        {canEdit && <button className="ghost tiny refs-project-button" title={t('refsMount')} aria-label={t('refsMount')} onClick={onMount}><Link2 size={15} /></button>}
         <button className={`ghost tiny ${settings ? 'on' : ''}`} title={t('settings')} onClick={() => setSettings(value => !value)}><Settings2 size={14} /></button>
       </div>
       {settings && bib && (
@@ -208,7 +239,6 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
               {commands.map(value => <option key={value} value={value}>\{value}</option>)}
             </select>
           </label>
-          <button className="ghost tiny" onClick={onMount}><Link2 size={12} />{t('refsMount')}</button>
         </div>
       )}
       <div className="refs-bar">
@@ -217,20 +247,32 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
           <button className={tab === 'paper' ? 'on' : ''} onClick={() => setTab('paper')}>{t('refsPaper')}{bib ? <span className="refs-count">{bib.entries.length}</span> : null}</button>
         </div>
         {tab === 'library' && collections.length > 1 && (
-          <select className="tiny grow refs-collection" value={collection} onChange={event => setCollection(event.target.value)}>
-            {collections.map(entry => <option key={entry.id} value={entry.id}>{entry.personal ? t('libPersonal') : entry.name} ({entry.items})</option>)}
+          <select className="tiny grow refs-collection" aria-label={t('refsLibrary')} value={collection} onChange={event => {
+            setPicked(null)
+            setCollection(event.target.value)
+            preferred.current = event.target.value
+            remember(`miraleaf.refs.source.${userId}.${projectId}`, event.target.value)
+          }}>
+            {[true, false].map(project => collections.some(c => !!c.project === project) && <optgroup key={String(project)} label={project ? t('refsMount') : t('refsLibrary')}>
+              {collections.filter(c => !!c.project === project).map(entry => <option key={entry.id} value={entry.id}>{project ? (lang === 'zh' ? '项目 · ' : 'Project · ') : ''}{entry.personal ? t('libPersonal') : entry.name} ({entry.items})</option>)}
+            </optgroup>)}
           </select>
         )}
         {tab === 'paper' && bib && <span className="small muted ellipsis grow" title={bib.own ?? ''}>{bib.own ?? t('refsNoBib')}</span>}
       </div>
-      <div className="refs-search"><Search size={13} className="muted" /><input className="small" value={query} placeholder={t('refsSearch')} onChange={event => setQuery(event.target.value)} />{query && <button className="ghost tiny" onClick={() => setQuery('')}><X size={11} /></button>}</div>
+      <div className="refs-search"><Search size={13} className="muted" /><input ref={searchBox} className="small" aria-label={t('refsSearch')} value={query} placeholder={t('refsSearch')} onChange={event => { setPicked(null); setQuery(event.target.value) }} />{query && <button className="ghost tiny" onClick={() => setQuery('')}><X size={11} /></button>}</div>
+      {userId && <div className="refs-follow">
+        <ResearchTopics manuscript={manuscript} entries={bib?.entries} user={userId}/>
+        {tab === 'library' && picked && <button className="link small" onClick={() => setPicked(null)}>{lang === 'zh' ? '显示全部文献' : 'Show all papers'}</button>}
+      </div>}
       {bib && bib.own && !bib.linked && <div className="refs-warn small" title={`\\bibliography{${bib.own.replace(/\.bib$/, '')}}`}><AlertTriangle size={12} />{t('refsNotLinked')} · <code>\bibliography{'{'}{bib.own.replace(/\.bib$/, '')}{'}'}</code></div>}
       {status && <div className="refs-status small">{status}</div>}
       {error && <div className="error-box small" onClick={() => setError('')}>{error}</div>}
 
       {tab === 'library' ? (
         <div className="panel-scroll refs-list">
-          {items === null && <div className="muted small refs-empty"><Loader2 size={13} className="spin" /></div>}
+          {sourceError && <div className="error-box small" role="alert">{sourceError} <button className="tiny" onClick={() => setReload(n => n + 1)}>{t('uxRetry')}</button></div>}
+          {!sourceError && items === null && <div className="muted small refs-empty"><Loader2 size={13} className="spin" /></div>}
           {items?.length === 0 && <div className="muted small refs-empty">{t('refsEmpty')} · {bridge?.multiWindow
             ? <a className="link small" href="/library" target="_blank" rel="noopener noreferrer">{t('desktopLibraryWindow')}</a>
             : <button className="link small" onClick={() => navigate('/library')}>{t('refsOpenLibrary')}</button>}</div>}
@@ -249,7 +291,8 @@ export function ReferencesPanel({ projectId, project, canEdit, refreshKey, onCit
                   {entry && <span className="refs-tag ok" title={entry.file}><Check size={10} />{entry.key}{entry.cited ? ` ×${entry.cited}` : ''}</span>}
                   <span className="grow" />
                   {busy[item.id] && <Loader2 size={13} className="spin muted" />}
-                  <DesktopWindowButton href={`/library/read/${item.id}`} label="desktopReadWindow" name={item.title} className="tiny">{t('libRead')}</DesktopWindowButton>
+                  {!bridge?.multiWindow && <button className="ghost tiny" onClick={() => navigate(readerPath(item, projectId), { fromProject: projectId, user: userId })}>{t('libRead')}</button>}
+                  <DesktopWindowButton href={readerPath(item, projectId)} label="desktopReadWindow" name={item.title} className="tiny">{t('libRead')}</DesktopWindowButton>
                   {/* A page for the citation: always at hand for a book, on the way for anything else. */}
                   {canEdit && <input className={`tiny refs-pages ${book || pages[item.id] ? 'shown' : ''}`} value={pages[item.id] ?? ''} placeholder={book ? '33-35' : 'p.'} title={t('refsPages')} aria-label={t('refsPages')} onChange={event => setPages(old => ({ ...old, [item.id]: event.target.value }))}
                     onKeyDown={event => { if (event.key === 'Enter') cite(item, entry) }} />}

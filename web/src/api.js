@@ -65,7 +65,7 @@ export function wsUrl(path) {
 /** Project event stream with automatic reconnect. */
 export function connectEvents(projectId, onEvent, windowId, userId) {
   // The desktop app says so, so the server knows a compile request can be answered.
-  const params = new URLSearchParams()
+  const params = new URLSearchParams({probe:'1'})
   if (typeof window !== 'undefined' && (window.miraleafDesktop ?? window.superleafDesktop)) params.set('client', 'desktop')
   if (windowId) params.set('window', windowId)
   return connectSocket(`/events/${projectId}${params.size ? '?' + params : ''}`, onEvent, projectId, userId)
@@ -127,7 +127,48 @@ async function socketAccess(projectId, userId) {
   return { csrf: session.csrf }
 }
 
+// 电脑睡眠或切换网络后，浏览器可能仍把已经失效的连接标为 OPEN。
+// 只在支持应答的服务上探测一个项目事件流，避免每个文件分别探测。
+function projectWatch(socket, expire) {
+  let supported = false, pending = false, timer, lastReply = 0
+  const clear = () => {
+    clearTimeout(timer)
+    pending = false
+  }
+  const probe = () => {
+    if (!supported || pending || globalThis.document?.hidden || serverOffline()) return
+    clearTimeout(timer)
+    pending = true
+    const sent = Date.now()
+    timer = setTimeout(() => {
+      pending = false
+      if (globalThis.document?.hidden) return
+      // 定时器本身被挂起时给恢复后的网络一次完整的响应机会。
+      if (Date.now() - sent > 15000) return probe()
+      expire('probe')
+    }, 10000)
+    try { socket.send('probe') } catch { expire('probe') }
+  }
+  return {
+    clear,
+    wake(event) {
+      if (!supported) return
+      if (globalThis.document?.hidden) return clear()
+      if (event.type === 'focus' && Date.now() - lastReply < 3000) return
+      probe()
+    },
+    message(type) {
+      if (type === 'probe-ready') supported = true
+      if (!supported || (pending && type !== 'probe-ok')) return
+      clear()
+      lastReply = Date.now()
+      if (!globalThis.document?.hidden) timer = setTimeout(probe, 60000)
+    },
+  }
+}
+
 function connectSocket(path, onEvent, projectId, userId) {
+  let watch, handshake
   let socket
   let retry
   let closed = false
@@ -138,7 +179,7 @@ function connectSocket(path, onEvent, projectId, userId) {
   let notBefore = 0
   let verifyProject = false
   const schedule = (minimum = 0) => {
-    if (closed || socket || accessIssue) return
+    if (closed || socket || (accessIssue && accessIssue !== 'unreachable')) return
     clearTimeout(retry)
     if (minimum) notBefore = Math.max(notBefore, Date.now() + minimum)
     if (serverOffline()) return
@@ -177,14 +218,18 @@ function connectSocket(path, onEvent, projectId, userId) {
     } catch (error) {
       if (closed) return
       if (accessIssue) {
-        notBefore = Date.now() + (error.retryMs || 0)
-        pause('unreachable')
+        const retryAccess = userId && ['verify','unreachable'].includes(accessIssue)
+        if (accessIssue !== 'unreachable') pause('unreachable')
+        if (retryAccess) schedule(error.retryMs)
+        else notBefore = Date.now() + (error.retryMs || 0)
       } else schedule(error.retryMs)
     }
     finally { checking = false }
   }
-  const wake = () => {
-    if (closed || socket || checking || !interrupted || globalThis.document?.hidden) return
+  const wake = event => {
+    if (closed || checking) return
+    if (socket) return watch?.wake(event)
+    if (!interrupted || globalThis.document?.hidden) return
     if (accessIssue === 'revoked' || (accessIssue && !userId)) return
     delay = 500
     void reconnect()
@@ -192,12 +237,22 @@ function connectSocket(path, onEvent, projectId, userId) {
   const open = () => {
     if (closed) return
     let opened = false
+    let restartAnnounced = false
     let connectedAt
     const current = socket = new WebSocket(wsUrl(path))
+    const expire = cause => {
+      if (closed || socket !== current) return
+      // 不依赖失效 TCP 连接的 close 回调，后续迟到事件由实例检查挡住。
+      disconnect({code:1006}, cause)
+      current.close()
+    }
+    if (projectId) handshake = setTimeout(() => expire('handshake'), 20000)
     current.onopen = () => {
       if (closed || socket !== current) return
+      clearTimeout(handshake)
+      if (projectId) watch = projectWatch(current, expire)
       opened = true
-      connectedAt = performance.now()
+      connectedAt = Date.now()
       if (projectId) releaseDocuments(projectId, true)
       delay = 500
       notBefore = 0
@@ -206,14 +261,26 @@ function connectSocket(path, onEvent, projectId, userId) {
     }
     current.onmessage = message => {
       if (closed || socket !== current) return
-      try { onEvent(JSON.parse(message.data)) } catch {}
+      try {
+        const event = JSON.parse(message.data)
+        if (projectId && event.type === 'service-restart') {
+          restartAnnounced = true
+          return
+        }
+        watch?.message(event.type)
+        if (event.type !== 'probe-ready' && event.type !== 'probe-ok') onEvent(event)
+      } catch {}
     }
-    current.onclose = event => {
+    const disconnect = (event, timeout) => {
       // 主动离开或切换项目不算掉线，连续重试只报告一次中断。
       if (closed || socket !== current) return
+      clearTimeout(handshake)
+      watch?.clear()
+      watch = null
       socket = null
-      const code = event?.code
-      if (projectId) pauseDocuments(projectId, code !== 4403 && !!userId && !accessIssue)
+      const code = restartAnnounced && [1005,1006].includes(event?.code) ? 1012 : event?.code
+      // 睡眠唤醒后的探测超时意味着 OPEN 标志可能已失真。先保留本地编辑，核对身份后重新同步。
+      if (projectId) pauseDocuments(projectId, !timeout && code !== 4403 && !!userId && !accessIssue)
       verifyProject = code === 4403 || (!opened && code === 1006)
       if (code === 4403) {
         pause('verify')
@@ -225,14 +292,17 @@ function connectSocket(path, onEvent, projectId, userId) {
         const restart = code === 1012
         // 1006 只能证明连接异常结束。不要把它直接归因于断网或服务重启。
         const cause = restart ? 'restart' : code === 1013 ? 'busy' : code === 1011 ? 'server' :
-          serverOffline() ? 'offline' : !opened ? 'handshake' : [1000,1001].includes(code) ? 'closed' : 'transport'
-        const lifetime = opened ? Math.min(604800000,Math.max(0,Math.round(performance.now()-connectedAt))) : 0
+          serverOffline() ? 'offline' : !opened ? 'handshake' : timeout === 'probe' ? 'probe' :
+          [1000,1001].includes(code) ? 'closed' : 'transport'
+        const lifetime = opened ? Math.min(604800000,Math.max(0,Date.now()-connectedAt)) : 0
         onEvent({ type:'disconnected', restart, link:{cause,lifetime,hidden:!!globalThis.document?.hidden} })
       }
       // 1012 服务重启，1013 服务繁忙。用随机间隔错开批量重连。
       schedule(code === 1012 ? 1200 + Math.random() * 700 : code === 1013 ? 5000 + Math.random() * 1500 : 0)
     }
+    current.onclose = event => disconnect(event)
   }
+  globalThis.window?.addEventListener('pageshow', wake)
   globalThis.window?.addEventListener('online', wake)
   globalThis.window?.addEventListener('focus', wake)
   globalThis.document?.addEventListener('visibilitychange', wake)
@@ -244,10 +314,13 @@ function connectSocket(path, onEvent, projectId, userId) {
   return () => {
     closed = true
     channel?.close()
+    globalThis.window?.removeEventListener('pageshow', wake)
     globalThis.window?.removeEventListener('online', wake)
     globalThis.window?.removeEventListener('focus', wake)
     globalThis.document?.removeEventListener('visibilitychange', wake)
     clearTimeout(retry)
+    clearTimeout(handshake)
+    watch?.clear()
     socket?.close()
     if (projectId) releaseDocuments(projectId, false)
   }

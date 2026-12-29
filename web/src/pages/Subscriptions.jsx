@@ -924,6 +924,10 @@ export function Subscriptions({ me, config }) {
   const [collections,setCollections] = useState([])
   const [dest,setDest] = useState('')
   const [editor,setEditor] = useState(null)
+  const [researchMessage] = useState(() => {
+    const draft = history.state?.researchDraft
+    return draft?.user === me.user.id && typeof draft.message === 'string' ? draft.message.slice(0, 500) : ''
+  })
   const createOnLoad = useRef(new URLSearchParams(location.search).get('new')==='1')
   const [remove,setRemove] = useState(false)
   const [error,setError] = useState('')
@@ -1028,7 +1032,7 @@ export function Subscriptions({ me, config }) {
   useEffect(()=>{
     if (!feeds || !createOnLoad.current) return
     createOnLoad.current = false
-    if (feeds.length) setEditor({config:subscriptionDraft(lang,localZone,now)})
+    if (feeds.length) setEditor({config:subscriptionDraft(lang,localZone,now),message:researchMessage})
   },[feeds,lang,localZone,now])
   function choose(next) {
     setError('')
@@ -1080,7 +1084,7 @@ export function Subscriptions({ me, config }) {
       <WifiOff size={15} aria-hidden="true"/>{t('subOffline')}
       <button className="ghost small" onClick={syncAll} aria-label={t('uxRetry')} title={t('uxRetry')}><RefreshCw size={14}/></button>
     </div>}
-    {!feeds ? !disconnected && <div className="sub-status">{t('uxLoading')}</div> : !feeds.length || composing ? <Editor key={restart} inline onDraft={setComposing} initial={{config:subscriptionDraft(lang,localZone,now)}} hasAi={ai} allowance={allowance} weight={weight} publicTokenRate={publicTokenRate} localZone={localZone} now={now} onClose={() => {setComposing(false); setRestart(v => v+1)}} onSave={save}/> :
+    {!feeds ? !disconnected && <div className="sub-status">{t('uxLoading')}</div> : !feeds.length || composing ? <Editor key={restart} inline onDraft={setComposing} initial={{config:subscriptionDraft(lang,localZone,now),message:restart ? '' : researchMessage}} hasAi={ai} allowance={allowance} weight={weight} publicTokenRate={publicTokenRate} localZone={localZone} now={now} onClose={() => {setComposing(false); setRestart(v => v+1)}} onSave={save}/> :
       <>
         <div className="flow-bar">
           <select className="flow-topic" aria-label={t('subMine')} value={scope||''} onChange={e=>choose({feed:e.target.value})}>

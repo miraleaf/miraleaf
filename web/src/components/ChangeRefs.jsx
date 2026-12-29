@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Check, FilePen, X } from 'lucide-react'
-import { post } from '../api.js'
+import { decideEdit } from '../reviewActions.js'
 import { useI18n } from '../i18n.js'
 import { headingBefore } from '@shared/revision.js'
 import { AiReply } from './AiReply.jsx'
@@ -35,7 +35,7 @@ export function ChangeRefs({ projectId, proposals, canEdit, onJump, onOpenReview
   async function decide(action, row) {
     setBusy(row.key)
     try {
-      const result = await post(`/api/projects/${projectId}/proposals/${row.proposal.id}/${action}`, { hunk: row.hunk.index })
+      const result = await decideEdit(projectId, row.proposal, action, row.hunk.index)
       const refused = (result.outcomes ?? []).find(outcome => !outcome.ok)
       setFailed(state => ({ ...state, [row.key]: refused ? refused.reason ?? t('conflict') : undefined }))
     } catch (problem) { setFailed(state => ({ ...state, [row.key]: problem.message })) } finally { setBusy('') }

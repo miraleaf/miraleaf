@@ -41,7 +41,7 @@ function applyScale(root, scale, point) {
   })
 }
 
-export function useReaderZoom(container, pages, pageNumber) {
+export function useReaderZoom(container, pages, pageNumber, compactWidth = 500) {
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 })
   const [zoom, setZoom] = useState('auto')
   const [rasterScale, setRasterScale] = useState(0)
@@ -153,5 +153,5 @@ export function useReaderZoom(container, pages, pageNumber) {
     else return
     event.preventDefault()
   }
-  return { scale, rasterScale, zoom, step, change, keyDown, compact: width < 500, canShrink: scale > MIN, canGrow: scale > 0 && scale < MAX }
+  return { scale, rasterScale, zoom, step, change, keyDown, compact: width < compactWidth, canShrink: scale > MIN, canGrow: scale > 0 && scale < MAX }
 }

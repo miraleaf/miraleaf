@@ -40,7 +40,7 @@ export function syncProject(projectId) {
   return job
 }
 
-async function syncFiles(projectId) {
+async function syncFiles(projectId, retry = true) {
   const manifest = await get(`/api/projects/${projectId}/manifest`)
   const stale = new Set(await bridge.stale(projectId, manifest))
   const contents = {}
@@ -49,6 +49,11 @@ async function syncFiles(projectId) {
     contents[file.path] = new Uint8Array(await response.arrayBuffer())
   }))
   await bridge.apply(projectId, manifest, contents)
+  // 协作文件可能在获取清单和下载之间再次改变，桌面端会跳过哈希不匹配的内容。
+  if (stale.size && (await bridge.stale(projectId, manifest)).length) {
+    if (retry) return syncFiles(projectId, false)
+    throw new Error('文件仍在同步，请稍后重试 / Files are still syncing. Try again shortly.')
+  }
   return manifest
 }
 
@@ -85,7 +90,7 @@ async function buildProject(projectId, { requestId, share = false } = {}) {
   if (share && manifest.sharePdf && !manifest.pdfCurrent && result.pdfUrl && result.status === 'success') {
     sharePdf(projectId, manifest, result).catch(error => console.warn('[pdf] not shared:', error.message))
   }
-  return { ...summary, pdfUrl: result.pdfUrl, noTex: result.noTex }
+  return { ...summary, pdfUrl: result.pdfUrl, previousUrl: result.previousUrl, noTex: result.noTex }
 }
 
 /** LuaLaTeX runs only for a project trusted on this computer; the desktop app's question names the project. */

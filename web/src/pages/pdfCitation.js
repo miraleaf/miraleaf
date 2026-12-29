@@ -24,7 +24,7 @@ export async function citationPage(pages, ref, signal) {
 // 归一化时保留到文字节点的索引。跨行断词、连字、空格差异不会改变框的位置。
 const fold = text => text.normalize('NFKC').toLowerCase().replace(/[\s\u00ad\u200b‐‑-]/g, '')
 
-function rangeFor(layer, { figure, quote }) {
+export function citationRange(layer, { figure, quote, from = 0 }) {
   const nodes = []
   const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
   let text = ''
@@ -45,7 +45,7 @@ function rangeFor(layer, { figure, quote }) {
     if (!needle) return
     const offsets = []
     let normalized = ''
-    for (let i = 0; i < text.length;) {
+    for (let i = from; i < text.length;) {
       const char = String.fromCodePoint(text.codePointAt(i))
       const part = fold(char)
       normalized += part
@@ -105,7 +105,7 @@ async function imageAbove({ page, viewport }, [left, top, width]) {
 }
 
 export async function citationRects(layer, page, ref) {
-  const range = rangeFor(layer, ref)
+  const range = citationRange(layer, ref)
   if (!range) return []
   const origin = layer.closest('.reader-pdf-page').getBoundingClientRect()
   const scale = origin.width / page.viewport.width

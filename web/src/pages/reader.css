@@ -191,3 +191,17 @@
   color: #fff; background: #212944ed; border-radius: 8px; padding: 8px 14px; width: max-content; max-width: 90%; font-size: 13px;
 }
 .reader-pending { font-size: 13px; line-height: 1.5; color: var(--leaf); }
+
+.reader-head .reader-add { color: var(--leaf); flex: none; }
+.reader-project { overflow-wrap: anywhere; }
+.reader-project label { display: grid; gap: 6px; margin-top: 16px; }
+.reader-project select { min-width: 0; width: 100%; }
+.reader-project .row { flex-wrap: wrap; }
+@media (max-width: 720px) { .reader-add span { display: none; } }
+@container pdf (max-width: 840px) { .reader-add span { display: none; } }
+/* 极窄屏让添加入口跟随阅读工具，给翻页和批注留出一行。 */
+.reader-side .reader-tabs .reader-add { display: none; }
+@media (max-width: 374px) {
+  .reader-pdf .reader-head .reader-add { display: none; }
+  .reader-side .reader-tabs .reader-add { display: inline-flex; flex: none; color: var(--leaf); width: 32px; }
+}

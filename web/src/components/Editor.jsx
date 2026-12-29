@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, Decoration, WidgetType, rectangularSelection, dropCursor } from '@codemirror/view'
+import { EditorView, MatchDecorator, ViewPlugin, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, Decoration, WidgetType, rectangularSelection, dropCursor } from '@codemirror/view'
 import { EditorState, StateEffect, StateField, Compartment } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { StreamLanguage, syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter, indentOnInput } from '@codemirror/language'
@@ -15,6 +15,23 @@ import { useI18n } from '../i18n.js'
 import { tidyPeers } from '../peers.js'
 import { wordChanges } from '@shared/align.js'
 import { placeProposals } from '@shared/proposal-place.js'
+
+import { isCiteCommand } from '@shared/texdoc.js'
+
+// 仅标记视口内的引用，不往 Yjs 文档插入字符。
+const citations = new MatchDecorator({
+  regexp: /\\([a-zA-Z]*[cC]ite[a-zA-Z]*)\*?(?:(?:\s*\[[^\]\n]*\])*\s*\{[^{}\n]+\})+/g,
+  decoration: (match, view, pos) => {
+    if (!isCiteCommand(match[1])) return null
+    const before = view.state.sliceDoc(view.state.doc.lineAt(pos).from, pos)
+    if (/(^|[^\\])%/.test(before)) return null
+    return Decoration.mark({ class: 'cm-citation', attributes: { 'data-tex': match[0] } })
+  },
+})
+const citationMarks = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = citations.createDeco(view) }
+  update(change) { this.decorations = citations.updateDeco(change, this.decorations) }
+}, { decorations: plugin => plugin.decorations })
 
 const palette = ['#1f6f8b', '#b5523b', '#6a4c93', '#2f7d4f', '#c27c0e', '#a23a72', '#3d5a80', '#7a6c1f']
 export const colorFor = id => palette[[...String(id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length]
@@ -153,7 +170,7 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
           EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           bracketMatching(), closeBrackets(), autocompletion({ override: [latexCompletions(symbolsRef)] }), rectangularSelection(),
           highlightActiveLine(), highlightSelectionMatches(), EditorView.lineWrapping,
-          StreamLanguage.define(stex), theme, highlightField, proposalField, flashField,
+          StreamLanguage.define(stex), theme, highlightField, proposalField, flashField, path.endsWith('.tex') ? citationMarks : [],
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...completionKeymap, ...(suggesting ? historyKeymap : yUndoManagerKeymap), indentWithTab]),
           suggesting ? history() : yCollab(ytext, provider.awareness, { undoManager }),
           editable.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
@@ -197,6 +214,18 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
     }
     if (apiRef) apiRef.current = {
       jump: flash,
+      ready: () => provider.synced,
+      location: () => {
+        const { doc, selection } = view.state
+        const line = doc.lineAt(selection.main.head)
+        return { line: line.number, column: selection.main.head - line.from }
+      },
+      resume(line, column) {
+        const row = view.state.doc.line(Math.min(view.state.doc.lines, Math.max(1, line)))
+        const anchor = Math.min(row.to, row.from + Math.max(0, column || 0))
+        view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
+        view.focus()
+      },
       hasPendingEdits: () => !provider.synced || !!provider.ws?.bufferedAmount ||
         Boolean(draft.current && draft.current.text() !== draft.current.base),
       select(start, end) {
@@ -288,7 +317,7 @@ export function Editor({ projectId, fileId, path, readOnly, suggesting = false, 
     <>
       {suggesting && (
         <div className="suggest-bar small">
-          <span className="strong">{t('suggesting')}</span>
+          <span className="strong" title={t('suggestTitle')}>{t('suggesting')}</span>
           <span className="muted">{dirty ? t('suggestDraft') : t('suggestHint')}</span>
           {note && <span className="error-text">{note}</span>}
           <span className="grow" />

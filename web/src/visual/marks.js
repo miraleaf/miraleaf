@@ -2,6 +2,7 @@ import { align, wordChanges } from '@shared/align.js'
 import { reviewParts } from '@shared/hunks.js'
 import { placeProposals } from '@shared/proposal-place.js'
 import { byline } from '../commentIdentity.js'
+import { decideEdit } from '../reviewActions.js'
 import { api } from '../api.js'
 import { aiMarkup } from '../aiMarkup.js'
 
@@ -524,18 +525,19 @@ export function createMarks({ root, host, projectId, canEdit, userId = null, L, 
       const row = el('div', 'row')
       row.append(
         action(L('✓ 接受', '✓ Accept'), 'primary', async () => {
-          const result = await api('POST', `/api/projects/${projectId}/proposals/${proposalId}/accept`, { hunk: Number(index) })
+          const result = await decideEdit(projectId, proposal, 'accept', Number(index))
           const failed = (result.outcomes ?? []).find(outcome => !outcome.ok)
           if (failed) throw new Error(failed.reason ?? L('与他人的新修改冲突', 'conflicts with a newer edit'))
           closeCard()
         }),
         action(L('✗ 拒绝', '✗ Reject'), 'danger', async () => {
-          await api('POST', `/api/projects/${projectId}/proposals/${proposalId}/reject`, { hunk: Number(index) })
+          await decideEdit(projectId, proposal, 'reject', Number(index))
           closeCard()
         }),
       )
       if (proposal.hunks.length > 1) row.append(action(L(`全部接受（${proposal.hunks.length}）`, `Accept all (${proposal.hunks.length})`), '', async () => {
-        await api('POST', `/api/projects/${projectId}/proposals/${proposalId}/accept`, { hunk: 'all' })
+        const result = await decideEdit(projectId, proposal, 'accept', 'all')
+        if (result.outcomes.some(item => !item.ok)) throw new Error(L('有冲突的修改仍待审阅', 'Conflicting edits remain open'))
         closeCard()
       }))
       box.append(row)

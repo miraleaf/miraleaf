@@ -10,6 +10,8 @@ import { del, get, post, relativeTime } from '../api.js'
 import { localize, useI18n } from '../i18n.js'
 import { ConnectAgent } from './ConnectAgent.jsx'
 import { AgentPlugins } from './AgentPlugins.jsx'
+import { decideEdit } from '../reviewActions.js'
+import { ReviewSelection } from './ReviewSelection.jsx'
 import { ReviewCard } from './ReviewCard.jsx'
 import { FileOfferCard } from './FileOfferCard.jsx'
 import { ChangeRefs } from './ChangeRefs.jsx'
@@ -100,7 +102,9 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
   const tasks = rows.filter(row => !row.message)
   const load = useCallback(id => get('/api/projects/' + projectId + '/agent/changes/' + id), [projectId])
   const decide = async (id, action) => {
-    const result = await post('/api/projects/' + projectId + '/proposals/' + id + '/' + action, { hunk: 'all' })
+    const proposal = proposals.find(p => p.id === id)
+    if (!proposal) throw new Error(t('conflict'))
+    const result = await decideEdit(projectId, proposal, action, 'all')
     const conflict = result.outcomes?.find(o => !o.ok)
     if (conflict) throw new Error(conflict.reason || t('conflict'))
   }
@@ -337,19 +341,29 @@ function ProjectAgent({ cli, desktopDownload, assignment, setAssignment, comment
   )
 }
 
-export function ReviewPanel({ projectId, proposals, canEdit, onJump, onShowComment }) {
-  const { t } = useI18n()
+export function ReviewPanel({ projectId, proposals, canEdit, onJump, onShowComment, agent, compiling, mineOnly, showAll, offers = [] }) {
+  const { t, lang } = useI18n()
   const open = proposals.filter(proposal => proposal.status === 'open')
-  // Whole files agents offered (a figure their code made): read again whenever the proposals change.
-  const [offers, setOffers] = useState([])
-  useEffect(() => { get(`/api/projects/${projectId}/file-proposals`).then(setOffers).catch(() => setOffers([])) }, [projectId, proposals])
+  const [keys, setKeys] = useState([])
+  const [busy, setBusy] = useState(false)
+  const eligible = open.filter(p => p.source === 'agent' && !p.commentId)
+  const selected = eligible.filter(p => keys.includes(p.id + '/' + p.updated))
+  const select = items => setKeys(items.map(p => p.id + '/' + p.updated))
+  const toggle = p => select(selected.includes(p) ? selected.filter(item => item !== p) : [...selected, p])
   return (
     <div className="panel">
-      <div className="panel-head"><span className="strong">{t('review')}</span><span className="badge">{open.length + offers.length}</span></div>
+      <div className="panel-head"><span className="strong">{t('review')}</span><span className="badge">{open.length + offers.length}</span>
+        {mineOnly && <><span className="small">{lang === 'zh' ? '我提出的' : 'Mine'}</span>
+          <button className="link small" onClick={showAll}>{lang === 'zh' ? '查看全部' : 'Show all'}</button></>}
+      </div>
+      {canEdit && eligible.length > 1 && <ReviewSelection projectId={projectId} eligible={eligible}
+        tasks={conversations(agent.messages, agent.requests)} selected={selected} select={select} busy={busy} setBusy={setBusy} compiling={compiling}/>}
       <div className="panel-scroll">
         {!open.length && !offers.length && <p className="muted small pad">{t('noProposals')}</p>}
         {offers.map(offer => <FileOfferCard key={offer.id} projectId={projectId} offer={offer} canEdit={canEdit} />)}
-        {open.map(proposal => <ReviewCard key={proposal.id} projectId={projectId} proposal={proposal} canEdit={canEdit} onJump={onJump} onShowComment={onShowComment} />)}
+        {open.map(proposal => <ReviewCard key={proposal.id} projectId={projectId} proposal={proposal} canEdit={canEdit} onJump={onJump} onShowComment={onShowComment}
+          compiling={compiling} batchBusy={busy} selected={selected.includes(proposal)} limit={selected.length >= 12}
+          toggle={eligible.length > 1 && eligible.includes(proposal) ? () => toggle(proposal) : null} />)}
       </div>
     </div>
   )

@@ -126,13 +126,13 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
   }
 
   const shortPassword = error === t('uxPassword')
-  const title = resetting ? 'resetPassword' : mode === 'login' ? 'signIn' : 'signUp'
+  const title = resetting ? 'resetPassword' : mode === 'login' ? 'signIn' : 'signupTitle'
   useEffect(() => {
     if (isAuthPage(location.pathname)) document.title = config.siteName + ' · ' + t(title)
   }, [config.siteName, t, title])
   const pending = resetting ? 'uxSaving' : mode === 'login' ? 'uxSigningIn' : 'uxRegistering'
   return (
-    <div className={onDismiss ? 'modal visitor-login' : 'auth-page'}>
+    <div className={onDismiss ? 'modal visitor-login' : 'auth-page'} data-mode={mode}>
       {!onDismiss && <div className="auth-art"><ShowReel /></div>}
       <form className="auth-card" method="post" onSubmit={submit}>
         {onDismiss ? <button type="button" className="ghost visitor-close" aria-label={t('uxClose')} onClick={onDismiss} disabled={busy}><X size={18} /></button>
@@ -142,9 +142,6 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
         {children}
         {notice && <div className="small" role="status">{t(notice)}</div>}
         {hasDraft && <button className="link" type="button" onClick={() => navigate(localizedPath('/demo', lang))}>← {t('uxDraft')}</button>}
-        {mode === 'register' && (
-          <label>{t('name')}<input name="name" maxLength={80} autoComplete="name" value={form.name} onChange={update('name')} required /></label>
-        )}
         <label>{t('email')}<input name="email" type="email" maxLength={254} readOnly={resetting && !!signedInEmail} disabled={sending || busy} autoComplete="email" value={form.email} onChange={update('email')} required /></label>
         {coded && (
           <div className="auth-code">
@@ -155,6 +152,9 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
             </span>
             {delivery && <div className="small muted code-sent" role="status">{resetting ? t('resetSent') : t('codeSentTo').replace('{email}', delivery.email).replace('{minutes}', delivery.minutes)}</div>}
           </div>
+        )}
+        {mode === 'register' && (
+          <label>{t('signupName')}<input name="name" maxLength={80} autoComplete="name" value={form.name} onChange={update('name')} required /></label>
         )}
         <div className="password-field">
           <div className="row between">
@@ -175,8 +175,10 @@ export function Login({ children, config, onSignedIn, invite, invitedEmail = '',
           <label>{t('confirmPassword')}<input type="password" autoComplete="new-password" maxLength={200} value={form.confirm} onChange={update('confirm')} required /></label>
           <div className="small muted">{t('resetWarning')}</div>
         </>}
-        {mode === 'register' && RegistrationFields && <RegistrationFields />}
-        {mode === 'register' && SignupFields && <SignupFields config={config} />}
+        {mode === 'register' && <div className="auth-options">
+          {SignupFields && <SignupFields config={config} />}
+          {RegistrationFields && <RegistrationFields />}
+        </div>}
         {error && <div id="auth-error" className="error-box" role="alert">{error}</div>}
         <button className="primary wide" disabled={busy || sending}>{t(busy ? pending : title)}</button>
         {resetting ? <p className="small center"><button type="button" className="link" disabled={busy || sending} onClick={() => switchMode('login')}>{t('backToLogin')}</button></p> : canRegister && (

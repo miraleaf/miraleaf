@@ -68,6 +68,8 @@ To read a version, follow `newer` to the current file and apply the patches in r
 
 **Back up SQLite before upgrading.** Startup converts legacy ZIP archives to manifests, then walks each project's manifests from newest to oldest in a transaction. Older manifests have no file IDs, so migration matches paths. A failed conversion rolls back that project and stops startup. Garbage collection can then reclaim full blobs used only by converted versions. Older servers cannot read the converted history. To roll back, restore the matching backup.
 
+A foreground project window checks the project event stream when returning online, coming back into view or after 60 seconds without events. Probes require the server's explicit `probe-ready` capability. A missing reply after 10 seconds or an unfinished handshake after 20 seconds starts the normal reconnect path. A frozen timer gets a fresh probe on resume. The checks never fan out to document sockets. The browser retains its Yjs documents in memory and checks the account before resuming. Closing the page can still discard unsynced edits.
+
 Other load shed from the event loop: zip export compresses in worker threads, presence travels inside the event instead of triggering a refetch per client, one heartbeat timer serves every WebSocket, and hashed build assets are brotli-compressed once and kept.
 
 ## Proposals: why edits are three-way merged

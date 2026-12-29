@@ -68,6 +68,16 @@ The **Mobile captures** section in desktop settings lists the types this compute
 
 For a note in the library, open **Organize on this device → Meeting minutes**. Use **Original** to review an extract in context and **Edit** to correct the Markdown. The PDF button opens the system print dialog. Use its PDF option to keep a typeset copy without the app controls or the original transcript. Applying a draft updates the editor. Save the note to sync it. For existing structured minutes use **Read meeting minutes**.
 
+## Check a build while editing
+
+Choose **Split** in Visual or Source to keep the PDF beside the document. Drag the divider to resize it. Narrow windows fall back to one view. The preview remembers the page, position within the page, and zoom on this device for each account and project. Enter a page number to jump, or choose fit to follow the width of the pane.
+
+On first use, open the TeX setup row to select an existing installation or confirm installation and compilation. You can cancel the queued build and keep writing. If a build fails, check the first error and rebuild. An older PDF stays visible with a warning when no new PDF was produced. **Compare previous** switches between the latest two available local outputs at the same reading position.
+
+In **Review**, focus an Agent change and press Alt+Enter to accept it or Alt+Backspace to reject it. Check the highlighted numbers, equations and references. Select up to 12 independent suggestions together, or choose a linked task. A conflict blocks the whole selection. Review comment replies and whole-file offers separately. **Undo** can reopen the latest eligible acceptance in this window for up to ten minutes, while the server still holds it and the affected files and proposals remain unchanged.
+
+**Accept & verify** starts a local build after a successful acceptance. You can also choose **Build & verify** after accepting. The result checks the build against the current source. Use **Locate first edit** with SyncTeX and inspect the layout yourself. A browser can display a new shared PDF when a member builds and shares it.
+
 ## Sharing the PDF
 
 After a successful compile the app uploads the PDF, and the project keeps the latest one. It is a preview for members who open the project in a plain browser, which cannot compile: they see it in the PDF tab with who built it and how long ago, and a "source changed" mark once the project has been edited since. The desktop app never shows the shared PDF; it always shows the one it compiled itself.

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, Minimize2, Ellipsis, FolderOpen, Search, AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
+import { Columns2, Maximize2, Minimize2, Ellipsis, FolderOpen, Search, AlertTriangle, ArrowLeft, BookMarked, Bot, ChevronDown, ChevronUp, Download, Eye, ChevronLeft, ChevronRight, FileCode2, FilePen, Pencil, GitPullRequestArrow, GraduationCap, History, Loader2, MessageSquareText, Library, MonitorDown, Network, Play, Send, Share2, Wifi, WifiOff } from 'lucide-react'
 import { ProjectConnectionNote, useProjectLink } from '../components/ConnectionStatus.jsx'
 import { connectEvents, get, patch, post } from '../api.js'
 import { answerPage, visiblePage } from '../agentPages.js'
 import { answerCompileRequest, bridge, compileProject, desktopSession, hasDesktop } from '../desktop.js'
 import { useI18n } from '../i18n.js'
 import { usage } from '../usage.js'
+import { ReviewResult } from '../components/ReviewResult.jsx'
 import { BuildAdvice } from '../components/BuildAdvice.jsx'
 import { useTexProgress } from '../texProgress.js'
 import { TexSetup, useTexSetup } from '../components/TexSetup.jsx'
@@ -29,7 +30,9 @@ import { HistoryPanel } from '../components/HistoryPanel.jsx'
 import { ReviewerPanel } from '../components/ReviewerPanel.jsx'
 import { SubmitPanel } from '../components/SubmitPanel.jsx'
 import { ShareDialog } from '../components/ShareDialog.jsx'
+import { CitationHover } from '../components/CitationHover.jsx'
 import { ProjectLibrary } from '../components/ProjectLibrary.jsx'
+import { useWritingReturn, WritingReturn } from '../components/WritingReturn.jsx'
 import { ReferencesPanel } from '../components/ReferencesPanel.jsx'
 import { labelMap, outline as outlineOf } from '@shared/latex.js'
 
@@ -137,7 +140,17 @@ export function Project({ projectId, me, config }) {
   const panel = compact ? (sheet === 'files' ? null : sheet) : desktopPanel
   // Hide panes in place. They keep their layout, unsent text and active tab.
   const [focus, setFocus] = useState(false)
+  const [mineOnly, setMineOnly] = useState(false)
+  const [offers, setOffers] = useState([])
+  const [libraryRevision, setLibraryRevision] = useState(0)
+  const refreshLibrary = () => setLibraryRevision(n => n + 1)
+  const [citationSearch, setCitationSearch] = useState(null)
+  const citeBookmark = useRef(null)
+  const clearBookmark = () => { citeBookmark.current = null }
   const setPanel = next => {
+    setMineOnly(false)
+    clearBookmark()
+    setCitationSearch(null)
     setFocus(false)
     if (compact) setSheet(next)
     else setDesktopPanel(next)
@@ -178,6 +191,36 @@ export function Project({ projectId, me, config }) {
   const installing = useTexProgress(projectId, 'compile', compiling, t)
   const [pdfVersion, setPdfVersion] = useState(Date.now())
   const [pdfUrl, setPdfUrl] = useState(null)
+  const [previousUrl, setPreviousUrl] = useState(null)
+  const [compare, setCompare] = useState(false)
+  const [pdfBehind, setPdfBehind] = useState(false)
+  const [buildError, setBuildError] = useState('')
+  const [decision, setDecision] = useState(null)
+  const decisionRef = useRef(null)
+  const revision = useRef(0)
+  const changed = useCallback(() => {
+    revision.current++
+    setPdfBehind(true)
+    setDecision(item => item?.status === 'verified' ? { ...item, status: 'stale' } : item)
+  }, [])
+  const reviewed = useCallback(detail => {
+    const item = { ...detail, status: detail.status ?? 'ready', key: ++revision.current }
+    decisionRef.current = item
+    setDecision(item)
+    if (item.applied || item.status === 'undone') {
+      setPdfBehind(true)
+      setSharedPdf(pdf => pdf && { ...pdf, stale: true })
+    }
+    if (item.verify && hasDesktop) {
+      setSheet(null)
+      runCompileRef.current(undefined, 'compile')
+    }
+  }, [])
+  useEffect(() => {
+    const receive = ({ detail }) => { if (detail.projectId === projectId) reviewed(detail) }
+    window.addEventListener('miraleaf:reviewed', receive)
+    return () => window.removeEventListener('miraleaf:reviewed', receive)
+  }, [projectId, reviewed])
   // The PDF a member shared with the project. Only shown in a plain browser; the desktop app shows its own build.
   const [sharedPdf, setSharedPdf] = useState(null)
   const [issuesOpen, setIssuesOpen] = useState(false)
@@ -211,6 +254,24 @@ export function Project({ projectId, me, config }) {
   const [visualSelection, setVisualSelection] = useState(null)
   const visualApi = useRef(null)
   const editorArea = useRef(null)
+  const positionKey = `miraleaf.pdf.${me.user.id}.${projectId}`
+  const [split, setSplit] = useStoredState(positionKey + '.split', false)
+  const [fraction, setFraction] = useStoredState('miraleaf.pdfFraction', .46)
+  const [space, setSpace] = useState(0)
+  const splitVisible = split && mode !== 'pdf' && space >= 700
+  const pdfWidth = Math.max(315, Math.min(space - 375, Math.round(space * fraction)))
+  const splitLabel = splitVisible ? (lang === 'zh' ? '收起并排预览' : 'Close side preview') : (lang === 'zh' ? '并排预览 PDF' : 'Preview PDF alongside')
+  useEffect(() => {
+    if (!editorArea.current) return
+    const observer = new ResizeObserver(([entry]) => setSpace(Math.floor(entry.contentRect.width)))
+    observer.observe(editorArea.current)
+    return () => observer.disconnect()
+  }, [project?.id])
+  const showPreview = () => {
+    if (compact && space < 700) { setMode('pdf'); return }
+    if (space < 700) setFocus(true)
+    setSplit(true)
+  }
   const [windowId] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''))
   const [allowPages, setAllowPages] = useState(true)
   const pageView = () => allowPages ? { windowId, mode, page: visiblePage(editorArea.current, mode) } : undefined
@@ -219,8 +280,8 @@ export function Project({ projectId, me, config }) {
     if (!allowPages || project?.id !== projectId) return
     const shared = !hasDesktop && sharedPdf
     return answerPage(event, { windowId, project, visual: visualApi.current, editor: editorApi.current,
-      pdfUrl: shared ? `/api/projects/${projectId}/pdf` : pdfUrl, hash: shared?.hash,
-      buildId: hasDesktop && typeof pdfVersion === 'string' ? pdfVersion : undefined })
+      pdfUrl: shared ? `/api/projects/${projectId}/pdf` : compare ? previousUrl : pdfUrl, hash: shared?.hash,
+      buildId: hasDesktop && !compare && typeof pdfVersion === 'string' ? pdfVersion : undefined })
   }
   const [allText, setAllText] = useState({})
   const editorApi = useRef(null)
@@ -236,6 +297,23 @@ export function Project({ projectId, me, config }) {
   const reminder = useAgentReminder(agent, canEdit && !me.user.visitor && connected !== false)
   const files = project?.files ?? []
   const current = files.find(file => file.id === currentId) ?? null
+
+  const progress = useWritingReturn({ project, projectId, user: me.user.id, current, mode, area: editorArea,
+    editor: editorApi, visual: visualApi, connected, setMode, setCurrentId, setSheet, setNotice, zh: lang === 'zh' })
+  const chooseMode = next => { clearBookmark(); progress.modeChosen(); setMode(next) }
+  const searchReferences = (item = {}) => {
+    setPanel('refs')
+    if (!compact && mode === 'visual') citeBookmark.current = visualApi.current?.citationBookmark()
+    setCitationSearch(item)
+  }
+  useEffect(() => {
+    const route = history.state
+    if (!project?.id || route?.writingProject !== projectId || route.user !== me.user.id) return
+    history.replaceState(null, '', location.href)
+    if (route.linkFailed) {
+      setReferences('retry')
+    } else if (route.itemId && canEdit) searchReferences(route)
+  }, [project?.id])
 
   const loadProject = useCallback(async () => {
     try {
@@ -253,7 +331,11 @@ export function Project({ projectId, me, config }) {
   // Visual page, which needs them: those are asked for by id, once per state of the suggestion.
   const ownTexts = useRef(new Map())
   const loadProposals = useCallback(async () => {
-    const list = await get(`/api/projects/${projectId}/proposals?status=open`)
+    const [list, files] = await Promise.all([
+      get(`/api/projects/${projectId}/proposals?status=open`),
+      get(`/api/projects/${projectId}/file-proposals`).catch(() => null),
+    ])
+    if (files) setOffers(files)
     const whole = await Promise.all(list.map(item => {
       if (!(item.texts === false && item.source === 'user' && !item.commentId && item.userId === me.user.id)) return item
       const kept = ownTexts.current.get(item.id)
@@ -295,7 +377,12 @@ export function Project({ projectId, me, config }) {
     if (!hasDesktop) return
     const readPdf = () => bridge.pdfUrl(projectId).then(url => { setPdfUrl(url); setPdfVersion(Date.now()) }).catch(() => {})
     const built = ({ data }) => {
-      if (data?.type === 'pdf' && data.projectId === projectId) readPdf()
+      if (data?.type === 'pdf' && data.projectId === projectId) {
+        setPreviousUrl(null)
+        setCompare(false)
+        changed()
+        readPdf()
+      }
     }
     readPdf()
     desktopSession?.addEventListener('message', built)
@@ -304,7 +391,7 @@ export function Project({ projectId, me, config }) {
 
   // 兼容旧桌面版保存的缺少 TeX 报告。每台电脑单独检测，不根据另一台电脑的失败判断。
   const missingTex = build?.noTex || build?.issues?.some(issue => /^(No TeX distribution found|未找到 TeX 发行版|没有找到 TeX 发行版)/i.test(issue.message))
-  const setup = useTexSetup(projectId, missingTex, setIssuesOpen)
+  const setup = useTexSetup(projectId, missingTex, setIssuesOpen, !!project && !build && !pdfUrl)
   const { phase: texSetup, checkTex, prepare, setPhase } = setup
   const preparing = texSetup === 'installing' || texSetup === 'waiting'
   const setupTitle = { ready: 'texReady', failed: 'texFailed', installing: 'texPreparing', waiting: 'texAwaiting' }[texSetup] ?? 'texFirst'
@@ -316,23 +403,59 @@ export function Project({ projectId, me, config }) {
     if (!requestId && manualBuild.current) return
     if (!requestId) manualBuild.current = true
     if (!requestId) usage('compile.start','start')
+    const item = !requestId ? decisionRef.current : null
+    const checking = item?.applied && !item.conflicts
+    const report = status => {
+      if (checking) setDecision(old => old?.key === item.key ? { ...old, status } : old)
+    }
+    if (!requestId) setBuildError('')
     setBuildCount(count => count + 1)
     try {
       if (!requestId && !await prepare(action)) return
+      if (requestId) changed()
+      const started = revision.current
       const result = await compileProject(projectId, { requestId, share: shareRef.current })
       setBuild(result)
       if (!requestId || !manualBuild.current) setPhase(result.noTex ? 'missing' : null)
-      if (result.pdfUrl) { setPdfUrl(result.pdfUrl); setPdfVersion(result.id ?? Date.now()) }
+      setCompare(false)
+      setHighlights([])
+      setPreviousUrl(result.previousUrl ?? null)
+      if (result.pdfUrl) {
+        setPdfUrl(result.pdfUrl)
+        setPdfVersion(result.id ?? Date.now())
+      }
       setVisualKey(key => key + 1)
-      if (result.status === 'failure' || result.status === 'partial') setIssuesOpen(true)
+      if (result.status !== 'success' || !result.pdfUrl) {
+        if (result.status !== 'success') setIssuesOpen(true)
+        setPdfBehind(true)
+        report(result.status === 'success' ? 'unknown' : 'failed')
+        return
+      }
+      if (!requestId) setIssuesOpen(false)
+      let current = started === revision.current
+      if (checking) {
+        // 不把编译期间到达的改动、未发送的本机编辑或另一窗口的构建当作验证通过。
+        const atCheck = revision.current
+        const manifest = await get(`/api/projects/${projectId}/manifest`).catch(() => null)
+        const pending = visualApi.current?.hasPendingEdits() || editorApi.current?.hasPendingEdits()
+        current = !!manifest?.fingerprint && manifest.fingerprint === result.fingerprint &&
+          atCheck === revision.current && !pending && decisionRef.current?.key === item.key
+        report(current ? 'verified' : !manifest || pending ? 'unknown' : 'stale')
+      }
+      setPdfBehind(!current)
     } catch (problem) {
-      if (!requestId) usage('compile.start','error')
-      setError(problem.message)
+      if (requestId) setError(problem.message)
+      else {
+        usage('compile.start','error')
+        setBuildError(problem.message)
+        setPdfBehind(true)
+        report('unknown')
+      }
     } finally {
       if (!requestId) manualBuild.current = false
       setBuildCount(count => count - 1)
     }
-  }, [projectId, prepare, setPhase])
+  }, [projectId, prepare, setPhase, changed])
   const shareRef = useRef(false)
   shareRef.current = Boolean(canEdit && project?.sharePdf)
   const runCompileRef = useRef(runCompile)
@@ -340,12 +463,15 @@ export function Project({ projectId, me, config }) {
 
   // One event stream drives every panel.
   useEffect(() => connectEvents(projectId, event => {
+    if (['connected', 'files', 'project', 'reload', 'text', 'comments', 'proposals', 'versions'].includes(event.type)) progress.refresh()
     switch (event.type) {
+      case 'project-library': refreshLibrary(); break
       case 'connected':
+        refreshLibrary()
         if (interrupted.current) {
           const { restart, since, access, link } = interrupted.current
           interrupted.current = null
-          if (!access) usage(restart ? 'system.restart' : 'system.sync', 'ok', performance.now() - since, link)
+          if (!access) usage(restart ? 'system.restart' : 'system.sync', 'ok', Date.now() - since, link)
           // 补回断线期间漏掉的项目事件，保留当前编辑器和未同步的本地修改。
           loadProject()
           loadSymbols()
@@ -363,7 +489,9 @@ export function Project({ projectId, me, config }) {
         }
         break
       case 'disconnected':
-        interrupted.current = { restart: event.restart, since: performance.now(), access: event.access, link:event.link }
+        changed()
+        // 断线后的登录验证可能再次通知暂停。保留首次中断，恢复时才能匹配同一轮。
+        interrupted.current ??= { restart: event.restart, since: Date.now(), access: event.access, link:event.link }
         setAccessIssue(event.access ? event : null)
         hasLivePresence.current = false
         if (!event.access) usage(event.restart ? 'system.restart' : 'system.sync', event.restart ? 'start' : 'error', undefined, event.link)
@@ -371,11 +499,11 @@ export function Project({ projectId, me, config }) {
         latestPresence.current = { disconnected: true, participants: [], seen: null }
         setAgent(state => ({ ...state, participants: [], outside: state.outside && { seen: null } }))
         break
-      case 'files': case 'project': loadProject(); loadSymbols(); setVisualKey(key => key + 1); setHistoryKey(key => key + 1); break
-      case 'reload': loadProject(); setEditorKey(key => key + 1); break
+      case 'files': case 'project': changed(); loadProject(); loadSymbols(); setVisualKey(key => key + 1); setHistoryKey(key => key + 1); break
+      case 'reload': changed(); loadProject(); setEditorKey(key => key + 1); break
       // A file's text changed (someone typing in the source editor, a block saved on another Visual page or on a phone):
       // the Visual page reads the files again; it keeps what is being typed in a block (render in visual/engine.js).
-      case 'text': setVisualKey(key => key + 1); break
+      case 'text': changed(); setVisualKey(key => key + 1); break
       case 'presence':
         if (event.online) {
           hasLivePresence.current = true
@@ -470,6 +598,8 @@ export function Project({ projectId, me, config }) {
   }, [currentId, projectId])
 
   function selectFile(file) {
+    clearBookmark()
+    progress.modeChosen()
     setSheet(null)
     openFile(file)
     if (file.type !== 'text') return
@@ -499,9 +629,16 @@ export function Project({ projectId, me, config }) {
     const onKey = event => {
       if (focus && event.key === 'Escape' && !event.defaultPrevented && !event.isComposing &&
           !document.querySelector('dialog[open], .vx-pop, .vx-fmt') && !event.target.closest?.('input, textarea, [contenteditable]')) setFocus(false)
-      if (!(event.metaKey || event.ctrlKey) || event.isComposing || event.defaultPrevented || event.altKey || event.shiftKey) return
+      if (!(event.metaKey || event.ctrlKey) || event.isComposing || event.defaultPrevented || event.altKey) return
       const key = event.key.toLowerCase()
       if (document.querySelector('dialog[open]')) return
+      if (event.shiftKey) {
+        if (key === ' ' && canEdit && !me.user.visitor && mode !== 'pdf' && editorArea.current?.contains(event.target)) {
+          event.preventDefault()
+          searchReferences()
+        }
+        return
+      }
       if (key === 'k') { event.preventDefault(); setQuick(true); return }
       if (key !== 's' && key !== 'enter') return
       if (key === 'enter' && event.target.closest('input, textarea, [contenteditable]:not(.cm-content)')) return
@@ -515,14 +652,15 @@ export function Project({ projectId, me, config }) {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [connected, offlineNote, canEdit, mode, suggesting, t, focus])
+  }, [connected, offlineNote, canEdit, mode, suggesting, t, focus, compact])
 
-  async function forwardSearch() {
-    if (!current || !pdfUrl) return
-    const line = editorApi.current?.cursorLine() ?? 1
-    const boxes = await bridge.forward(projectId, current.path, line, 1).catch(() => [])
-    setMode('pdf')
-    setTimeout(() => setHighlights(boxes.slice(0, 3)), 400)
+  async function forwardSearch(path = current?.path, line = editorApi.current?.cursorLine() ?? 1) {
+    if (!path || !pdfUrl) return
+    const boxes = await bridge.forward(projectId, path, line, 1).catch(() => [])
+    setCompare(false)
+    if (!boxes.length) setNotice(lang === 'zh' ? '未找到对应的 PDF 位置，请检查排版。' : 'No matching PDF position. Check the layout.')
+    if (!splitVisible) setMode('pdf')
+    setHighlights(boxes.slice(0, 3))
     setTimeout(() => setHighlights([]), 4500)
   }
 
@@ -567,7 +705,11 @@ export function Project({ projectId, me, config }) {
    * at the cursor of the source editor when a .tex file is open, else on the clipboard. Answers which of the three happened.
    */
   const insertCitation = (source, options) => {
-    if (mode === 'visual' && visualApi.current?.insertCitation) return visualApi.current.insertCitation(source, options)
+    if (mode === 'visual' && visualApi.current?.insertCitation) {
+      citeBookmark.current?.()
+      clearBookmark()
+      return visualApi.current.insertCitation(source, options)
+    }
     const view = mode === 'source' && /\.tex$/i.test(current?.path ?? '') ? editorApi.current?.view : null
     if (view) {
       const at = view.state.selection.main.head
@@ -632,7 +774,9 @@ export function Project({ projectId, me, config }) {
   // What was asked of an outside agent about the text (a review round is followed in its own panel).
   const asked = (agent.requests ?? []).filter(request => request.kind !== 'review')
   const warnings = build?.issues?.filter(issue => issue.level !== 'error') ?? []
-  const openCount = { review: proposals.filter(proposal => proposal.status === 'open').length, comments: comments.filter(comment => !comment.resolved).length }
+  const mySuggestions = proposals.filter(p => p.status === 'open' && p.source === 'user' && p.userId === me.user.id)
+  const searchLabel = lang === 'zh' ? '搜索文献并引用' : 'Search sources and cite'
+  const openCount = { review: offers.length + proposals.filter(proposal => proposal.status === 'open').length, comments: comments.filter(comment => !comment.resolved).length }
   const tabs = [
     ['refs', BookMarked, t('refs')], ['agent', Bot, t('agent')], ['comments', MessageSquareText, t('comments'), openCount.comments], ['review', GitPullRequestArrow, t('review'), openCount.review],
     ['history', History, t('history')], ['submit', Send, t('submit')], ['insights', GraduationCap, t('insights')], ['ontology', Network, t('ontology'), ontology?.lint?.issues?.filter(issue => issue.level !== 'info').length],
@@ -642,12 +786,26 @@ export function Project({ projectId, me, config }) {
   const sharedUrl = !hasDesktop && sharedPdf ? `/api/projects/${projectId}/pdf` : null
   const showingShared = Boolean(sharedUrl)
   const sharedCaption = showingShared ? t('pdfBy').replace('{name}', sharedPdf.by?.name ?? '—').replace('{time}', timeAgo(sharedPdf.created, t)) : ''
+  const preview = () => {
+    setCompare(false)
+    setSheet(null)
+    if (mode !== 'pdf' && !splitVisible) showPreview()
+  }
+  const localWarning = build?.status === 'partial' ? (lang === 'zh' ? '含编译错误' : 'Built with errors')
+    : failedBuild || buildError ? (lang === 'zh' ? '上次输出 · 本次失败' : 'Earlier PDF · build failed')
+      : pdfBehind ? t('pdfStale') : ''
   const pdfNote = showingShared ? (
     <span className="pdf-note small muted" title={`${sharedCaption} (${new Date(sharedPdf.created).toLocaleString()})`}>
       <span className="ellipsis">{sharedCaption}</span>
       {sharedPdf.stale && <span className="role-pill warn" title={t('pdfStaleHint')}>{t('pdfStale')}</span>}
     </span>
-  ) : null
+  ) : hasDesktop && <>
+    {!compare && localWarning && <span className="role-pill warn">{localWarning}</span>}
+    {previousUrl && <button className="small pdf-compare" aria-pressed={compare}
+      onClick={() => { setCompare(!compare); setHighlights([]) }}>
+      {compare ? (lang === 'zh' ? '上一版 · 返回新版' : 'Previous · Back to latest') : (lang === 'zh' ? '对照上一版' : 'Compare previous')}
+    </button>}
+  </>
 
   /** Download the shared PDF, and say what exactly is being downloaded: whose build, compressed or not, behind the source or not. */
   function exportShared() {
@@ -678,9 +836,9 @@ export function Project({ projectId, me, config }) {
     ...tabs.map(([key, Icon, label]) => ({ label, Icon, keywords: key, run: () => setPanel(key) })),
     { label: t('share'), Icon: Share2, run: visitorLogin || (() => setShare(true)) },
     { label: t('downloadZip'), Icon: Download, keywords: 'zip', run: () => { location.href = download } },
-    { label: t('visual'), Icon: Eye, run: () => setMode('visual') },
-    { label: t('source'), Icon: FileCode2, run: () => setMode('source') },
-    { label: 'PDF', Icon: MonitorDown, run: () => setMode('pdf') },
+    { label: t('visual'), Icon: Eye, run: () => chooseMode('visual') },
+    { label: t('source'), Icon: FileCode2, run: () => chooseMode('source') },
+    { label: 'PDF', Icon: MonitorDown, run: () => chooseMode('pdf') },
     { label: t('backToProjects'), Icon: ArrowLeft, run: () => navigate('/') },
     ...files.map(file => ({ label: file.path, Icon: FileCode2, hint: t('files'), run: () => selectFile(file) })),
   ] : []
@@ -755,19 +913,50 @@ export function Project({ projectId, me, config }) {
             <FileCode2 size={14} className="muted" /><span className="small strong ellipsis">{mode === 'source' ? current?.path ?? '—' : project.main}</span>
             <span className="grow" />
             <div className="segmented small">
-              <button aria-pressed={mode === 'visual'} className={mode === 'visual' ? 'on' : ''} onClick={() => setMode('visual')}><Eye size={14} />{t('visual')}</button>
-              <button aria-pressed={mode === 'source'} className={mode === 'source' ? 'on' : ''} onClick={() => setMode('source')}><FileCode2 size={14} />{t('source')}</button>
-              <button aria-pressed={mode === 'pdf'} className={mode === 'pdf' ? 'on' : ''} onClick={() => setMode('pdf')}>PDF</button>
+              <button aria-pressed={mode === 'visual'} className={mode === 'visual' ? 'on' : ''} onClick={() => chooseMode('visual')}><Eye size={14} />{t('visual')}</button>
+              <button aria-pressed={mode === 'source'} className={mode === 'source' ? 'on' : ''} onClick={() => chooseMode('source')}><FileCode2 size={14} />{t('source')}</button>
+              <button aria-pressed={mode === 'pdf'} className={mode === 'pdf' ? 'on' : ''} onClick={() => chooseMode('pdf')}>PDF</button>
             </div>
+            {(!compact || space >= 700) && mode !== 'pdf' && <button className="ghost small pdf-toggle" title={splitLabel} aria-label={splitLabel}
+              aria-pressed={splitVisible} onClick={() => splitVisible ? setSplit(false) : showPreview()}>
+              <Columns2 size={15}/>{space > 810 && (lang === 'zh' ? '并排' : 'Split')}
+            </button>}
+            {canEdit && !me.user.visitor && mode !== 'pdf' && <button className="ghost small cite-search" title={searchLabel + ' (Ctrl/⌘ ⇧ Space)'}
+              aria-label={searchLabel} aria-keyshortcuts="Control+Shift+Space Meta+Shift+Space" onMouseDown={e => e.preventDefault()} onClick={() => searchReferences()}>
+              <BookMarked size={14}/>{space > 730 && (lang === 'zh' ? '引用' : 'Cite')}
+            </button>}
             {canEdit && mode !== 'pdf' && (
               <div className="segmented small write-mode" title={t('suggestTitle')}>
-                <button aria-pressed={!suggesting} className={suggesting ? '' : 'on'} onClick={() => setSuggesting(false)}><Pencil size={12} />{t('editing')}</button>
+                <button title={lang === 'zh' ? '直接编辑，修改会同步到正文' : 'Direct editing changes the shared text'} aria-pressed={!suggesting} className={suggesting ? '' : 'on'} onClick={() => setSuggesting(false)}><Pencil size={12} />{lang === 'zh' && space > 580 ? '直接编辑' : t('editing')}</button>
                 <button aria-pressed={suggesting} className={suggesting ? 'on suggest' : ''} onClick={() => setSuggesting(true)}><FilePen size={12} />{t('suggesting')}</button>
               </div>
             )}
-            {mode === 'source' && hasDesktop && <button className="ghost small" onClick={forwardSearch} disabled={!pdfUrl}>{t('jumpToPdf')} →</button>}
+            {mode === 'source' && hasDesktop && <button className="ghost small" onClick={() => forwardSearch()} disabled={!pdfUrl}>{t('jumpToPdf')} →</button>}
           </div>
-          <div className="editor-area" ref={editorArea}>
+          {canEdit && suggesting && mode === 'visual' && <div className="suggest-mode-note small">
+            {lang === 'zh' ? '建议模式 · 修改被接受后才会写入正文' : 'Suggesting · Changes enter the paper only after acceptance'}
+          </div>}
+          {!decision && !focus && <WritingReturn progress={progress} project={project} zh={lang === 'zh'} canEdit={canEdit}
+            pending={openCount.review} mine={mySuggestions.length} onReview={mine => { setPanel('review'); setMineOnly(mine) }}
+            onHistory={() => setPanel('history')} onComment={() => setPanel('comments')} openFile={selectFile} />}
+          {decision && <ReviewResult key={decision.key} result={decision} projectId={projectId}
+            busy={compiling} verify={() => compile('compile')} open={preview} shared={sharedPdf} sharing={project.sharePdf !== false}
+            locate={() => {
+              if (splitVisible && mode === 'visual') visualApi.current?.scrollToFile(decision.path, decision.line)
+              if (splitVisible && mode === 'source' && current?.path === decision.path) editorApi.current?.jump(decision.line)
+              forwardSearch(decision.path, decision.line)
+            }} review={() => setPanel('review')}
+            dismiss={() => { decisionRef.current = null; setDecision(null) }}
+            reverted={() => { changed(); reviewed({ status: 'undone' }); loadProposals() }} />}
+          {buildError && <div className="review-result build-interrupted small" role="alert">
+            <span>{lang === 'zh' ? '编译中断，文稿仍可编辑。' : 'Build interrupted. You can keep editing. '}{buildError}</span>
+            <button className="small" disabled={compiling} onClick={() => compile('compile')}>{lang === 'zh' ? '重试编译' : 'Retry build'}</button>
+            <button className="ghost tiny" onClick={() => setBuildError('')}>×</button>
+          </div>}
+          <div className="editor-area" ref={editorArea} onPointerDownCapture={clearBookmark} onKeyDownCapture={clearBookmark}>
+            <div className="writing-surface" hidden={mode === 'pdf'} onInputCapture={event => {
+              if (event.target.isContentEditable && !suggesting) changed()
+            }}>
             {current && current.type === 'text' && (
               <div style={{ display: mode === 'source' ? 'contents' : 'none' }}>
                 <Editor key={`${current.id}-${editorKey}`} projectId={projectId} fileId={current.id} path={current.path} readOnly={!canEdit} suggesting={canEdit && suggesting} user={me.user}
@@ -785,20 +974,25 @@ export function Project({ projectId, me, config }) {
                 agentBusy={cli?.name ? cli.busy : agent.busy || asked.some(request => request.status === 'taken')} agentQueued={!cli?.name && asked.some(request => request.status === 'waiting')}
                 onAskAgent={askAgentAbout} onSelection={setVisualSelection} onActiveComment={setActiveComment} />
             )}
-            {mode === 'pdf' && (
-              <PdfViewer url={showingShared ? sharedUrl : pdfUrl} version={showingShared ? sharedPdf.hash : pdfVersion}
-                onInverse={showingShared ? null : inverseSearch} highlights={showingShared ? [] : highlights}
-                onDownload={showingShared ? exportShared : hasDesktop ? () => bridge.savePdf(projectId, project.name) : null}
-                note={pdfNote}
-                empty={hasDesktop ? null : <span>{t('needDesktop')} <a className="link" href={config?.desktopDownload} target="_blank" rel="noreferrer">{t('getDesktop')} ↗</a><br />{project.sharePdf !== false ? t('pdfWaiting') : t('pdfSharingOff')}</span>} />
-            )}
             {!current && mode === 'source' && <div className="pdf-empty muted">—</div>}
+            </div>
+            {splitVisible && <Splitter side="after" size={pdfWidth} min={315} max={space - 375} collapsed={false}
+              onResize={width => setFraction(width / space)} onCollapse={hidden => setSplit(!hidden)} label={splitLabel} />}
+            {(mode === 'pdf' || splitVisible) && (
+              <div className="pdf-column" style={{ width: splitVisible ? pdfWidth : '100%' }}>
+              <PdfViewer key={positionKey} positionKey={positionKey} url={showingShared ? sharedUrl : compare ? previousUrl : pdfUrl} version={showingShared ? sharedPdf.hash : pdfVersion}
+                onInverse={showingShared || compare || failedBuild ? null : inverseSearch} highlights={showingShared || compare ? [] : highlights}
+                onDownload={showingShared ? exportShared : hasDesktop && !compare ? () => bridge.savePdf(projectId, project.name) : null}
+                note={pdfNote}
+                empty={hasDesktop ? <button className="primary" disabled={compiling} onClick={() => compile('compile')}><Play size={14}/>{compileLabel}</button> : <span>{t('needDesktop')} <a className="link" href={config?.desktopDownload} target="_blank" rel="noreferrer">{t('getDesktop')} ↗</a><br />{project.sharePdf !== false ? t('pdfWaiting') : t('pdfSharingOff')}</span>} />
+              </div>
+            )}
           </div>
           {issuesOpen && !texSetup && <Splitter axis="y" side="after" size={issuesHeight} min={90} max={() => window.innerHeight - 220} collapsed={false} onResize={setIssuesHeight} onCollapse={hidden => hidden && setIssuesOpen(false)} label={t('issues')} />}
           <div className={`issues ${issuesOpen ? 'open' : ''}`} hidden={!build && !issuesOpen && !texSetup} style={issuesOpen ? { height: texSetup ? 'auto' : issuesHeight } : undefined}>
             <div className="issues-toolbar">
               <button aria-expanded={issuesOpen} className="issues-head small" onClick={() => setIssuesOpen(!issuesOpen)}>
-                {texSetup ? <strong>{t(setupTitle)}</strong> : <>
+                {texSetup ? <strong>{t(setupTitle)}{texSetup === 'missing' && !issuesOpen && (lang === 'zh' ? ' · 设置本机 TeX' : ' · Set up TeX')}</strong> : <>
                 {build ? <span className={`build-status ${build.status}`}>{build.status}</span> : null}
                 {errors.length > 0 && <span className="danger"><AlertTriangle size={12} /> {errors.length} {t('errors')}</span>}
                 <span className="muted">{warnings.length} {t('warnings')}</span>
@@ -817,7 +1011,8 @@ export function Project({ projectId, me, config }) {
                 openSettings={() => bridge.openSettings().catch(problem => setError(problem.message))} />
             ) : (
               <div className="issues-list">
-                {failedBuild && <BuildAdvice build={build} jumpTo={jumpTo} busy={compiling}
+                {failedBuild && <BuildAdvice key={build.id} main={project.main} build={build} jumpTo={jumpTo} busy={compiling} managed={setup.managed}
+                  settings={bridge?.openSettings ? () => bridge.openSettings().catch(problem => setError(problem.message)) : null}
                   retry={hasDesktop ? () => compile('compile') : null}/>}
                 {!build?.issues?.length && <p className="muted small pad">{t(failedBuild ? 'compileCheckLog' : 'noIssues')}</p>}
                 {build?.issues?.map((issue, index) => (
@@ -826,7 +1021,7 @@ export function Project({ projectId, me, config }) {
                     <span className="issue-msg">{issue.message}</span>
                   </button>
                 ))}
-                {build && <a className="small link pad" href={`/api/projects/${projectId}/builds/${build.id}/log`} target="_blank" rel="noreferrer">raw log ↗</a>}
+                {build && <a className="small link pad" href={`/api/projects/${projectId}/builds/${build.id}/log`} target="_blank" rel="noreferrer">{lang === 'zh' ? '查看完整日志' : 'View full log'} ↗</a>}
               </div>
             ))}
           </div>
@@ -847,7 +1042,7 @@ export function Project({ projectId, me, config }) {
               reminder={reminder} checkTex={checkTex} fixBuild={canAskFix ? askBuildFix : null} fixBusy={fixBusy}
               onClearSelection={() => { setSelection(null); setVisualFocus(null); setVisualSelection(null) }} />
           )}
-          {panel === 'review' && <ReviewPanel projectId={projectId} proposals={proposals} canEdit={canEdit} onJump={jumpProposal} onShowComment={showComment} />}
+          {panel === 'review' && <ReviewPanel mineOnly={mineOnly} showAll={() => setMineOnly(false)} offers={mineOnly ? [] : offers} agent={agent} compiling={compiling} projectId={projectId} proposals={mineOnly ? mySuggestions : proposals} canEdit={canEdit} onJump={jumpProposal} onShowComment={showComment} />}
           {panel === 'comments' && (
             <CommentsPanel draft={commentText} setDraft={setCommentText} replies={replies} setReplies={setReplies} projectId={projectId} comments={comments} me={me}
               selection={selectedText} currentFile={selectedFile ?? current} role={project.role} activeId={activeComment}
@@ -862,7 +1057,14 @@ export function Project({ projectId, me, config }) {
               onJump={jumpTo} onShowComment={showComment} onAskAgent={askAgent} onOpenPanel={setPanel}
               onOpenThread={id => { setActiveComment(id); setPanel('comments'); setTimeout(() => document.getElementById(`comment-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80) }} />
           )}
-          {panel === 'refs' && <ReferencesPanel projectId={projectId} project={project} canEdit={canEdit} refreshKey={visualKey} onCite={insertCitation} citationPosition={citationPosition} onJump={jumpTo} onMount={() => setReferences(true)} />}
+          {panel === 'refs' && <ReferencesPanel libraryRevision={libraryRevision} search={citationSearch} manuscript={() => current?.path === project.main && editorApi.current?.ready()
+            ? editorApi.current.text() : allText[project.main]} userId={me.user.visitor ? null : me.user.id}
+            onPlaced={state => {
+              if (compact && (state === 'inserted' || state === 'armed')) {
+                setSheet(null)
+                setNotice(t(state === 'armed' ? 'refsArmed' : 'refsInserted'))
+              }
+            }} projectId={projectId} project={project} canEdit={canEdit} refreshKey={visualKey} onCite={insertCitation} citationPosition={citationPosition} onJump={jumpTo} onMount={() => setReferences(true)} />}
           {panel === 'history' && <HistoryPanel projectId={projectId} canEdit={canEdit} refreshKey={historyKey} />}
         </WorkspacePane>
         <nav className="rail" aria-label={t('uxMenu')}>
@@ -890,7 +1092,8 @@ export function Project({ projectId, me, config }) {
           </div>
         </div>}
       {quick && <QuickActions items={actions} onClose={() => setQuick(false)} />}
-      {references && <ProjectLibrary project={{ ...project, id: projectId }} onClose={() => setReferences(false)} />}
+      {canEdit && !me.user.visitor && mode !== 'pdf' && <CitationHover area={editorArea} revision={libraryRevision} projectId={projectId} symbols={symbols} onSearch={searchReferences} />}
+      {references && <ProjectLibrary userId={me.user.id} revision={libraryRevision} onChange={refreshLibrary} retry={references === 'retry'} project={{ ...project, id: projectId }} onClose={() => setReferences(false)} />}
       {share && <ShareDialog project={project} me={me} config={config} onClose={() => { setShare(false); loadProject() }} />}
     </div>
   )

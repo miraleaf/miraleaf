@@ -2986,6 +2986,24 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
     hasPendingEdits: () => Boolean(saves || composing || openEditor()?.dirty() || live?.hasPendingEdits()),
     showProposal: (id, index) => marks.showHunk(id, index),
     // Importing a reference can redraw the page. Compare the location, not the DOM node.
+    // 搜索框会取走焦点。仅当原段落及其位置未变时恢复插入点，其他情况仍由用户点选。
+    citationBookmark() {
+      const active = document.activeElement
+      const range = active?.range
+      if (suggesting || !range || !root.contains(active) || active.tagName === 'TD' || !getSelection()?.isCollapsed) return null
+      const offset = caretSource(active)
+      if (offset == null) return null
+      const { file, start } = range
+      const content = serialize(active)
+      return () => {
+        if (destroyed || suggesting || document.querySelector('dialog[open]')) return
+        const block = [...root.querySelectorAll('.vx-r[contenteditable="true"]')].find(item =>
+          item.range?.file === file && item.range.start === start && item.tagName !== 'TD' && serialize(item) === content)
+        if (!block) return
+        block.focus({ preventScroll: true })
+        if (document.activeElement === block && serialize(block) === content) setCaretSource(block, offset)
+      }
+    },
     citationPosition() {
       const active = document.activeElement
       if (!root.contains(active) || !active.isContentEditable) return null
@@ -3010,9 +3028,21 @@ export function createVisual({ host, projectId, files, main, canEdit, userId = n
       return 'armed'
     },
     setSuggesting(on) { suggesting = Boolean(on); root.classList.toggle('vx-suggesting', suggesting); if (suggesting) edits.identify() },
-    scrollToFile(path) {
-      const element = state?.elements.find(item => item.block?.file === path && item.isConnected)
-      element?.scrollIntoView({ block: 'start' })
+    readingLocation() {
+      const frame = host.getBoundingClientRect()
+      if (!frame.height) return null
+      const active = openEditor()
+      if (active?.range?.file && active.getBoundingClientRect().bottom > frame.top &&
+          active.getBoundingClientRect().top < frame.bottom) return active.range
+      const first = state?.elements.find(item => item.block?.file && item.block.line && item.isConnected &&
+        item.getBoundingClientRect().bottom > frame.top + 8)
+      return first?.block
+    },
+    scrollToFile(path, line) {
+      // 定位到包含修改的正文块，不改变当前编辑模式或选区。
+      const candidates = state?.elements.filter(item => item.block?.file === path && item.isConnected) ?? []
+      const element = (line && candidates.findLast(item => item.block.line <= line)) || candidates[0]
+      element?.scrollIntoView({ block: line ? 'center' : 'start' })
       return Boolean(element)
     },
     destroy() {

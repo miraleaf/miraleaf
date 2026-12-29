@@ -5,7 +5,7 @@ const snap = async (page, name) => { if (shots) await page.screenshot({ path: `$
 
 async function register(page, { name, email, password = 'miraleaf-e2e' }) {
   await page.getByRole('button', { name: /^(注册|Sign up)$/ }).last().click()
-  await page.getByLabel(/名字|Name/).fill(name)
+  await page.getByLabel(/显示名称|Name/).fill(name)
   await page.getByLabel(/邮箱|Email/).fill(email)
   await page.getByLabel(/^(密码|Password)$/).fill(password)
   await page.locator('form button.primary').click()

@@ -121,6 +121,32 @@ button.destructive, button.destructive:hover:not(:disabled) { background: var(--
   .dashboard .dashboard-head button { min-height: 38px; padding: 6px 9px; }
   .auth-page .auth-card { padding: 24px; }
 }
+/* 注册比登录多两行必填信息。保留桌面演示的原有尺寸，只压缩表单留白。 */
+.auth-page[data-mode="register"] .auth-card { gap: 14px; padding-block: 26px; }
+.auth-page[data-mode="register"] .brand-row { margin-bottom: 3px; }
+.auth-page[data-mode="register"] .auth-card h1.serif { margin: 2px 0 3px; font-size: 32px; }
+.auth-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.auth-options:empty { display: none; }
+/* WebKit 的原生下拉框会忽略 min-height，需要显式设置触控高度。 */
+.auth-options select { flex: 1 1 192px; min-width: 0; height: 40px; padding: 6px 7px; font-size: 13px; color: var(--ink-2); }
+.auth-options button.link { min-height: 40px; }
+@media (max-width: 820px) {
+  .auth-page[data-mode="register"] { padding-top: 15px; }
+  .auth-page[data-mode="register"] .auth-card { gap: 12px; padding-block: 22px; }
+  .auth-options { column-gap: 8px; }
+  .auth-options select { flex-basis: 204px; height: 44px; font-size: 16px; }
+  .auth-options button.link { min-height: 44px; }
+}
+@media (max-width: 370px) {
+  .auth-page[data-mode="register"] .auth-card { padding-inline: 16px; gap: 10px; }
+}
+@media (max-width: 820px) and (max-height: 640px) {
+  .auth-page[data-mode="register"] { padding-top: 8px; }
+  .auth-page[data-mode="register"] .auth-card { gap: 7px; padding-block: 14px; }
+  .auth-page[data-mode="register"] .brand-row { margin-bottom: 0; }
+  .auth-page[data-mode="register"] .auth-card h1.serif { font-size: 24px; margin: 0; }
+  .auth-page[data-mode="register"] :is(label, .auth-code, .password-field, .auth-options) { row-gap: 4px; }
+}
 @media (max-width: 380px) {
   .page > .topbar.app-header { padding-inline: 6px; gap: 3px; }
   .app-header .topnav { margin-left: 0; gap: 0; }
